@@ -1,0 +1,49 @@
+export type RootStackParamList = {
+  // Auth
+  Login: undefined;
+  EmailLogin: undefined;
+  Registration: undefined;
+
+  // Onboarding (pre-registration)
+  InterestsDiscovery: undefined;
+  Integrations: undefined;
+  MarketPortfolio: undefined;
+  PersonalizeGrowth: undefined;
+
+  // Post-registration setup
+  PostRegistrationSetup: undefined;
+  NotificationSchedule: undefined;
+  FeedPreferences: undefined;
+  UtilitySocial: undefined;
+  GoogleOAuth: undefined;
+  SetupComplete: undefined;
+
+  // Main app
+  MainTabs: undefined;
+  Settings: undefined;
+  ArticleDetail: { id: string };
+};
+
+export type MainTabParamList = {
+  Insights: undefined;
+  Saved: undefined;
+  Home: undefined;
+  Listen: undefined;
+  Bri: undefined;
+};
+
+export type OnboardingStackParamList = {
+  InterestsDiscovery: undefined;
+  MarketPortfolio: undefined;
+  PersonalizeGrowth: undefined;
+  Integrations: undefined;
+  Registration: undefined;
+};
+
+export type SetupStackParamList = {
+  NotificationSchedule: undefined;
+  FeedPreferences: undefined;
+  UtilitySocial: undefined;
+  GoogleOAuth: undefined;
+  SetupComplete: undefined;
+};

@@ -1,0 +1,92 @@
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { colors, typography, spacing, borderRadius } from '../../theme';
+import { Card } from '../common';
+import type { Recommendation } from '../../types';
+
+interface RecommendationsWidgetProps {
+  recommendations: Recommendation[];
+}
+
+export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
+  recommendations,
+}) => {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionTitleRow}>
+        <Text style={styles.sectionTitle}>Recommended just for you</Text>
+        <View style={styles.interestBadge}>
+          <Text style={styles.interestBadgeText}>FOR YOUR INTERESTS</Text>
+        </View>
+      </View>
+      {recommendations.map((rec) => (
+        <Card key={rec.id} style={styles.recCard}>
+          <View style={styles.recInterestTag}>
+            <Text style={styles.recInterestTagText}>{rec.interest}</Text>
+          </View>
+          <Text style={styles.recTitle}>{rec.title}</Text>
+          <Text style={styles.recSubtitle} numberOfLines={2}>
+            {rec.subtitle}
+          </Text>
+        </Card>
+      ))}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  section: {
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xl,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  sectionTitle: {
+    ...typography.headingS,
+    color: colors.textPrimary,
+  },
+  interestBadge: {
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+  },
+  interestBadgeText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.success,
+    letterSpacing: 0.5,
+  },
+  recCard: {
+    marginBottom: spacing.sm,
+  },
+  recInterestTag: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.sm,
+  },
+  recInterestTagText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.primary,
+    letterSpacing: 0.5,
+  },
+  recTitle: {
+    ...typography.bodyL,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: spacing.xs,
+  },
+  recSubtitle: {
+    ...typography.bodyM,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+});

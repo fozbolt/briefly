@@ -1,0 +1,277 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  SafeAreaView,
+  ScrollView,
+  TouchableOpacity,
+  StatusBar,
+} from 'react-native';
+import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { Button, Card, Header, ProgressBar, Toggle } from '../../components/common';
+import { Ionicons } from '@expo/vector-icons';
+import { mockDigestSchedule } from '../../data/mockData';
+
+interface DigestItem {
+  id: string;
+  name: string;
+  subtitle: string;
+  icon: string;
+  time: string;
+  enabled: boolean;
+}
+
+interface NotificationScheduleScreenProps {
+  navigation: any;
+}
+
+export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProps> = ({
+  navigation,
+}) => {
+  const [digests, setDigests] = useState<DigestItem[]>(
+    mockDigestSchedule.map((item) => ({ ...item }))
+  );
+
+  const handleToggle = (id: string) => {
+    setDigests((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, enabled: !item.enabled } : item
+      )
+    );
+  };
+
+  const handleNext = () => {
+    navigation.navigate('FeedPreferences');
+  };
+
+  const handleBack = () => {
+    navigation.goBack();
+  };
+
+  const handleCheckmark = () => {
+    handleNext();
+  };
+
+  const handleAddDigest = () => {
+    const newId = String(digests.length + 1);
+    setDigests((prev) => [
+      ...prev,
+      {
+        id: newId,
+        name: 'Custom Digest',
+        subtitle: 'Set your own schedule',
+        icon: '🔔',
+        time: '03:00 PM',
+        enabled: true,
+      },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+      <Header
+        title="Notification Schedule"
+        onBack={handleBack}
+        rightIcon="checkmark"
+        onRightPress={handleCheckmark}
+      />
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Progress Section */}
+        <ProgressBar
+          step={1}
+          totalSteps={3}
+          label="STEP 1 OF 3"
+          showPercentage
+        />
+
+        {/* Heading */}
+        <Text style={styles.heading}>Choose your digest times</Text>
+        <Text style={styles.subtitle}>
+          Get curated news updates at the times that suit your routine best.
+        </Text>
+
+        {/* Digest Cards */}
+        <View style={styles.cardsContainer}>
+          {digests.map((digest) => (
+            <Card key={digest.id} style={styles.digestCard}>
+              <View style={styles.digestHeader}>
+                <View style={styles.digestLeft}>
+                  <Text style={styles.digestIcon}>{digest.icon}</Text>
+                  <View style={styles.digestInfo}>
+                    <Text style={styles.digestName}>{digest.name}</Text>
+                    <Text style={styles.digestSubtitle}>{digest.subtitle}</Text>
+                  </View>
+                </View>
+                <Toggle
+                  value={digest.enabled}
+                  onToggle={() => handleToggle(digest.id)}
+                />
+              </View>
+              <View style={styles.timeRow}>
+                <Text style={styles.timeLabel}>Time:</Text>
+                <View style={styles.timeDisplay}>
+                  <Ionicons
+                    name="time-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.timeText}>{digest.time}</Text>
+                </View>
+              </View>
+            </Card>
+          ))}
+        </View>
+
+        {/* Add Another Button */}
+        <TouchableOpacity style={styles.addButton} onPress={handleAddDigest}>
+          <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+          <Text style={styles.addButtonText}>Add another digest time</Text>
+        </TouchableOpacity>
+
+        {/* Info Box */}
+        <View style={styles.infoBox}>
+          <Ionicons
+            name="information-circle"
+            size={20}
+            color={colors.primary}
+            style={styles.infoIcon}
+          />
+          <Text style={styles.infoText}>
+            Urgent breaking news alerts will still be delivered instantly
+            regardless of your digest schedule.
+          </Text>
+        </View>
+
+        {/* Next Button */}
+        <Button title="Next" onPress={handleNext} variant="primary" />
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing['3xl'],
+  },
+  heading: {
+    ...typography.headingL,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  subtitle: {
+    ...typography.bodyL,
+    color: colors.textSecondary,
+    marginBottom: spacing['2xl'],
+    lineHeight: 24,
+  },
+  cardsContainer: {
+    gap: spacing.md,
+    marginBottom: spacing.xl,
+  },
+  digestCard: {
+    padding: spacing.lg,
+  },
+  digestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  digestLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: spacing.md,
+  },
+  digestIcon: {
+    fontSize: 28,
+    marginRight: spacing.md,
+  },
+  digestInfo: {
+    flex: 1,
+  },
+  digestName: {
+    ...typography.bodyL,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: 2,
+  },
+  digestSubtitle: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  timeLabel: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    marginRight: spacing.sm,
+  },
+  timeDisplay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.sm,
+  },
+  timeText: {
+    ...typography.bodyM,
+    fontWeight: '600',
+    color: colors.primary,
+    marginLeft: spacing.xs,
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.lg,
+    marginBottom: spacing.xl,
+  },
+  addButtonText: {
+    ...typography.bodyM,
+    fontWeight: '600',
+    color: colors.primary,
+    marginLeft: spacing.sm,
+  },
+  infoBox: {
+    flexDirection: 'row',
+    backgroundColor: colors.primaryLight,
+    borderRadius: borderRadius.md,
+    padding: spacing.lg,
+    marginBottom: spacing['2xl'],
+    alignItems: 'flex-start',
+  },
+  infoIcon: {
+    marginRight: spacing.sm,
+    marginTop: 1,
+  },
+  infoText: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    flex: 1,
+    lineHeight: 18,
+  },
+});
+
+export default NotificationScheduleScreen;

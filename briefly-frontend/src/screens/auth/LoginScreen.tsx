@@ -1,0 +1,216 @@
+import React from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  SafeAreaView,
+  ScrollView,
+  Dimensions,
+  Platform,
+  StatusBar,
+} from 'react-native';
+import { colors, typography, spacing, borderRadius } from '../../theme';
+import { Button } from '../../components/common';
+import { Ionicons } from '@expo/vector-icons';
+
+const { width, height } = Dimensions.get('window');
+
+interface LoginScreenProps {
+  navigation: any;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
+  const handleContinueWithGoogle = () => {
+    alert('Google sign-in coming soon!');
+  };
+
+  const handleContinueWithApple = () => {
+    alert('Apple sign-in coming soon!');
+  };
+
+  const handleContinueWithEmail = () => {
+    navigation.navigate('EmailLogin');
+  };
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hero Image */}
+        <View style={styles.imageContainer}>
+          <Image
+            source={{
+              uri: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=800&h=600&fit=crop',
+            }}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          <View style={styles.imageOverlay} />
+        </View>
+
+        {/* Content */}
+        <View style={styles.content}>
+          <Text style={styles.brandTitle}>Briefly</Text>
+          <Text style={styles.subtitle}>
+            The age of using 5 apps is over. All that's important to you in one
+            place, scrollable in 1 minute.
+          </Text>
+
+          {/* Social Buttons */}
+          <View style={styles.buttonsContainer}>
+            <Button
+              title="Continue with Google"
+              onPress={handleContinueWithGoogle}
+              variant="social"
+              icon={
+                <View style={styles.googleIconContainer}>
+                  <Text style={styles.googleG}>G</Text>
+                </View>
+              }
+              style={styles.socialButton}
+            />
+
+            <Button
+              title="Continue with Apple"
+              onPress={handleContinueWithApple}
+              variant="social"
+              icon={
+                <Ionicons name="logo-apple" size={20} color={colors.black} />
+              }
+              style={styles.socialButton}
+            />
+
+            {/* Divider */}
+            <View style={styles.dividerContainer}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            {/* Email Button */}
+            <Button
+              title="Continue with Email"
+              onPress={handleContinueWithEmail}
+              variant="primary"
+              icon={
+                <Ionicons
+                  name="mail-outline"
+                  size={20}
+                  color={colors.white}
+                />
+              }
+              style={styles.emailButton}
+            />
+          </View>
+
+          {/* Footer */}
+          <Text style={styles.footer}>
+            By continuing, you agree to our{' '}
+            <Text style={styles.footerLink}>Terms of Service</Text> and{' '}
+            <Text style={styles.footerLink}>Privacy Policy</Text>
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.white,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  imageContainer: {
+    width: width,
+    height: height * 0.4,
+    overflow: 'hidden',
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+  },
+  imageOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: spacing['3xl'],
+    paddingTop: spacing['3xl'],
+    paddingBottom: spacing['2xl'],
+    alignItems: 'center',
+  },
+  brandTitle: {
+    ...typography.headingXL,
+    fontSize: 36,
+    color: colors.primary,
+    textAlign: 'center',
+    marginBottom: spacing.md,
+  },
+  subtitle: {
+    ...typography.bodyL,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: spacing['3xl'],
+    lineHeight: 24,
+    paddingHorizontal: spacing.sm,
+  },
+  buttonsContainer: {
+    width: '100%',
+    gap: spacing.md,
+  },
+  socialButton: {
+    borderRadius: borderRadius.full,
+  },
+  dividerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: spacing.sm,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+  dividerText: {
+    ...typography.bodyM,
+    color: colors.textMuted,
+    marginHorizontal: spacing.lg,
+  },
+  emailButton: {
+    borderRadius: borderRadius.full,
+  },
+  googleIconContainer: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleG: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#4285F4',
+  },
+  footer: {
+    ...typography.bodyS,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing['2xl'],
+    lineHeight: 18,
+    paddingHorizontal: spacing.lg,
+  },
+  footerLink: {
+    color: colors.primary,
+    fontWeight: '500',
+  },
+});
+
+export default LoginScreen;

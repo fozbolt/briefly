@@ -1,0 +1,75 @@
+// Widget data types for Home screen
+
+export interface Weather {
+  temp: number;
+  unit: string;
+  condition: string;
+  description: string;
+  icon: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  subtitle: string;
+  time: string;
+  done: boolean;
+}
+
+export interface Email {
+  id: string;
+  title: string;
+  sender: string;
+  time: string;
+  preview: string;
+}
+
+export interface Signal {
+  id: string;
+  title: string;
+  description: string;
+  signal: string;
+  icon: string;
+}
+
+export interface Stock {
+  name: string;
+  change: string;
+  positive: boolean;
+}
+
+export interface Portfolio {
+  total: string;
+  change: string;
+  stocks: Stock[];
+}
+
+export interface Book {
+  title: string;
+  readTime: string;
+  image: string;
+}
+
+export interface CareerTip {
+  title: string;
+  readTime: string;
+  tag: string;
+}
+
+export interface SocialPost {
+  text: string;
+  author: string;
+  time: string;
+}
+
+export interface SocialPulse {
+  twitter: SocialPost;
+  linkedin: SocialPost;
+}
+
+export interface Recommendation {
+  id: string;
+  title: string;
+  subtitle: string;
+  interest: string;
+}

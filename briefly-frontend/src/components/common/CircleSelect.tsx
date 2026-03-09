@@ -1,0 +1,98 @@
+import React from 'react';
+import { TouchableOpacity, Text, View, Image, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, typography, spacing } from '../../theme';
+
+interface CircleSelectProps {
+  label: string;
+  imageUrl?: string;
+  icon?: string;
+  selected?: boolean;
+  onPress?: () => void;
+  size?: number;
+}
+
+export const CircleSelect: React.FC<CircleSelectProps> = ({
+  label,
+  imageUrl,
+  icon,
+  selected = false,
+  onPress,
+  size = 80,
+}) => {
+  return (
+    <TouchableOpacity style={styles.container} onPress={onPress} activeOpacity={0.7}>
+      <View
+        style={[
+          styles.circle,
+          { width: size, height: size, borderRadius: size / 2 },
+          selected && styles.circleSelected,
+        ]}
+      >
+        {imageUrl ? (
+          <Image source={{ uri: imageUrl }} style={[styles.image, { borderRadius: size / 2 }]} />
+        ) : icon ? (
+          <Ionicons name={icon as any} size={size * 0.4} color={selected ? colors.primary : colors.textSecondary} />
+        ) : (
+          <View style={[styles.placeholder, { borderRadius: size / 2 }]} />
+        )}
+        {selected && (
+          <View style={styles.checkmark}>
+            <Ionicons name="checkmark-circle" size={24} color={colors.primary} />
+          </View>
+        )}
+      </View>
+      <Text
+        style={[styles.label, selected && styles.labelSelected]}
+        numberOfLines={2}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    width: 90,
+    marginRight: spacing.lg,
+  },
+  circle: {
+    backgroundColor: colors.backgroundAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+    overflow: 'hidden',
+  },
+  circleSelected: {
+    borderColor: colors.primary,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  placeholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: colors.border,
+  },
+  checkmark: {
+    position: 'absolute',
+    top: -2,
+    left: -2,
+    backgroundColor: colors.white,
+    borderRadius: 12,
+  },
+  label: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
+  labelSelected: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
+});
