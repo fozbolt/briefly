@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const serviceMocks = vi.hoisted(() => ({
+  fetchDigestSignals: vi.fn(),
+  fetchRecommendations: vi.fn(),
+  fetchSocialPulse: vi.fn(),
+  fetchMarketSnapshot: vi.fn(),
+  fetchAggregatedWeather: vi.fn(),
+}));
+
+vi.mock('./digestService', () => ({
+  fetchDigestSignals: serviceMocks.fetchDigestSignals,
+  fetchRecommendations: serviceMocks.fetchRecommendations,
+  fetchSocialPulse: serviceMocks.fetchSocialPulse,
+}));
+
+vi.mock('./marketService', () => ({
+  fetchMarketSnapshot: serviceMocks.fetchMarketSnapshot,
+}));
+
+vi.mock('./weatherService', () => ({
+  fetchAggregatedWeather: serviceMocks.fetchAggregatedWeather,
+}));
+
+import { buildListenDigest } from './listenService';
+
+describe('listenService.buildListenDigest', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    serviceMocks.fetchDigestSignals.mockResolvedValue([
+      { id: 's1', title: 'Signal One', description: 'Signal description', icon: '🧪' },
+      { id: 's2', title: 'Signal Two', description: 'Another signal', icon: '🌍' },
+    ]);
+    serviceMocks.fetchRecommendations.mockResolvedValue([
+      { id: 'r1', title: 'Rec One', subtitle: 'Do this first', interest: 'TECH' },
+    ]);
+    serviceMocks.fetchSocialPulse.mockResolvedValue({
+      twitter: { text: '"Tweet text"', author: '@twitter', time: '2m ago' },
+      linkedin: { text: '"LinkedIn text"', author: 'LinkedIn User', time: '5m ago' },
+    });
+    serviceMocks.fetchMarketSnapshot.mockResolvedValue({
+      total: '$1000',
+      change: '+1.20%',
+      stocks: [
+        { name: 'S&P 500', change: '+0.50%', positive: true },
+        { name: 'BTC/USD', change: '+2.00%', positive: true },
+      ],
+    });
+    serviceMocks.fetchAggregatedWeather.mockImplementation(async (location: string) => ({
+      location,
+      temp: 72,
+      unit: 'F',
+      condition: 'Clear',
+      description: 'Averaged from 2 sources.',
+      icon: '☀️',
+      sourceCount: 2,
+    }));
+  });
+
+  it('builds a narration script containing all major home digest sections', async () => {
+    const result = await buildListenDigest('Alex', ['Ljubljana', 'London']);
+
+    expect(result.script).toMatch(/Good (morning|afternoon|evening), Alex\./);
+    expect(result.script).toContain('In Ljubljana');
+    expect(result.script).toContain('In London');
+    expect(result.script).toContain('Upcoming tasks.');
+    expect(result.script).toContain('Email summaries.');
+    expect(result.script).toContain('Top signals.');
+    expect(result.script).toContain('Finance update.');
+    expect(result.script).toContain('Social apps.');
+    expect(result.script).toContain('Recommended for you.');
+    expect(result.script).toContain('That concludes your daily Briefly digest.');
+    expect(result.sections).toHaveLength(4);
+    expect(result.estimatedDurationSec).toBeGreaterThanOrEqual(45);
+  });
+
+  it('calls dependent services with expected arguments and emits valid section durations', async () => {
+    const result = await buildListenDigest('Alex', ['Ljubljana', 'London', 'Tokyo']);
+
+    expect(serviceMocks.fetchDigestSignals).toHaveBeenCalledWith('Digest');
+    expect(serviceMocks.fetchAggregatedWeather).toHaveBeenCalledTimes(3);
+    expect(serviceMocks.fetchAggregatedWeather).toHaveBeenCalledWith('Ljubljana');
+    expect(serviceMocks.fetchAggregatedWeather).toHaveBeenCalledWith('London');
+    expect(serviceMocks.fetchAggregatedWeather).toHaveBeenCalledWith('Tokyo');
+
+    for (const section of result.sections) {
+      expect(section.duration).toMatch(/^\d+:\d{2}$/);
+      expect(section.status).toBe('Included');
+    }
+  });
+});
+
