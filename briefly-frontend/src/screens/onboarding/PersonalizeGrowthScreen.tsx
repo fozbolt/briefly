@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,35 +8,36 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
-import { mockGrowthAreas } from '../../data/mockData';
+import { focusSections } from '../../data/onboardingData';
 
 interface PersonalizeGrowthScreenProps {
   navigation: any;
 }
 
 export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = ({ navigation }) => {
-  const [knowledgeItems, setKnowledgeItems] = useState(
-    mockGrowthAreas.knowledgeLearning.map((item) => ({ ...item }))
-  );
-  const [careerItems, setCareerItems] = useState(
-    mockGrowthAreas.careerProductivity.map((item) => ({ ...item }))
+  const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>([]);
+  const [selectedSubcategoryIds, setSelectedSubcategoryIds] = useState<string[]>([]);
+  const [activeAreaId, setActiveAreaId] = useState<string | null>(null);
+
+  const allAreas = useMemo(
+    () => focusSections.flatMap((section) => section.areas),
+    []
   );
 
-  const handleKnowledgeToggle = (id: string) => {
-    setKnowledgeItems((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, selected: !item.selected } : item
-      )
+  const activeArea = allAreas.find((area) => area.id === activeAreaId) ?? null;
+
+  const handleAreaToggle = (id: string) => {
+    setSelectedAreaIds((prev) =>
+      prev.includes(id) ? prev.filter((areaId) => areaId !== id) : [...prev, id]
     );
+    setActiveAreaId(id);
   };
 
-  const handleCareerToggle = (id: string) => {
-    setCareerItems((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, selected: !item.selected } : item
-      )
+  const handleSubcategoryToggle = (id: string) => {
+    setSelectedSubcategoryIds((prev) =>
+      prev.includes(id) ? prev.filter((subId) => subId !== id) : [...prev, id]
     );
   };
 
@@ -76,51 +77,61 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
 
         <Text style={styles.heading}>Choose your focus areas</Text>
         <Text style={styles.subtitle}>
-          Select the topics you'd like to master today.
+          Pick categories first, then narrow down with subcategories for better personalization.
         </Text>
 
-        {/* Knowledge & Learning Section */}
-        <View style={styles.sectionHeaderRow}>
-          <Ionicons name="book-outline" size={20} color={colors.primary} />
-          <Text style={styles.sectionTitle}>Knowledge & Learning</Text>
-        </View>
-
-        <View style={styles.circleGrid}>
-          {knowledgeItems.map((item) => (
-            <CircleSelect
-              key={item.id}
-              label={item.name}
-              imageUrl={item.image}
-              selected={item.selected}
-              onPress={() => handleKnowledgeToggle(item.id)}
-            />
-          ))}
-        </View>
-
-        {/* Career & Productivity Section */}
-        <View style={styles.sectionHeaderRow}>
-          <Ionicons name="briefcase-outline" size={20} color={colors.primary} />
-          <Text style={styles.sectionTitle}>Career & Productivity</Text>
-        </View>
-
-        <View style={styles.circleGrid}>
-          {careerItems.map((item) => (
-            <CircleSelect
-              key={item.id}
-              label={item.name}
-              imageUrl={item.image}
-              selected={item.selected}
-              onPress={() => handleCareerToggle(item.id)}
-            />
-          ))}
-          {/* More categories placeholder */}
-          <TouchableOpacity style={styles.moreCategoriesContainer} activeOpacity={0.7}>
-            <View style={styles.moreCategoriesCircle}>
-              <Ionicons name="add" size={32} color={colors.textMuted} />
+        {focusSections.map((section) => (
+          <View key={section.id} style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
+              <Ionicons name={section.icon as any} size={20} color={colors.primary} />
+              <Text style={styles.sectionTitle}>{section.title}</Text>
             </View>
-            <Text style={styles.moreCategoriesLabel}>More categories</Text>
-          </TouchableOpacity>
-        </View>
+
+            <View style={styles.circleGrid}>
+              {section.areas.map((item) => (
+                <CircleSelect
+                  key={item.id}
+                  label={item.name}
+                  imageUrl={item.image}
+                  selected={selectedAreaIds.includes(item.id)}
+                  onPress={() => handleAreaToggle(item.id)}
+                />
+              ))}
+            </View>
+          </View>
+        ))}
+
+        {activeArea && (
+          <View style={styles.subcategoryPanel}>
+            <Text style={styles.subcategoryHeading}>
+              Narrow scope: {activeArea.name}
+            </Text>
+            <View style={styles.subcategoryWrap}>
+              {activeArea.subcategories.map((subcategory) => {
+                const selected = selectedSubcategoryIds.includes(subcategory.id);
+                return (
+                  <TouchableOpacity
+                    key={subcategory.id}
+                    style={[
+                      styles.subcategoryChip,
+                      selected && styles.subcategoryChipSelected,
+                    ]}
+                    onPress={() => handleSubcategoryToggle(subcategory.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.subcategoryChipText,
+                        selected && styles.subcategoryChipTextSelected,
+                      ]}
+                    >
+                      {subcategory.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
       </ScrollView>
 
       <View style={styles.bottomContainer}>
@@ -129,26 +140,6 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
           onPress={handleContinue}
           variant="primary"
         />
-      </View>
-
-      {/* Bottom Tab Bar (Visual Only) */}
-      <View style={styles.tabBar}>
-        <View style={styles.tabItem}>
-          <Ionicons name="home-outline" size={22} color={colors.tabInactive} />
-          <Text style={styles.tabLabel}>Home</Text>
-        </View>
-        <View style={styles.tabItem}>
-          <Ionicons name="book-outline" size={22} color={colors.tabInactive} />
-          <Text style={styles.tabLabel}>Learn</Text>
-        </View>
-        <View style={styles.tabItem}>
-          <Ionicons name="briefcase-outline" size={22} color={colors.tabInactive} />
-          <Text style={styles.tabLabel}>Career</Text>
-        </View>
-        <View style={styles.tabItem}>
-          <Ionicons name="person-outline" size={22} color={colors.tabInactive} />
-          <Text style={styles.tabLabel}>Profile</Text>
-        </View>
       </View>
     </SafeAreaView>
   );
@@ -207,19 +198,21 @@ const styles = StyleSheet.create({
   heading: {
     ...typography.headingL,
     color: colors.textPrimary,
-    fontStyle: 'italic',
     marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.bodyL,
     color: colors.textSecondary,
     marginBottom: spacing['2xl'],
+    lineHeight: 24,
+  },
+  sectionBlock: {
+    marginBottom: spacing.lg,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.lg,
-    marginTop: spacing.sm,
+    marginBottom: spacing.md,
   },
   sectionTitle: {
     ...typography.headingS,
@@ -229,30 +222,47 @@ const styles = StyleSheet.create({
   circleGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: spacing.xl,
   },
-  moreCategoriesContainer: {
-    alignItems: 'center',
-    width: 90,
-    marginRight: spacing.lg,
-    opacity: 0.5,
-  },
-  moreCategoriesCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+  subcategoryPanel: {
     backgroundColor: colors.backgroundAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
     borderColor: colors.border,
-    borderStyle: 'dashed',
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
   },
-  moreCategoriesLabel: {
+  subcategoryHeading: {
+    ...typography.bodyL,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: spacing.md,
+  },
+  subcategoryWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  subcategoryChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginRight: spacing.sm,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.white,
+  },
+  subcategoryChipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  subcategoryChipText: {
     ...typography.bodyS,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.sm,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  subcategoryChipTextSelected: {
+    color: colors.primary,
+    fontWeight: '700',
   },
   bottomContainer: {
     paddingHorizontal: spacing.lg,
@@ -261,28 +271,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
   },
-  // Bottom Tab Bar (Visual Only)
-  tabBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    paddingBottom: spacing.md,
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-    ...shadows.bottomTab,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xs,
-  },
-  tabLabel: {
-    ...typography.caption,
-    color: colors.tabInactive,
-    marginTop: 2,
-  },
 });
 
 export default PersonalizeGrowthScreen;
+

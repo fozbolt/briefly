@@ -4,18 +4,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button } from '../../components/common';
+import { loginWithOAuth } from '../../services/authService';
 
 interface GoogleOAuthScreenProps {
   navigation: any;
 }
 
 export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation }) => {
+  const [isLoading, setIsLoading] = useState(false);
+
   const handleCancel = () => {
     navigation.goBack();
   };
 
-  const handleAllow = () => {
-    navigation.navigate('SetupComplete');
+  const handleAllow = async () => {
+    setIsLoading(true);
+    try {
+      await loginWithOAuth('google');
+      navigation.navigate('SetupComplete');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -103,6 +112,8 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
             title="Allow Access"
             onPress={handleAllow}
             variant="primary"
+            loading={isLoading}
+            disabled={isLoading}
             style={styles.allowButton}
           />
         </View>

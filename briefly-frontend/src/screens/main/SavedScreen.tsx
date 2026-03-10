@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
@@ -13,6 +13,15 @@ const FILTER_TABS = ['All', 'News', 'Quotes', 'Facts', 'Emails'];
 
 export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
   const [selectedFilter, setSelectedFilter] = useState('All');
+
+  const filteredItems = mockSavedItems.filter((item) => {
+    if (selectedFilter === 'All') return true;
+    if (selectedFilter === 'News') return item.type === 'NEWS';
+    if (selectedFilter === 'Quotes') return item.type === 'QUOTE';
+    if (selectedFilter === 'Facts') return item.type === 'DAILY FACT';
+    if (selectedFilter === 'Emails') return item.type === 'EMAIL DIGEST';
+    return true;
+  });
 
   const renderNewsCard = (item: typeof mockSavedItems[0]) => (
     <View key={item.id} style={[styles.card, shadows.card]}>
@@ -160,7 +169,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {mockSavedItems.map((item) => renderItem(item))}
+        {filteredItems.map((item) => renderItem(item))}
       </ScrollView>
     </SafeAreaView>
   );
@@ -192,10 +201,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
+    maxHeight: 72,
   },
   filterTabsContent: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
   },
   filterTab: {
     paddingHorizontal: spacing.lg,

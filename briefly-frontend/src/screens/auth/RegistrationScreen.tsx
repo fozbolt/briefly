@@ -9,10 +9,16 @@ import {
   Platform,
   TouchableOpacity,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button, Input, Header } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  AuthServiceError,
+  loginWithOAuth,
+  registerWithEmail,
+} from '../../services/authService';
 
 interface RegistrationScreenProps {
   navigation: any;
@@ -69,27 +75,52 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
     return true;
   };
 
-  const handleSignUp = () => {
+  const handleSignUp = async () => {
     const isNameValid = validateFullName(fullName);
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
 
     if (isNameValid && isEmailValid && isPasswordValid) {
       setIsLoading(true);
-      // Simulate registration delay
-      setTimeout(() => {
-        setIsLoading(false);
+      try {
+        await registerWithEmail({ fullName, email, password });
         navigation.navigate('NotificationSchedule');
-      }, 1000);
+      } catch (error) {
+        if (error instanceof AuthServiceError && error.code === 'ACCOUNT_EXISTS') {
+          setEmailError('Account already exists, please login.');
+          Alert.alert('Account exists', 'Account already exists, please login.');
+          navigation.navigate('EmailLogin');
+        } else {
+          Alert.alert('Registration failed', 'Unable to complete sign-up right now.');
+        }
+      } finally {
+        setIsLoading(false);
+      }
     }
   };
 
-  const handleGoogleSignUp = () => {
-    alert('Google sign-up coming soon!');
+  const handleGoogleSignUp = async () => {
+    setIsLoading(true);
+    try {
+      await loginWithOAuth('google');
+      navigation.navigate('NotificationSchedule');
+    } catch {
+      Alert.alert('Google sign-up failed', 'Unable to continue with Google.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleAppleSignUp = () => {
-    alert('Apple sign-up coming soon!');
+  const handleAppleSignUp = async () => {
+    setIsLoading(true);
+    try {
+      await loginWithOAuth('apple');
+      navigation.navigate('NotificationSchedule');
+    } catch {
+      Alert.alert('Apple sign-up failed', 'Unable to continue with Apple.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleSignIn = () => {

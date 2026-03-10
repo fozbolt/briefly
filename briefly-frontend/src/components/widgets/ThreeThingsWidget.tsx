@@ -17,7 +17,6 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({ items }) =
           <View style={styles.signalRow}>
             <Text style={styles.signalIcon}>{item.icon}</Text>
             <View style={styles.signalInfo}>
-              <Text style={styles.signalLabel}>{item.signal}</Text>
               <Text style={styles.signalTitle}>{item.title}</Text>
               <Text style={styles.signalDesc} numberOfLines={2}>
                 {item.description}
@@ -49,13 +48,6 @@ const styles = StyleSheet.create({
   },
   signalInfo: {
     flex: 1,
-  },
-  signalLabel: {
-    ...typography.caption,
-    fontWeight: '700',
-    color: colors.textMuted,
-    letterSpacing: 1,
-    marginBottom: spacing.xs,
   },
   signalTitle: {
     ...typography.bodyL,

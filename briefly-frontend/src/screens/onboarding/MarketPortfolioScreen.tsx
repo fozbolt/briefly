@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,33 +7,56 @@ import {
   SafeAreaView,
   TouchableOpacity,
   TextInput,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button, Card, ProgressBar, Toggle } from '../../components/common';
-import { mockAssets } from '../../data/mockData';
+import { popularAssets } from '../../data/onboardingData';
+import { searchMarketAssets, type MarketAsset } from '../../services/marketService';
+import { enablePriceAlerts, disablePriceAlerts } from '../../services/notificationService';
 
 interface MarketPortfolioScreenProps {
   navigation: any;
 }
 
+const INITIAL_SELECTED = ['BTC-USD'];
+
 export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation }) => {
-  const [assets, setAssets] = useState(
-    mockAssets.map((item) => ({ ...item }))
-  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [liveFeedEnabled, setLiveFeedEnabled] = useState(false);
   const [priceAlertsEnabled, setPriceAlertsEnabled] = useState(false);
+  const [searchResults, setSearchResults] = useState<MarketAsset[]>(popularAssets);
+  const [isSearching, setIsSearching] = useState(false);
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>(INITIAL_SELECTED);
 
-  const filteredAssets = assets.filter((asset) =>
-    asset.name.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    let mounted = true;
+    const timeout = setTimeout(async () => {
+      setIsSearching(true);
+      const results = await searchMarketAssets(searchQuery);
+      if (mounted) {
+        setSearchResults(results.length > 0 ? results : popularAssets);
+        setIsSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      mounted = false;
+      clearTimeout(timeout);
+    };
+  }, [searchQuery]);
+
+  const shownAssets = useMemo(
+    () => (searchQuery.trim().length === 0 ? popularAssets : searchResults),
+    [searchQuery, searchResults]
   );
 
-  const handleToggleAsset = (id: string) => {
-    setAssets((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, added: !item.added } : item
-      )
+  const handleToggleAsset = (symbol: string) => {
+    setSelectedSymbols((prev) =>
+      prev.includes(symbol)
+        ? prev.filter((item) => item !== symbol)
+        : [...prev, symbol]
     );
   };
 
@@ -43,6 +66,29 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
   const handleBack = () => {
     navigation.goBack();
+  };
+
+  const handlePriceAlertsToggle = async () => {
+    if (priceAlertsEnabled) {
+      await disablePriceAlerts();
+      setPriceAlertsEnabled(false);
+      return;
+    }
+
+    const enabled = await enablePriceAlerts();
+    if (!enabled) {
+      Alert.alert(
+        'Notifications Disabled',
+        'Enable notifications in system settings to receive price alerts.'
+      );
+      return;
+    }
+
+    setPriceAlertsEnabled(true);
+    Alert.alert(
+      'Price Alerts Enabled',
+      'Notifications are enabled. You will receive alert updates for tracked assets.'
+    );
   };
 
   return (
@@ -71,101 +117,98 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
           label="Step 2: Market & Portfolio"
         />
 
-        {/* Portfolio Tracker Section */}
         <View style={styles.sectionHeaderRow}>
           <Ionicons name="briefcase-outline" size={24} color={colors.primary} />
           <Text style={styles.sectionHeading}>Portfolio Tracker</Text>
         </View>
         <Text style={styles.sectionSubtitle}>
-          Select assets to track in your dashboard
+          Search the web for any asset symbol (stocks, ETFs, crypto) or browse popular picks.
         </Text>
 
-        {/* Search Bar */}
         <View style={styles.searchContainer}>
           <Ionicons name="search-outline" size={20} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search assets..."
+            placeholder="Search assets globally (e.g. emerging markets ETF)"
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            autoCapitalize="none"
           />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={20} color={colors.textMuted} />
-            </TouchableOpacity>
+          {isSearching ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            )
           )}
         </View>
 
-        {/* Asset Cards */}
-        {filteredAssets.map((asset) => (
-          <Card key={asset.id} style={styles.assetCard}>
-            <View style={styles.assetRow}>
-              <View style={[styles.assetIcon, { backgroundColor: asset.color + '20' }]}>
-                <Text style={[styles.assetIconText, { color: asset.color }]}>
-                  {asset.icon}
-                </Text>
-              </View>
-              <View style={styles.assetInfo}>
-                <Text style={styles.assetName}>{asset.name}</Text>
-                <Text style={styles.assetType}>{asset.type}</Text>
-              </View>
-              <TouchableOpacity
-                style={[
-                  styles.addButton,
-                  asset.added && styles.addedButton,
-                ]}
-                onPress={() => handleToggleAsset(asset.id)}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name={asset.added ? 'checkmark' : 'add'}
-                  size={18}
-                  color={asset.added ? colors.white : colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.addButtonText,
-                    asset.added && styles.addedButtonText,
-                  ]}
-                >
-                  {asset.added ? 'Added' : 'Add'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </Card>
-        ))}
+        <Text style={styles.listLabel}>
+          {searchQuery.trim() ? 'Search Results' : 'Popular Assets'}
+        </Text>
 
-        {/* Crypto Prices Section */}
+        {shownAssets.map((asset) => {
+          const added = selectedSymbols.includes(asset.symbol);
+          return (
+            <Card key={`${asset.id}-${asset.symbol}`} style={styles.assetCard}>
+              <View style={styles.assetRow}>
+                <View style={[styles.assetIcon, { backgroundColor: `${asset.color}20` }]}>
+                  <Text style={[styles.assetIconText, { color: asset.color }]}>
+                    {asset.icon}
+                  </Text>
+                </View>
+                <View style={styles.assetInfo}>
+                  <Text style={styles.assetName}>
+                    {asset.name} ({asset.symbol})
+                  </Text>
+                  <Text style={styles.assetType}>{asset.type}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.addButton,
+                    added && styles.addedButton,
+                  ]}
+                  onPress={() => handleToggleAsset(asset.symbol)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={added ? 'checkmark' : 'add'}
+                    size={18}
+                    color={added ? colors.white : colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.addButtonText,
+                      added && styles.addedButtonText,
+                    ]}
+                  >
+                    {added ? 'Added' : 'Add'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </Card>
+          );
+        })}
+
         <View style={styles.cryptoSectionHeader}>
-          <Ionicons name="trending-up-outline" size={24} color={colors.primary} />
-          <Text style={styles.sectionHeading}>Crypto Prices</Text>
+          <Ionicons name="notifications-outline" size={22} color={colors.primary} />
+          <Text style={styles.sectionHeading}>Price Alerts</Text>
         </View>
 
-        {/* Live Feed Toggle */}
         <Card style={styles.toggleCard}>
           <View style={styles.toggleRow}>
             <View style={styles.toggleInfo}>
-              <Text style={styles.toggleTitle}>Live Feed</Text>
-              <Text style={styles.toggleSubtitle}>Stream real-time price changes</Text>
-            </View>
-            <Toggle
-              value={liveFeedEnabled}
-              onToggle={() => setLiveFeedEnabled(!liveFeedEnabled)}
-            />
-          </View>
-        </Card>
-
-        {/* Price Alerts Toggle */}
-        <Card style={styles.toggleCard}>
-          <View style={styles.toggleRow}>
-            <View style={styles.toggleInfo}>
-              <Text style={styles.toggleTitle}>Price Alerts</Text>
-              <Text style={styles.toggleSubtitle}>Notify on 5% volatility</Text>
+              <Text style={styles.toggleTitle}>Enable Price Alerts</Text>
+              <Text style={styles.toggleSubtitle}>
+                Receive push-style alerts when tracked assets cross major thresholds.
+              </Text>
             </View>
             <Toggle
               value={priceAlertsEnabled}
-              onToggle={() => setPriceAlertsEnabled(!priceAlertsEnabled)}
+              onToggle={handlePriceAlertsToggle}
             />
           </View>
         </Card>
@@ -247,6 +290,7 @@ const styles = StyleSheet.create({
     ...typography.bodyM,
     color: colors.textSecondary,
     marginBottom: spacing.xl,
+    lineHeight: 22,
   },
   searchContainer: {
     flexDirection: 'row',
@@ -255,16 +299,20 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
+    gap: spacing.sm,
   },
   searchInput: {
     flex: 1,
-    ...typography.bodyL,
+    ...typography.bodyM,
     color: colors.textPrimary,
-    marginLeft: spacing.sm,
-    paddingVertical: 0,
+  },
+  listLabel: {
+    ...typography.label,
+    color: colors.textMuted,
+    marginBottom: spacing.sm,
   },
   assetCard: {
     marginBottom: spacing.md,
@@ -274,42 +322,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   assetIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: borderRadius.md,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: spacing.md,
   },
   assetIconText: {
     fontSize: 22,
   },
   assetInfo: {
     flex: 1,
-    marginLeft: spacing.md,
+    marginRight: spacing.md,
   },
   assetName: {
     ...typography.bodyL,
     fontWeight: '600',
     color: colors.textPrimary,
+    marginBottom: 2,
   },
   assetType: {
     ...typography.bodyS,
     color: colors.textSecondary,
-    marginTop: 2,
   },
   addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
     borderWidth: 1.5,
     borderColor: colors.primary,
-    backgroundColor: colors.white,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 88,
+    justifyContent: 'center',
   },
   addedButton: {
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   addButtonText: {
     ...typography.buttonS,
@@ -322,11 +371,11 @@ const styles = StyleSheet.create({
   cryptoSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing['2xl'],
-    marginBottom: spacing.lg,
+    marginBottom: spacing.sm,
+    marginTop: spacing.lg,
   },
   toggleCard: {
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
   },
   toggleRow: {
     flexDirection: 'row',
@@ -335,17 +384,18 @@ const styles = StyleSheet.create({
   },
   toggleInfo: {
     flex: 1,
-    marginRight: spacing.lg,
+    marginRight: spacing.md,
   },
   toggleTitle: {
     ...typography.bodyL,
     fontWeight: '600',
     color: colors.textPrimary,
+    marginBottom: 2,
   },
   toggleSubtitle: {
     ...typography.bodyS,
     color: colors.textSecondary,
-    marginTop: 2,
+    lineHeight: 18,
   },
   bottomContainer: {
     paddingHorizontal: spacing.lg,

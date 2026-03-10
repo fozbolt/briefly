@@ -1,82 +1,102 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button, ProgressBar } from '../../components/common';
+import {
+  integrationTabs,
+  integrationOptions,
+  type IntegrationCategory,
+} from '../../data/onboardingData';
+import {
+  connectIntegration,
+  disconnectIntegration,
+  getIntegrationConnections,
+  type IntegrationProvider,
+} from '../../services/integrationService';
 
 interface IntegrationsScreenProps {
   navigation: any;
 }
 
-interface IntegrationItem {
-  id: string;
-  title: string;
-  description: string;
-  emoji: string;
-  color: string;
-  connected: boolean;
-}
-
-const INTEREST_CIRCLES = [
-  { id: '1', label: 'World\nNews', emoji: '🌍' },
-  { id: '2', label: 'Finance', emoji: '💰' },
-  { id: '3', label: 'Tech', emoji: '💻' },
-  { id: '4', label: 'Lit', emoji: '📚' },
-];
-
-const INITIAL_INTEGRATIONS: IntegrationItem[] = [
-  {
-    id: 'calendar',
-    title: 'Calendar Digest',
-    description: 'Summarize your upcoming schedule into a daily view.',
-    emoji: '📅',
-    color: '#4CAF50',
-    connected: false,
-  },
-  {
-    id: 'todo',
-    title: 'Todo List Digest',
-    description: 'Priority view of your daily tasks and goals.',
-    emoji: '✅',
-    color: '#FF9800',
-    connected: false,
-  },
-  {
-    id: 'reminders',
-    title: 'Reminders Digest',
-    description: 'Never miss a critical nudge or upcoming deadline.',
-    emoji: '✉️',
-    color: '#9C27B0',
-    connected: false,
-  },
-  {
-    id: 'outlook',
-    title: 'Outlook',
-    description: 'Sync your enterprise mail and keep track of your meetings.',
-    emoji: '📧',
-    color: '#2196F3',
-    connected: false,
-  },
-  {
-    id: 'slack',
-    title: 'Slack',
-    description: 'Get highlights from channels you\'ve been mentioned in.',
-    emoji: '💬',
-    color: '#E91E63',
-    connected: false,
-  },
-];
-
 export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigation }) => {
-  const [integrations, setIntegrations] = useState<IntegrationItem[]>(INITIAL_INTEGRATIONS);
+  const [activeTab, setActiveTab] = useState<IntegrationCategory>('all');
+  const [connectedIds, setConnectedIds] = useState<string[]>([]);
+  const [providerState, setProviderState] = useState<
+    Partial<Record<IntegrationProvider, { connected: boolean; accountLabel?: string }>>
+  >({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const visibleIntegrations = useMemo(
+    () =>
+      integrationOptions.filter((item) =>
+        activeTab === 'all' ? true : item.categories.includes(activeTab)
+      ),
+    [activeTab]
+  );
+
+  const loadProviderState = async () => {
+    const state = await getIntegrationConnections();
+    setProviderState({
+      gmail: {
+        connected: state.gmail.connected,
+        accountLabel: state.gmail.accountLabel,
+      },
+      outlook: {
+        connected: state.outlook.connected,
+        accountLabel: state.outlook.accountLabel,
+      },
+      slack: {
+        connected: state.slack.connected,
+        accountLabel: state.slack.accountLabel,
+      },
+      messenger: {
+        connected: state.messenger.connected,
+        accountLabel: state.messenger.accountLabel,
+      },
+    });
+  };
+
+  useEffect(() => {
+    loadProviderState();
+  }, []);
 
   const handleToggleConnect = (id: string) => {
-    setIntegrations((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, connected: !item.connected } : item
-      )
+    setConnectedIds((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
     );
+  };
+
+  const handleConnectWithChecks = (id: string, connectionType: 'oauth' | 'api' | 'native') => {
+    if (connectionType === 'api' && !process.env.EXPO_PUBLIC_API_BASE_URL) {
+      Alert.alert(
+        'API Ready',
+        'This integration is wired for API mode. Set EXPO_PUBLIC_API_BASE_URL to use your backend.'
+      );
+    }
+    handleToggleConnect(id);
+  };
+
+  const handleProviderConnect = async (
+    id: string,
+    provider: IntegrationProvider,
+    currentlyConnected: boolean
+  ) => {
+    setBusyId(id);
+    try {
+      if (currentlyConnected) {
+        await disconnectIntegration(provider);
+      } else {
+        await connectIntegration(provider);
+      }
+      await loadProviderState();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Connection failed.';
+      Alert.alert('Integration error', message);
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleFinish = () => {
@@ -93,7 +113,6 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header */}
       <View style={styles.headerContainer}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
@@ -107,67 +126,91 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Interest circles row */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.interestRow}
-          style={styles.interestScroll}
+          contentContainerStyle={styles.tabRow}
+          style={styles.tabScroll}
         >
-          {INTEREST_CIRCLES.map((item) => (
-            <View key={item.id} style={styles.interestItem}>
-              <View style={styles.interestCircle}>
-                <Text style={styles.interestEmoji}>{item.emoji}</Text>
-              </View>
-              <Text style={styles.interestLabel} numberOfLines={2}>
-                {item.label}
-              </Text>
-            </View>
-          ))}
+          {integrationTabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.interestTab, active && styles.interestTabActive]}
+                onPress={() => setActiveTab(tab.id)}
+              >
+                <Text style={styles.interestEmoji}>{tab.emoji}</Text>
+                <Text style={[styles.interestLabel, active && styles.interestLabelActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
 
-        {/* Progress */}
         <ProgressBar
           step={4}
           totalSteps={4}
           label="ONBOARDING PROGRESS"
         />
 
-        {/* Heading */}
         <Text style={styles.heading}>Connect Your Tools</Text>
         <Text style={styles.subtitle}>
-          Get personalized summaries from your favorite apps.
+          Use the tabs to configure feeds by category. All integrations are visible in the All tab.
         </Text>
 
-        {/* Integration Cards */}
-        {integrations.map((item) => (
-          <View key={item.id} style={styles.integrationCard}>
-            <View style={[styles.iconCircle, { backgroundColor: item.color + '20' }]}>
-              <Text style={styles.iconEmoji}>{item.emoji}</Text>
+        {visibleIntegrations.map((item) => {
+          const providerConnection = item.provider ? providerState[item.provider] : undefined;
+          const connected = item.provider
+            ? Boolean(providerConnection?.connected)
+            : connectedIds.includes(item.id);
+          const accountLabel = providerConnection?.accountLabel;
+          const isBusy = busyId === item.id;
+
+          return (
+            <View key={item.id} style={styles.integrationCard}>
+              <View style={[styles.iconCircle, { backgroundColor: item.color + '20' }]}>
+                <Text style={styles.iconEmoji}>{item.emoji}</Text>
+              </View>
+              <View style={styles.integrationInfo}>
+                <Text style={styles.integrationTitle}>{item.title}</Text>
+                <Text style={styles.integrationDescription}>{item.description}</Text>
+                <Text style={styles.integrationMode}>
+                  Mode: {item.connectionType.toUpperCase()}
+                </Text>
+                {connected && accountLabel ? (
+                  <Text style={styles.connectedAccount}>Connected as {accountLabel}</Text>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.connectButton,
+                  connected && styles.connectedButton,
+                ]}
+                disabled={isBusy}
+                onPress={() => {
+                  if (item.provider) {
+                    handleProviderConnect(item.id, item.provider, connected);
+                    return;
+                  }
+                  handleConnectWithChecks(item.id, item.connectionType);
+                }}
+                activeOpacity={0.7}
+              >
+                {isBusy ? (
+                  <Text style={styles.connectText}>Working...</Text>
+                ) : connected ? (
+                  <Text style={styles.connectedText}>Disconnect</Text>
+                ) : (
+                  <Text style={styles.connectText}>Add to Digest</Text>
+                )}
+              </TouchableOpacity>
             </View>
-            <View style={styles.integrationInfo}>
-              <Text style={styles.integrationTitle}>{item.title}</Text>
-              <Text style={styles.integrationDescription}>{item.description}</Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.connectButton,
-                item.connected && styles.connectedButton,
-              ]}
-              onPress={() => handleToggleConnect(item.id)}
-              activeOpacity={0.7}
-            >
-              {item.connected ? (
-                <Text style={styles.connectedText}>{'✓ Connected'}</Text>
-              ) : (
-                <Text style={styles.connectText}>Add to Digest</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
 
-      {/* Bottom Actions */}
       <View style={styles.bottomContainer}>
         <Button
           title="Finish Setup"
@@ -217,33 +260,40 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing['3xl'],
   },
-  interestScroll: {
+  tabScroll: {
     marginBottom: spacing.xl,
   },
-  interestRow: {
+  tabRow: {
+    gap: spacing.sm,
     paddingRight: spacing.lg,
-    gap: spacing.lg,
   },
-  interestItem: {
-    alignItems: 'center',
-    width: 56,
-  },
-  interestCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryLight,
+  interestTab: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minWidth: 76,
+  },
+  interestTabActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
   },
   interestEmoji: {
     fontSize: 18,
+    marginBottom: 2,
   },
   interestLabel: {
     ...typography.caption,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  interestLabelActive: {
+    color: colors.primary,
+    fontWeight: '600',
   },
   heading: {
     ...typography.headingL,
@@ -290,12 +340,23 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     lineHeight: 18,
   },
+  integrationMode: {
+    ...typography.caption,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    letterSpacing: 0.3,
+  },
+  connectedAccount: {
+    ...typography.caption,
+    color: colors.primary,
+    marginTop: 4,
+  },
   connectButton: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
     backgroundColor: colors.primary,
-    minWidth: 100,
+    minWidth: 110,
     alignItems: 'center',
   },
   connectedButton: {
@@ -320,12 +381,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   skipButton: {
-    paddingVertical: spacing.md,
+    marginTop: spacing.md,
   },
   skipText: {
     ...typography.bodyM,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    color: colors.textMuted,
   },
 });
 

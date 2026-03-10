@@ -1,0 +1,128 @@
+import { popularAssets } from '../data/onboardingData';
+import { fetchJson } from './http';
+
+interface YahooSearchResult {
+  quotes?: Array<{
+    symbol?: string;
+    shortname?: string;
+    longname?: string;
+    quoteType?: string;
+    exchange?: string;
+  }>;
+}
+
+interface YahooQuoteResponse {
+  quoteResponse?: {
+    result?: Array<{
+      symbol?: string;
+      shortName?: string;
+      regularMarketChangePercent?: number;
+    }>;
+  };
+}
+
+export interface MarketAsset {
+  id: string;
+  symbol: string;
+  name: string;
+  type: string;
+  icon: string;
+  color: string;
+}
+
+export interface MarketSnapshot {
+  total: string;
+  change: string;
+  stocks: Array<{ name: string; change: string; positive: boolean }>;
+}
+
+function mapQuoteType(quoteType?: string): string {
+  switch (quoteType) {
+    case 'EQUITY':
+      return 'Equity';
+    case 'ETF':
+      return 'ETF';
+    case 'CRYPTOCURRENCY':
+      return 'Crypto';
+    case 'INDEX':
+      return 'Index';
+    default:
+      return quoteType ?? 'Asset';
+  }
+}
+
+export async function searchMarketAssets(query: string): Promise<MarketAsset[]> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return popularAssets;
+  }
+
+  try {
+    const data = await fetchJson<YahooSearchResult>(
+      `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(trimmed)}`
+    );
+
+    const mapped = (data.quotes ?? [])
+      .filter((item) => Boolean(item.symbol) && Boolean(item.shortname || item.longname))
+      .slice(0, 20)
+      .map((item, index) => ({
+        id: `${item.symbol ?? 'asset'}-${index}`,
+        symbol: item.symbol ?? '',
+        name: item.shortname ?? item.longname ?? item.symbol ?? 'Unknown',
+        type: mapQuoteType(item.quoteType),
+        icon: '📊',
+        color: '#2563EB',
+      }));
+
+    if (mapped.length > 0) {
+      return mapped;
+    }
+  } catch {
+    // Fall through to local matching.
+  }
+
+  return popularAssets.filter((asset) => {
+    const haystack = `${asset.name} ${asset.symbol} ${asset.type}`.toLowerCase();
+    return haystack.includes(trimmed.toLowerCase());
+  });
+}
+
+export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
+  const symbols = ['^GSPC', '^IXIC', 'BTC-USD'];
+  try {
+    const data = await fetchJson<YahooQuoteResponse>(
+      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(',')}`
+    );
+
+    const rows = (data.quoteResponse?.result ?? []).map((item) => {
+      const pct = item.regularMarketChangePercent ?? 0;
+      return {
+        name: item.shortName ?? item.symbol ?? 'Market',
+        change: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`,
+        positive: pct >= 0,
+      };
+    });
+
+    const totalChange = rows.reduce((acc, row) => {
+      const parsed = Number(row.change.replace('%', ''));
+      return Number.isNaN(parsed) ? acc : acc + parsed;
+    }, 0);
+
+    return {
+      total: '$42,850.40',
+      change: `${totalChange >= 0 ? '+' : ''}${(rows.length ? totalChange / rows.length : 0).toFixed(2)}%`,
+      stocks: rows.slice(0, 3),
+    };
+  } catch {
+    return {
+      total: '$42,850.40',
+      change: '+0.00%',
+      stocks: [
+        { name: 'S&P 500', change: '+0.00%', positive: true },
+        { name: 'NASDAQ', change: '+0.00%', positive: true },
+        { name: 'BTC/USD', change: '+0.00%', positive: true },
+      ],
+    };
+  }
+}
+

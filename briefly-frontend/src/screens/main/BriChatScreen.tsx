@@ -1,16 +1,58 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, FlatList, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { mockChatMessages, mockChatSuggestions, mockUser } from '../../data/mockData';
+import { colors, typography, spacing, borderRadius } from '../../theme';
+import { mockUser } from '../../data/mockData';
+import { sendBriMessage, type ChatTurn } from '../../services/chatService';
 
 interface BriChatScreenProps {
   navigation: any;
 }
 
-export const BriChatScreen: React.FC<BriChatScreenProps> = ({ navigation }) => {
+interface ChatMessage {
+  id: string;
+  sender: 'bri' | 'user';
+  text: string;
+  time: string;
+}
+
+const INITIAL_MESSAGES: ChatMessage[] = [
+  {
+    id: 'm1',
+    sender: 'bri',
+    text: "I'm connected. Ask me anything: coding, writing, planning, research, daily decisions, or digest topics.",
+    time: 'Just now',
+  },
+];
+
+const QUICK_SUGGESTIONS = [
+  'Help me plan tomorrow',
+  'Explain quantum computing simply',
+  'Give me a workout + meal plan for today',
+];
+
+function getTimeLabel(): string {
+  const now = new Date();
+  const hour = now.getHours().toString().padStart(2, '0');
+  const minute = now.getMinutes().toString().padStart(2, '0');
+  return `${hour}:${minute}`;
+}
+
+export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
+  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [messageText, setMessageText] = useState('');
+  const [isSending, setIsSending] = useState(false);
 
   const renderBriAvatar = () => (
     <View style={styles.briAvatar}>
@@ -22,7 +64,42 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = ({ navigation }) => {
     <Image source={{ uri: mockUser.avatar }} style={styles.userAvatar} />
   );
 
-  const renderMessage = (message: typeof mockChatMessages[0]) => {
+  const sendMessage = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed || isSending) {
+      return;
+    }
+
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text: trimmed,
+      time: getTimeLabel(),
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setMessageText('');
+    setIsSending(true);
+
+    try {
+      const history: ChatTurn[] = messages.map((item) => ({
+        role: item.sender === 'user' ? 'user' : 'assistant',
+        content: item.text,
+      }));
+      const reply = await sendBriMessage(trimmed, history);
+      const briMessage: ChatMessage = {
+        id: `bri-${Date.now()}`,
+        sender: 'bri',
+        text: reply,
+        time: getTimeLabel(),
+      };
+      setMessages((prev) => [...prev, briMessage]);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const renderMessage = (message: ChatMessage) => {
     const isBri = message.sender === 'bri';
 
     return (
@@ -53,7 +130,6 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* Header */}
       <View style={styles.topBar}>
         <View style={styles.headerLeft}>
           <View style={styles.headerIcon}>
@@ -63,17 +139,11 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = ({ navigation }) => {
             <Text style={styles.headerTitle}>Bri</Text>
             <View style={styles.headerStatusRow}>
               <View style={styles.onlineDot} />
-              <Text style={styles.headerSubtitle}>Always here to help</Text>
+              <Text style={styles.headerSubtitle}>
+                {isSending ? 'Thinking…' : 'Connected'}
+              </Text>
             </View>
           </View>
-        </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.topBarButton}>
-            <Ionicons name="time-outline" size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.topBarButton}>
-            <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -82,44 +152,47 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = ({ navigation }) => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        {/* Chat Messages */}
         <ScrollView
           style={styles.chatScrollView}
           contentContainerStyle={styles.chatScrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {mockChatMessages.map((message) => renderMessage(message))}
+          {messages.map((message) => renderMessage(message))}
 
-          {/* Suggestion Chips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.suggestionsContent}
             style={styles.suggestionsScroll}
           >
-            {mockChatSuggestions.map((suggestion, index) => (
-              <TouchableOpacity key={index} style={styles.suggestionChip}>
+            {QUICK_SUGGESTIONS.map((suggestion) => (
+              <TouchableOpacity
+                key={suggestion}
+                style={styles.suggestionChip}
+                onPress={() => sendMessage(suggestion)}
+              >
                 <Text style={styles.suggestionChipText}>{suggestion}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
         </ScrollView>
 
-        {/* Input Bar */}
         <SafeAreaView edges={['bottom']} style={styles.inputBarSafe}>
           <View style={styles.inputBar}>
-            <TouchableOpacity style={styles.attachButton}>
-              <Ionicons name="attach" size={22} color={colors.textMuted} />
-            </TouchableOpacity>
             <TextInput
               style={styles.textInput}
-              placeholder="Ask Bri anything about your dige..."
+              placeholder="Ask Bri anything..."
               placeholderTextColor={colors.textMuted}
               value={messageText}
               onChangeText={setMessageText}
               multiline={false}
+              editable={!isSending}
             />
-            <TouchableOpacity style={styles.sendButton}>
+            <TouchableOpacity
+              style={[styles.sendButton, isSending && styles.sendButtonDisabled]}
+              onPress={() => sendMessage(messageText)}
+              disabled={isSending}
+            >
               <Ionicons name="arrow-up" size={20} color={colors.white} />
             </TouchableOpacity>
           </View>
@@ -179,14 +252,6 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     ...typography.bodyS,
     color: colors.textSecondary,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  topBarButton: {
-    padding: spacing.sm,
-    marginLeft: spacing.xs,
   },
   keyboardAvoid: {
     flex: 1,
@@ -296,10 +361,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  attachButton: {
-    padding: spacing.sm,
-    marginRight: spacing.xs,
-  },
   textInput: {
     flex: 1,
     ...typography.bodyM,
@@ -318,6 +379,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: spacing.sm,
+  },
+  sendButtonDisabled: {
+    opacity: 0.6,
   },
 });
 

@@ -7,4 +7,5 @@ export { FinanceWidget } from './FinanceWidget';
 export { KnowledgeLearningWidget } from './KnowledgeLearningWidget';
 export { CareerProductivityWidget } from './CareerProductivityWidget';
 export { SocialPulseWidget } from './SocialPulseWidget';
+export { UnreadMessagesWidget } from './UnreadMessagesWidget';
 export { RecommendationsWidget } from './RecommendationsWidget';

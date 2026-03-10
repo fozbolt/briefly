@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,13 @@ import {
   SafeAreaView,
   ScrollView,
   Dimensions,
-  Platform,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
+import { loginWithOAuth } from '../../services/authService';
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,12 +22,31 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
-  const handleContinueWithGoogle = () => {
-    alert('Google sign-in coming soon!');
+  const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
+  const [isLoadingApple, setIsLoadingApple] = useState(false);
+
+  const handleContinueWithGoogle = async () => {
+    setIsLoadingGoogle(true);
+    try {
+      await loginWithOAuth('google');
+      navigation.navigate('MainTabs');
+    } catch {
+      Alert.alert('Sign-in failed', 'Google sign-in could not be completed.');
+    } finally {
+      setIsLoadingGoogle(false);
+    }
   };
 
-  const handleContinueWithApple = () => {
-    alert('Apple sign-in coming soon!');
+  const handleContinueWithApple = async () => {
+    setIsLoadingApple(true);
+    try {
+      await loginWithOAuth('apple');
+      navigation.navigate('MainTabs');
+    } catch {
+      Alert.alert('Sign-in failed', 'Apple sign-in could not be completed.');
+    } finally {
+      setIsLoadingApple(false);
+    }
   };
 
   const handleContinueWithEmail = () => {
@@ -67,6 +87,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               title="Continue with Google"
               onPress={handleContinueWithGoogle}
               variant="social"
+              loading={isLoadingGoogle}
+              disabled={isLoadingGoogle}
               icon={
                 <View style={styles.googleIconContainer}>
                   <Text style={styles.googleG}>G</Text>
@@ -79,6 +101,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               title="Continue with Apple"
               onPress={handleContinueWithApple}
               variant="social"
+              loading={isLoadingApple}
+              disabled={isLoadingApple}
               icon={
                 <Ionicons name="logo-apple" size={20} color={colors.black} />
               }

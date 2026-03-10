@@ -9,9 +9,11 @@ import {
   Platform,
   TouchableOpacity,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button, Input, Header } from '../../components/common';
+import { AuthServiceError, loginWithEmail } from '../../services/authService';
 
 interface EmailLoginScreenProps {
   navigation: any;
@@ -53,22 +55,35 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
     return true;
   };
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
 
     if (isEmailValid && isPasswordValid) {
       setIsLoading(true);
-      // Simulate sign-in delay
-      setTimeout(() => {
-        setIsLoading(false);
+      try {
+        await loginWithEmail({ email, password });
         navigation.navigate('MainTabs');
-      }, 1000);
+      } catch (error) {
+        if (error instanceof AuthServiceError) {
+          if (error.code === 'ACCOUNT_NOT_FOUND') {
+            setEmailError('Account does not exist. Please sign up first.');
+            return;
+          }
+          if (error.code === 'INVALID_CREDENTIALS') {
+            setPasswordError('Invalid password. Please try again.');
+            return;
+          }
+        }
+        Alert.alert('Sign-in failed', 'Unable to sign in with email right now.');
+      } finally {
+        setIsLoading(false);
+      }
     }
   };
 
   const handleForgotPassword = () => {
-    alert('Forgot password flow coming soon!');
+    Alert.alert('Reset Password', 'Forgot-password flow is prepared for backend integration.');
   };
 
   const handleSignUp = () => {

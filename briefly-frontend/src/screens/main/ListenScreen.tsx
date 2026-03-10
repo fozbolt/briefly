@@ -1,29 +1,252 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, FlatList } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Speech from 'expo-speech';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { mockListenSections } from '../../data/mockData';
+import { buildListenDigest, type ListenSection } from '../../services/listenService';
+import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 
 interface ListenScreenProps {
   navigation: any;
 }
 
-const WAVE_BAR_HEIGHTS = [12, 24, 36, 20, 40, 28, 44, 16, 32, 48, 24, 36, 20, 44, 28, 16, 40, 32, 24, 36, 48, 20, 28, 40, 16];
+const WAVE_BAR_HEIGHTS = [8, 14, 22, 38, 64, 104, 140, 104, 64, 38, 22, 14, 8];
+const DEFAULT_LOCATIONS = ['Ljubljana', 'London'];
+
+function formatClock(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(safe / 60);
+  const remainder = safe % 60;
+  return `${minutes}:${String(remainder).padStart(2, '0')}`;
+}
 
 export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
+  const [displayName, setDisplayName] = useState('there');
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [script, setScript] = useState('');
+  const [sections, setSections] = useState<ListenSection[]>([]);
+  const [durationSec, setDurationSec] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [generatedAt, setGeneratedAt] = useState('');
+  const [playbackStatus, setPlaybackStatus] = useState('Ready');
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const segmentsRef = useRef<string[]>([]);
+  const currentSegmentRef = useRef(0);
+  const activeSessionRef = useRef(0);
+  const preferredVoiceRef = useRef<string | undefined>(undefined);
+
+  const clearTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const buildSegments = (value: string): string[] => {
+    const normalized = value.replace(/\s+/g, ' ').trim();
+    if (!normalized) return [];
+
+    const sentences = normalized
+      .split(/(?<=[.!?])\s+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const segments: string[] = [];
+    let bucket = '';
+
+    for (const sentence of sentences) {
+      if (`${bucket} ${sentence}`.trim().length > 260) {
+        if (bucket.trim().length > 0) {
+          segments.push(bucket.trim());
+        }
+        bucket = sentence;
+      } else {
+        bucket = `${bucket} ${sentence}`.trim();
+      }
+    }
+    if (bucket.trim().length > 0) {
+      segments.push(bucket.trim());
+    }
+    return segments;
+  };
+
+  const resolvePreferredVoice = async () => {
+    try {
+      const voices = await Speech.getAvailableVoicesAsync();
+      const englishVoices = voices.filter((voice) =>
+        typeof voice.language === 'string' && voice.language.toLowerCase().startsWith('en')
+      );
+      const enhanced = englishVoices.find((voice) =>
+        String(voice.quality ?? '').toLowerCase().includes('enhanced')
+      );
+      preferredVoiceRef.current = (enhanced ?? englishVoices[0])?.identifier;
+    } catch {
+      preferredVoiceRef.current = undefined;
+    }
+  };
+
+  const beginTimer = (targetDuration: number) => {
+    clearTimer();
+    timerRef.current = setInterval(() => {
+      setElapsedSec((prev) => {
+        if (prev >= targetDuration) {
+          return targetDuration;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+  };
+
+  const stopPlayback = async (status = 'Stopped') => {
+    activeSessionRef.current += 1;
+    await Speech.stop();
+    segmentsRef.current = [];
+    currentSegmentRef.current = 0;
+    setIsPlaying(false);
+    clearTimer();
+    setPlaybackStatus(status);
+  };
+
+  const speakSegment = (sessionId: number, index: number, targetDuration: number) => {
+    if (sessionId !== activeSessionRef.current) {
+      return;
+    }
+
+    const nextSegment = segmentsRef.current[index];
+    if (!nextSegment) {
+      setIsPlaying(false);
+      clearTimer();
+      setElapsedSec(targetDuration);
+      setPlaybackStatus('Completed');
+      return;
+    }
+
+    currentSegmentRef.current = index;
+    setPlaybackStatus(`Speaking section ${index + 1}/${segmentsRef.current.length}`);
+
+    Speech.speak(nextSegment, {
+      language: 'en-US',
+      voice: preferredVoiceRef.current,
+      rate: 0.95,
+      pitch: 1,
+      useApplicationAudioSession: true,
+      onDone: () => speakSegment(sessionId, index + 1, targetDuration),
+      onStopped: () => {
+        if (sessionId === activeSessionRef.current) {
+          setIsPlaying(false);
+          clearTimer();
+          setPlaybackStatus('Stopped');
+        }
+      },
+      onError: () => {
+        if (sessionId === activeSessionRef.current) {
+          setIsPlaying(false);
+          clearTimer();
+          setPlaybackStatus('Speech error');
+        }
+      },
+    });
+  };
+
+  const playScriptNow = async (scriptText: string, targetDuration: number) => {
+    const segments = buildSegments(scriptText);
+    if (segments.length === 0) {
+      setPlaybackStatus('No narration content');
+      return;
+    }
+
+    await Speech.stop();
+    activeSessionRef.current += 1;
+    const sessionId = activeSessionRef.current;
+    segmentsRef.current = segments;
+    currentSegmentRef.current = 0;
+    setElapsedSec(0);
+    setIsPlaying(true);
+    beginTimer(targetDuration);
+    speakSegment(sessionId, 0, targetDuration);
+  };
+
+  const loadNarration = async (autoPlay = false, nameOverride?: string) => {
+    setIsLoading(true);
+    setPlaybackStatus('Loading');
+    try {
+      const payload = await buildListenDigest(nameOverride ?? displayName, DEFAULT_LOCATIONS);
+      setScript(payload.script);
+      setSections(payload.sections);
+      setDurationSec(payload.estimatedDurationSec);
+      setGeneratedAt(payload.generatedAtLabel);
+      setElapsedSec(0);
+      setPlaybackStatus('Ready');
+
+      if (autoPlay) {
+        await playScriptNow(payload.script, payload.estimatedDurationSec);
+      }
+    } catch {
+      setPlaybackStatus('Load error');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePlayPause = async () => {
+    if (isPlaying) {
+      await stopPlayback('Paused');
+      return;
+    }
+
+    if (!script.trim()) {
+      await loadNarration(true);
+      return;
+    }
+
+    await playScriptNow(script, durationSec);
+  };
+
+  useEffect(() => {
+    resolvePreferredVoice();
+    return () => {
+      clearTimer();
+      Speech.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadCurrentUser = async () => {
+      const user = await getCurrentUserProfile();
+      const preferred = getPreferredDisplayName(user);
+      if (mounted) {
+        setDisplayName(preferred);
+        await loadNarration(false, preferred);
+      }
+    };
+    loadCurrentUser();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const sectionWindow = sections.length > 0 ? durationSec / sections.length : 0;
+  const currentSectionIndex = sectionWindow > 0 ? Math.floor(elapsedSec / sectionWindow) : 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header */}
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.goBack?.()}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle}>Daily Digest</Text>
-        <TouchableOpacity style={styles.topBarButton}>
-          <Ionicons name="share-outline" size={24} color={colors.textPrimary} />
+        <TouchableOpacity
+          style={styles.topBarButton}
+          onPress={async () => {
+            await stopPlayback();
+            await loadNarration();
+          }}
+        >
+          <Ionicons name="refresh" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -32,102 +255,144 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Audio Visualization */}
-        <View style={styles.visualizationContainer}>
-          <View style={styles.waveformRow}>
+        <LinearGradient
+          colors={['#04122A', '#062C66', '#04122A']}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={styles.visualizationContainer}
+        >
+          <View style={styles.waveHalo} />
+          <View style={styles.waveformTop}>
             {WAVE_BAR_HEIGHTS.map((height, index) => (
               <View
-                key={index}
+                key={`top-${index}`}
                 style={[
                   styles.waveBar,
                   {
                     height,
-                    backgroundColor: index < 8 ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)',
+                    backgroundColor: index >= 4 && index <= 8 ? '#76E4FF' : '#6EA8FF',
                   },
                 ]}
               />
             ))}
           </View>
-        </View>
-
-        {/* Track Info */}
-        <View style={styles.trackInfo}>
-          <Text style={styles.trackTitle}>Daily Briefing - Oct 24</Text>
-          <Text style={styles.trackArtist}>Briefly AI Voice</Text>
-        </View>
-
-        {/* Progress Bar */}
-        <View style={styles.progressSection}>
-          <Text style={styles.timeText}>1:17</Text>
-          <View style={styles.progressBarBackground}>
-            <View style={styles.progressBarFill} />
-            <View style={styles.progressThumb} />
+          <View style={styles.waveformBottom}>
+            {WAVE_BAR_HEIGHTS.map((height, index) => (
+              <View
+                key={`bottom-${index}`}
+                style={[
+                  styles.waveBar,
+                  {
+                    height,
+                    backgroundColor: index >= 4 && index <= 8 ? '#62D8FF' : '#5A8DFF',
+                  },
+                ]}
+              />
+            ))}
           </View>
-          <Text style={styles.timeText}>4:45</Text>
+          <View style={styles.centerLine} />
+        </LinearGradient>
+
+        <View style={styles.trackInfo}>
+          <Text style={styles.trackTitle}>Daily Briefing - {new Date().toLocaleDateString()}</Text>
+          <Text style={styles.trackArtist}>Briefly AI Voice {generatedAt ? `• Updated ${generatedAt}` : ''}</Text>
+          <Text style={styles.playbackStatus}>{playbackStatus}</Text>
         </View>
 
-        {/* Audio Controls */}
+        <View style={styles.progressSection}>
+          <Text style={styles.timeText}>{formatClock(elapsedSec)}</Text>
+          <View style={styles.progressBarBackground}>
+            <View
+              style={[
+                styles.progressBarFill,
+                { width: `${Math.min(100, durationSec ? (elapsedSec / durationSec) * 100 : 0)}%` },
+              ]}
+            />
+            <View
+              style={[
+                styles.progressThumb,
+                { left: `${Math.min(100, durationSec ? (elapsedSec / durationSec) * 100 : 0)}%` },
+              ]}
+            />
+          </View>
+          <Text style={styles.timeText}>{formatClock(durationSec)}</Text>
+        </View>
+
         <View style={styles.controlsRow}>
-          <TouchableOpacity style={styles.controlButtonSmall}>
-            <Ionicons name="play-back" size={20} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>10</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.controlButton}>
-            <Ionicons name="play-skip-back" size={24} color={colors.textPrimary} />
+          <TouchableOpacity style={styles.controlButtonSmall} onPress={async () => stopPlayback()}>
+            <Ionicons name="stop-circle-outline" size={20} color={colors.textSecondary} />
+            <Text style={styles.skipLabel}>Stop</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.playButton}
-            onPress={() => setIsPlaying(!isPlaying)}
+            onPress={handlePlayPause}
+            disabled={isLoading}
           >
-            <Ionicons
-              name={isPlaying ? 'pause' : 'play'}
-              size={28}
-              color={colors.white}
-              style={!isPlaying ? { marginLeft: 3 } : undefined}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.controlButton}>
-            <Ionicons name="play-skip-forward" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.controlButtonSmall}>
-            <Ionicons name="play-forward" size={20} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>30</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Today's Sections */}
-        <View style={styles.sectionsHeader}>
-          <Text style={styles.sectionTitle}>Today's Sections</Text>
-          <TouchableOpacity>
-            <Text style={styles.viewAllText}>View All</Text>
-          </TouchableOpacity>
-        </View>
-
-        {mockListenSections.map((section) => (
-          <View key={section.id} style={[styles.sectionCard, shadows.card]}>
-            <View style={[styles.sectionIcon, section.playing && styles.sectionIconActive]}>
-              <Text style={styles.sectionEmoji}>{section.icon}</Text>
-            </View>
-            <View style={styles.sectionInfo}>
-              <Text style={styles.sectionName}>{section.name}</Text>
-              <Text style={[styles.sectionStatus, section.playing && styles.sectionStatusActive]}>
-                {section.status} {'\u2022'} {section.duration}
-              </Text>
-            </View>
-            {section.playing ? (
-              <View style={styles.playingBars}>
-                <View style={[styles.playingBar, styles.playingBar1]} />
-                <View style={[styles.playingBar, styles.playingBar2]} />
-                <View style={[styles.playingBar, styles.playingBar3]} />
-                <View style={[styles.playingBar, styles.playingBar4]} />
-              </View>
+            {isLoading ? (
+              <ActivityIndicator color={colors.white} />
             ) : (
-              <TouchableOpacity style={styles.sectionPlayButton}>
-                <Ionicons name="play" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
+              <Ionicons
+                name={isPlaying ? 'pause' : 'play'}
+                size={28}
+                color={colors.white}
+                style={!isPlaying ? { marginLeft: 3 } : undefined}
+              />
             )}
-          </View>
-        ))}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.controlButtonSmall} onPress={() => loadNarration()}>
+            <Ionicons name="refresh-circle-outline" size={20} color={colors.textSecondary} />
+            <Text style={styles.skipLabel}>Reload</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.scriptPanel}>
+          <Text style={styles.scriptTitle}>Narration Script</Text>
+          <Text style={styles.scriptText} numberOfLines={6}>
+            {script || 'Preparing digest narration...'}
+          </Text>
+        </View>
+
+        <View style={styles.sectionsHeader}>
+          <Text style={styles.sectionTitle}>Today&apos;s Sections</Text>
+        </View>
+
+        {sections.map((section, index) => {
+          const status =
+            isPlaying
+              ? index < currentSectionIndex
+                ? 'Played'
+                : index === currentSectionIndex
+                ? 'Now Playing'
+                : 'Up Next'
+              : elapsedSec > 0 && index <= currentSectionIndex
+              ? 'Played'
+              : section.status;
+
+          const isCurrent = isPlaying && index === currentSectionIndex;
+          return (
+            <View key={section.id} style={[styles.sectionCard, shadows.card]}>
+              <View style={[styles.sectionIcon, isCurrent && styles.sectionIconActive]}>
+                <Text style={styles.sectionEmoji}>{section.icon}</Text>
+              </View>
+              <View style={styles.sectionInfo}>
+                <Text style={styles.sectionName}>{section.name}</Text>
+                <Text style={[styles.sectionStatus, isCurrent && styles.sectionStatusActive]}>
+                  {status} {'\u2022'} {section.duration}
+                </Text>
+              </View>
+              {isCurrent ? (
+                <View style={styles.playingBars}>
+                  <View style={[styles.playingBar, styles.playingBar1]} />
+                  <View style={[styles.playingBar, styles.playingBar2]} />
+                  <View style={[styles.playingBar, styles.playingBar3]} />
+                  <View style={[styles.playingBar, styles.playingBar4]} />
+                </View>
+              ) : (
+                <Ionicons name="checkmark-circle-outline" size={22} color={colors.textMuted} />
+              )}
+            </View>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
@@ -162,27 +427,53 @@ const styles = StyleSheet.create({
     paddingBottom: spacing['5xl'],
   },
   visualizationContainer: {
-    height: 200,
+    height: 260,
     marginHorizontal: spacing.lg,
     marginTop: spacing.xl,
     borderRadius: borderRadius.xl,
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.primary,
-    // Simulated gradient via layered views not possible in pure RN StyleSheet;
-    // using primary blue as base
+    position: 'relative',
   },
-  waveformRow: {
+  waveHalo: {
+    position: 'absolute',
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    backgroundColor: 'rgba(130, 220, 255, 0.14)',
+  },
+  waveformTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'center',
-    height: 60,
+    marginBottom: 1,
+    marginTop: 16,
+  },
+  waveformBottom: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    transform: [{ scaleY: -1 }],
+    marginBottom: 16,
   },
   waveBar: {
-    width: 3,
-    borderRadius: 1.5,
-    marginHorizontal: 1.5,
+    width: 7,
+    borderRadius: 6,
+    marginHorizontal: 3,
+    shadowColor: '#6EE7FF',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.55,
+    shadowRadius: 8,
+  },
+  centerLine: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    height: 2,
+    backgroundColor: 'rgba(170, 234, 255, 0.95)',
+    top: '50%',
+    marginTop: -1,
   },
   trackInfo: {
     alignItems: 'center',
@@ -199,6 +490,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: colors.primary,
   },
+  playbackStatus: {
+    ...typography.bodyS,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+  },
   progressSection: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -209,7 +505,7 @@ const styles = StyleSheet.create({
     ...typography.bodyS,
     fontWeight: '500',
     color: colors.textMuted,
-    width: 36,
+    width: 40,
     textAlign: 'center',
   },
   progressBarBackground: {
@@ -226,13 +522,13 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    width: '30%',
+    width: '0%',
     backgroundColor: colors.primary,
     borderRadius: 2,
   },
   progressThumb: {
     position: 'absolute',
-    left: '30%',
+    left: '0%',
     width: 14,
     height: 14,
     borderRadius: 7,
@@ -245,7 +541,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing['3xl'],
-    marginBottom: spacing['3xl'],
+    marginBottom: spacing['2xl'],
+    gap: spacing.xl,
   },
   controlButtonSmall: {
     alignItems: 'center',
@@ -258,9 +555,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: -2,
   },
-  controlButton: {
-    padding: spacing.lg,
-  },
   playButton: {
     width: 64,
     height: 64,
@@ -268,8 +562,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginHorizontal: spacing.lg,
     ...shadows.button,
+  },
+  scriptPanel: {
+    marginHorizontal: spacing.lg,
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  scriptTitle: {
+    ...typography.bodyL,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  scriptText: {
+    ...typography.bodyM,
+    color: colors.textSecondary,
+    lineHeight: 20,
   },
   sectionsHeader: {
     flexDirection: 'row',
@@ -281,11 +594,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typography.headingS,
     color: colors.textPrimary,
-  },
-  viewAllText: {
-    ...typography.bodyM,
-    fontWeight: '600',
-    color: colors.primary,
   },
   sectionCard: {
     flexDirection: 'row',
@@ -322,44 +630,27 @@ const styles = StyleSheet.create({
   },
   sectionStatus: {
     ...typography.bodyS,
-    color: colors.textMuted,
+    color: colors.textSecondary,
   },
   sectionStatusActive: {
     color: colors.primary,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   playingBars: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    height: 20,
-    width: 20,
-    justifyContent: 'space-between',
+    height: 18,
   },
   playingBar: {
     width: 3,
-    borderRadius: 1.5,
+    borderRadius: 2,
+    marginHorizontal: 1,
     backgroundColor: colors.primary,
   },
-  playingBar1: {
-    height: 8,
-  },
-  playingBar2: {
-    height: 16,
-  },
-  playingBar3: {
-    height: 12,
-  },
-  playingBar4: {
-    height: 20,
-  },
-  sectionPlayButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.backgroundAlt,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  playingBar1: { height: 7 },
+  playingBar2: { height: 13 },
+  playingBar3: { height: 9 },
+  playingBar4: { height: 16 },
 });
 
 export default ListenScreen;

@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { RootStackParamList } from './types';
+import { colors } from '../theme';
 
 // Auth screens
 import { LoginScreen } from '../screens/auth/LoginScreen';
@@ -24,14 +26,39 @@ import { SetupCompleteScreen } from '../screens/setup/SetupCompleteScreen';
 // Main app
 import { MainTabNavigator } from './MainTabNavigator';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { resolveStartupRoute, type StartupRoute } from './startupRoute';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const AppNavigator = () => {
+  const [startupRoute, setStartupRoute] = useState<StartupRoute | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadStartupRoute = async () => {
+      const route = await resolveStartupRoute();
+      if (mounted) {
+        setStartupRoute(route);
+      }
+    };
+    loadStartupRoute();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  if (!startupRoute) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
   return (
     <NavigationContainer>
       <Stack.Navigator
-        initialRouteName="InterestsDiscovery"
+        initialRouteName={startupRoute}
         screenOptions={{
           headerShown: false,
           animation: 'slide_from_right',
@@ -70,3 +97,12 @@ export const AppNavigator = () => {
     </NavigationContainer>
   );
 };
+
+const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+});

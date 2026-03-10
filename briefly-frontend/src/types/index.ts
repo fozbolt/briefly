@@ -1,11 +1,13 @@
 // Widget data types for Home screen
 
 export interface Weather {
+  location?: string;
   temp: number;
   unit: string;
   condition: string;
   description: string;
   icon: string;
+  sourceCount?: number;
 }
 
 export interface Task {
@@ -28,7 +30,7 @@ export interface Signal {
   id: string;
   title: string;
   description: string;
-  signal: string;
+  signal?: string;
   icon: string;
 }
 
@@ -65,6 +67,15 @@ export interface SocialPost {
 export interface SocialPulse {
   twitter: SocialPost;
   linkedin: SocialPost;
+}
+
+export interface UnreadMessage {
+  id: string;
+  platform: 'Slack' | 'Messenger';
+  sender: string;
+  preview: string;
+  time: string;
+  unreadCount: number;
 }
 
 export interface Recommendation {

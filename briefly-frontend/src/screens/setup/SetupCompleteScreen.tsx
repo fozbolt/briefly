@@ -5,12 +5,29 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button } from '../../components/common';
 import { CommonActions } from '@react-navigation/native';
+import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 
 interface SetupCompleteScreenProps {
   navigation: any;
 }
 
 export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ navigation }) => {
+  const [displayName, setDisplayName] = useState('there');
+
+  React.useEffect(() => {
+    let mounted = true;
+    const loadUser = async () => {
+      const user = await getCurrentUserProfile();
+      if (mounted) {
+        setDisplayName(getPreferredDisplayName(user));
+      }
+    };
+    loadUser();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const handleGoToDashboard = () => {
     navigation.dispatch(
       CommonActions.reset({
@@ -45,7 +62,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         </View>
 
         {/* Heading */}
-        <Text style={styles.heading}>You're all set, Alex!</Text>
+        <Text style={styles.heading}>You're all set, {displayName}!</Text>
 
         {/* Subtitle */}
         <Text style={styles.subtitle}>

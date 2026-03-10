@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,48 +6,47 @@ import {
   ScrollView,
   SafeAreaView,
   TouchableOpacity,
-  Modal,
-  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { colors, typography, spacing } from '../../theme';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
-import { mockInterests, mockRegions, mockLocalFocus } from '../../data/mockData';
+import { mockInterests } from '../../data/mockData';
+import { interestRefinements } from '../../data/onboardingData';
 
 interface InterestsDiscoveryScreenProps {
   navigation: any;
 }
 
 export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> = ({ navigation }) => {
-  const [interests, setInterests] = useState(
-    mockInterests.map((item) => ({ ...item, selected: false }))
-  );
   const [selectedInterestId, setSelectedInterestId] = useState<string | null>(null);
-  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
-  const [selectedLocalFocusIds, setSelectedLocalFocusIds] = useState<string[]>([]);
-  const [showWelcomeBack, setShowWelcomeBack] = useState(false);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [selectedLeafIds, setSelectedLeafIds] = useState<string[]>([]);
 
-  const selectedInterest = interests.find((i) => i.id === selectedInterestId);
+  const selectedInterest = useMemo(
+    () => mockInterests.find((interest) => interest.id === selectedInterestId) ?? null,
+    [selectedInterestId]
+  );
+
+  const activeRefinement = selectedInterest
+    ? interestRefinements[selectedInterest.name]
+    : undefined;
+
+  const selectedBranch = activeRefinement?.branches.find((branch) => branch.id === selectedBranchId);
 
   const handleInterestPress = (id: string) => {
-    setInterests((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, selected: !item.selected } : item
-      )
-    );
-    setSelectedInterestId(id);
-    setSelectedRegionId(null);
-    setSelectedLocalFocusIds([]);
+    setSelectedLeafIds([]);
+    setSelectedBranchId(null);
+    setSelectedInterestId((prev) => (prev === id ? null : id));
   };
 
-  const handleRegionPress = (id: string) => {
-    setSelectedRegionId(id === selectedRegionId ? null : id);
-    setSelectedLocalFocusIds([]);
+  const handleBranchPress = (id: string) => {
+    setSelectedLeafIds([]);
+    setSelectedBranchId((prev) => (prev === id ? null : id));
   };
 
-  const handleLocalFocusPress = (id: string) => {
-    setSelectedLocalFocusIds((prev) =>
-      prev.includes(id) ? prev.filter((fid) => fid !== id) : [...prev, id]
+  const handleLeafPress = (id: string) => {
+    setSelectedLeafIds((prev) =>
+      prev.includes(id) ? prev.filter((leafId) => leafId !== id) : [...prev, id]
     );
   };
 
@@ -55,27 +54,24 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     navigation.navigate('MarketPortfolio');
   };
 
-  const handleBack = () => {
-    navigation.goBack();
-  };
-
-  const handleSignIn = () => {
-    setShowWelcomeBack(false);
-    navigation.navigate('Login');
-  };
-
-  const handleContinueAsGuest = () => {
-    setShowWelcomeBack(false);
+  const handleOpenDailyDigest = () => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'MainTabs' }],
+    });
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.headerContainer}>
-        <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
+        <View style={styles.headerSide}>
+          <TouchableOpacity onPress={handleOpenDailyDigest} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={20} color={colors.primary} />
+            <Text style={styles.backButtonText}>Daily Digest</Text>
+          </TouchableOpacity>
+        </View>
         <Text style={styles.headerTitle}>Interests Discovery (Visual)</Text>
-        <View style={styles.headerSpacer} />
+        <View style={styles.headerSide} />
       </View>
 
       <ScrollView
@@ -102,23 +98,23 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
           contentContainerStyle={styles.circleRow}
           style={styles.circleScroll}
         >
-          {interests.map((interest) => (
+          {mockInterests.map((interest) => (
             <CircleSelect
               key={interest.id}
               label={interest.name}
               imageUrl={interest.image}
-              selected={interest.selected}
+              selected={selectedInterestId === interest.id}
               onPress={() => handleInterestPress(interest.id)}
             />
           ))}
         </ScrollView>
 
-        {selectedInterest && selectedInterest.selected && (
+        {selectedInterest && activeRefinement && (
           <View style={styles.refineSection}>
             <View style={styles.refineTitleRow}>
-              <Ionicons name="globe-outline" size={20} color={colors.primary} />
+              <Ionicons name="layers-outline" size={20} color={colors.primary} />
               <Text style={styles.refineTitle}>
-                Refine {selectedInterest.name}: Regional
+                Refine {selectedInterest.name}: {activeRefinement.levelTwoLabel}
               </Text>
             </View>
 
@@ -128,22 +124,22 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
               contentContainerStyle={styles.circleRow}
               style={styles.circleScroll}
             >
-              {mockRegions.map((region) => (
+              {activeRefinement.branches.map((branch) => (
                 <CircleSelect
-                  key={region.id}
-                  label={region.name}
-                  imageUrl={region.image}
-                  selected={selectedRegionId === region.id}
-                  onPress={() => handleRegionPress(region.id)}
+                  key={branch.id}
+                  label={branch.name}
+                  imageUrl={branch.image}
+                  selected={selectedBranchId === branch.id}
+                  onPress={() => handleBranchPress(branch.id)}
                 />
               ))}
             </ScrollView>
 
-            {selectedRegionId && (
+            {selectedBranch && (
               <View style={styles.localFocusSection}>
                 <View style={styles.refineTitleRow}>
-                  <Ionicons name="location-outline" size={20} color={colors.primary} />
-                  <Text style={styles.refineTitle}>Specific Local Focus</Text>
+                  <Ionicons name="funnel-outline" size={20} color={colors.primary} />
+                  <Text style={styles.refineTitle}>{activeRefinement.levelThreeLabel}</Text>
                 </View>
 
                 <ScrollView
@@ -152,13 +148,13 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
                   contentContainerStyle={styles.circleRow}
                   style={styles.circleScroll}
                 >
-                  {mockLocalFocus.map((city) => (
+                  {selectedBranch.leaves.map((leaf) => (
                     <CircleSelect
-                      key={city.id}
-                      label={city.name}
-                      imageUrl={city.image}
-                      selected={selectedLocalFocusIds.includes(city.id)}
-                      onPress={() => handleLocalFocusPress(city.id)}
+                      key={leaf.id}
+                      label={leaf.name}
+                      imageUrl={leaf.image}
+                      selected={selectedLeafIds.includes(leaf.id)}
+                      onPress={() => handleLeafPress(leaf.id)}
                     />
                   ))}
                 </ScrollView>
@@ -175,35 +171,6 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
           variant="primary"
         />
       </View>
-
-      {/* Welcome Back Modal */}
-      <Modal
-        visible={showWelcomeBack}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowWelcomeBack(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalIconContainer}>
-              <Ionicons name="person-circle-outline" size={64} color={colors.primary} />
-            </View>
-            <Text style={styles.modalTitle}>Welcome back</Text>
-            <Text style={styles.modalSubtitle}>
-              Pick up right where you left off by signing in.
-            </Text>
-            <Button
-              title="Sign in to your account"
-              onPress={handleSignIn}
-              variant="primary"
-              style={styles.modalButton}
-            />
-            <TouchableOpacity onPress={handleContinueAsGuest} style={styles.guestLink}>
-              <Text style={styles.guestLinkText}>Continue as guest</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 };
@@ -222,18 +189,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     minHeight: 52,
   },
+  headerSide: {
+    minWidth: 120,
+  },
   backButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: spacing.xs,
-    width: 44,
+    marginLeft: -spacing.xs,
+  },
+  backButtonText: {
+    ...typography.bodyS,
+    color: colors.primary,
+    fontWeight: '600',
+    marginLeft: spacing.xs,
+    textDecorationLine: 'underline',
   },
   headerTitle: {
     ...typography.headingS,
     color: colors.textPrimary,
     flex: 1,
     textAlign: 'center',
-  },
-  headerSpacer: {
-    width: 44,
   },
   scrollView: {
     flex: 1,
@@ -258,7 +235,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     ...typography.label,
     color: colors.textSecondary,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   circleScroll: {
     marginBottom: spacing.xl,
@@ -272,7 +249,7 @@ const styles = StyleSheet.create({
   refineTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   refineTitle: {
     ...typography.headingS,
@@ -280,7 +257,7 @@ const styles = StyleSheet.create({
     marginLeft: spacing.sm,
   },
   localFocusSection: {
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
   },
   bottomContainer: {
     paddingHorizontal: spacing.lg,
@@ -289,47 +266,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
   },
-  // Welcome Back Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing['3xl'],
-  },
-  modalContent: {
-    backgroundColor: colors.white,
-    borderRadius: borderRadius.xl,
-    padding: spacing['3xl'],
-    alignItems: 'center',
-    width: '100%',
-    ...shadows.elevated,
-  },
-  modalIconContainer: {
-    marginBottom: spacing.xl,
-  },
-  modalTitle: {
-    ...typography.headingL,
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
-  modalSubtitle: {
-    ...typography.bodyL,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: spacing['2xl'],
-  },
-  modalButton: {
-    marginBottom: spacing.lg,
-  },
-  guestLink: {
-    paddingVertical: spacing.sm,
-  },
-  guestLinkText: {
-    ...typography.bodyM,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
 });
 
 export default InterestsDiscoveryScreen;
+
