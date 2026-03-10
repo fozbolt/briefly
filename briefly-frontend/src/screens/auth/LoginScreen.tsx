@@ -153,11 +153,11 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     minHeight: height,
-    paddingBottom: spacing['2xl'],
+    paddingBottom: spacing.md,
   },
   imageContainer: {
     width: width,
-    height: Math.min(height * 0.28, 240),
+    height: Math.min(height * 0.22, 190),
     overflow: 'hidden',
   },
   heroImage: {
@@ -171,23 +171,23 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: spacing['3xl'],
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   brandTitle: {
     ...typography.headingXL,
-    fontSize: 36,
+    fontSize: 34,
     color: colors.primary,
     textAlign: 'center',
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.bodyL,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: spacing['2xl'],
+    marginBottom: spacing.lg,
     lineHeight: 24,
     paddingHorizontal: spacing.sm,
   },
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   dividerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: spacing.sm,
+    marginVertical: spacing.xs,
   },
   dividerLine: {
     flex: 1,
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     ...typography.bodyS,
     color: colors.textMuted,
     textAlign: 'center',
-    marginTop: spacing.xl,
+    marginTop: spacing.md,
     lineHeight: 18,
     paddingHorizontal: spacing.lg,
   },
