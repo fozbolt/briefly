@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  Modal,
+  TextInput,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
@@ -13,11 +22,122 @@ import {
   connectIntegration,
   disconnectIntegration,
   getIntegrationConnections,
+  getProviderSetupStatus,
   type IntegrationProvider,
+  type ProviderSetupStatus,
 } from '../../services/integrationService';
+import {
+  getProviderCredentials,
+  setProviderCredentials,
+  type ProviderCredentials,
+} from '../../services/integrationCredentialsService';
+import {
+  connectPhoneIntegration,
+  disconnectPhoneIntegration,
+  getPhoneIntegrationConnections,
+  type PhoneIntegrationConnection,
+  type PhoneIntegrationId,
+} from '../../services/phoneIntegrationService';
 
 interface IntegrationsScreenProps {
   navigation: any;
+}
+
+interface SetupModalState {
+  visible: boolean;
+  provider: IntegrationProvider | null;
+  integrationId: string | null;
+}
+
+interface SetupField {
+  key: keyof ProviderCredentials;
+  label: string;
+  placeholder: string;
+  secure?: boolean;
+}
+
+const SETUP_FIELDS: Record<IntegrationProvider, SetupField[]> = {
+  gmail: [
+    {
+      key: 'googleClientId',
+      label: 'Google OAuth Client ID',
+      placeholder: 'Google OAuth client id',
+    },
+  ],
+  outlook: [
+    {
+      key: 'microsoftClientId',
+      label: 'Microsoft OAuth Client ID',
+      placeholder: 'Microsoft app client id',
+    },
+    {
+      key: 'microsoftTenantId',
+      label: 'Tenant ID (optional)',
+      placeholder: 'common',
+    },
+  ],
+  slack: [
+    {
+      key: 'slackUserToken',
+      label: 'Slack User Token (optional shortcut)',
+      placeholder: 'xoxp-...',
+      secure: true,
+    },
+    {
+      key: 'slackClientId',
+      label: 'Slack Client ID',
+      placeholder: 'Slack app client id',
+    },
+    {
+      key: 'slackClientSecret',
+      label: 'Slack Client Secret',
+      placeholder: 'Slack app client secret',
+      secure: true,
+    },
+    {
+      key: 'slackScopes',
+      label: 'Scopes (optional)',
+      placeholder: 'channels:read,groups:read,im:read,...',
+    },
+  ],
+  messenger: [
+    {
+      key: 'messengerPageToken',
+      label: 'Page Token (optional shortcut)',
+      placeholder: 'EAAB...',
+      secure: true,
+    },
+    {
+      key: 'messengerPageId',
+      label: 'Page ID (optional shortcut)',
+      placeholder: 'Facebook page id',
+    },
+    {
+      key: 'messengerPageName',
+      label: 'Page Name (optional)',
+      placeholder: 'Support Inbox',
+    },
+    {
+      key: 'facebookAppId',
+      label: 'Facebook App ID',
+      placeholder: 'Facebook app id',
+    },
+    {
+      key: 'facebookAppSecret',
+      label: 'Facebook App Secret',
+      placeholder: 'Facebook app secret',
+      secure: true,
+    },
+    {
+      key: 'facebookScopes',
+      label: 'Scopes (optional)',
+      placeholder: 'pages_show_list,pages_read_engagement,pages_messaging',
+    },
+  ],
+};
+
+function isPhoneIntegrationId(id: string): id is PhoneIntegrationId {
+  return id === 'phone-schedule' || id === 'phone-todos';
 }
 
 export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigation }) => {
@@ -26,7 +146,18 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   const [providerState, setProviderState] = useState<
     Partial<Record<IntegrationProvider, { connected: boolean; accountLabel?: string }>>
   >({});
+  const [phoneState, setPhoneState] = useState<
+    Partial<Record<PhoneIntegrationId, PhoneIntegrationConnection>>
+  >({});
+  const [setupStatus, setSetupStatus] = useState<Partial<Record<IntegrationProvider, ProviderSetupStatus>>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [setupModal, setSetupModal] = useState<SetupModalState>({
+    visible: false,
+    provider: null,
+    integrationId: null,
+  });
+  const [setupForm, setSetupForm] = useState<ProviderCredentials>({});
 
   const visibleIntegrations = useMemo(
     () =>
@@ -58,9 +189,46 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
     });
   };
 
+  const loadSetupStatus = async () => {
+    const providers: IntegrationProvider[] = ['gmail', 'outlook', 'slack', 'messenger'];
+    const statuses = await Promise.all(providers.map((provider) => getProviderSetupStatus(provider)));
+    setSetupStatus(
+      statuses.reduce((acc, item) => {
+        acc[item.provider] = item;
+        return acc;
+      }, {} as Partial<Record<IntegrationProvider, ProviderSetupStatus>>)
+    );
+  };
+
+  const loadPhoneState = async () => {
+    const state = await getPhoneIntegrationConnections();
+    setPhoneState(state);
+  };
+
   useEffect(() => {
     loadProviderState();
+    loadSetupStatus();
+    loadPhoneState();
   }, []);
+
+  const openSetupModal = async (provider: IntegrationProvider, integrationId: string) => {
+    const credentials = await getProviderCredentials(provider);
+    setSetupForm(credentials);
+    setSetupModal({
+      visible: true,
+      provider,
+      integrationId,
+    });
+  };
+
+  const closeSetupModal = () => {
+    setSetupModal({
+      visible: false,
+      provider: null,
+      integrationId: null,
+    });
+    setSetupForm({});
+  };
 
   const handleToggleConnect = (id: string) => {
     setConnectedIds((prev) =>
@@ -78,24 +246,104 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
     handleToggleConnect(id);
   };
 
-  const handleProviderConnect = async (
-    id: string,
-    provider: IntegrationProvider,
+  const handlePhoneConnect = async (
+    id: PhoneIntegrationId,
     currentlyConnected: boolean
   ) => {
     setBusyId(id);
     try {
       if (currentlyConnected) {
-        await disconnectIntegration(provider);
+        await disconnectPhoneIntegration(id);
       } else {
-        await connectIntegration(provider);
+        await connectPhoneIntegration(id);
       }
-      await loadProviderState();
+      await loadPhoneState();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Permission request failed.';
+      Alert.alert('Phone permission', message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const connectProviderFlow = async (
+    id: string,
+    provider: IntegrationProvider,
+    currentlyConnected: boolean
+  ) => {
+    if (!currentlyConnected) {
+      Alert.alert(
+        'Provider Authorization',
+        'You will be redirected to the provider sign-in popup. Continue?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Continue',
+            onPress: async () => {
+              try {
+                setBusyId(id);
+                await connectIntegration(provider);
+                await Promise.all([loadProviderState(), loadSetupStatus()]);
+              } catch (error) {
+                const message = error instanceof Error ? error.message : 'Connection failed.';
+                Alert.alert('Integration error', message);
+              } finally {
+                setBusyId(null);
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    setBusyId(id);
+    try {
+      await disconnectIntegration(provider);
+      await Promise.all([loadProviderState(), loadSetupStatus()]);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Connection failed.';
       Alert.alert('Integration error', message);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleProviderConnect = async (
+    id: string,
+    provider: IntegrationProvider,
+    currentlyConnected: boolean
+  ) => {
+    const status = await getProviderSetupStatus(provider);
+    if (!currentlyConnected && !status.ready) {
+      await openSetupModal(provider, id);
+      return;
+    }
+    await connectProviderFlow(id, provider, currentlyConnected);
+  };
+
+  const handleSaveSetup = async (connectAfterSave: boolean) => {
+    const provider = setupModal.provider;
+    if (!provider) {
+      return;
+    }
+
+    await setProviderCredentials(provider, setupForm);
+    const status = await getProviderSetupStatus(provider);
+    setSetupStatus((prev) => ({
+      ...prev,
+      [provider]: status,
+    }));
+
+    if (!status.ready) {
+      Alert.alert('Missing setup fields', status.missing.join('\n'));
+      return;
+    }
+
+    closeSetupModal();
+
+    if (connectAfterSave && setupModal.integrationId) {
+      await connectProviderFlow(setupModal.integrationId, provider, false);
     }
   };
 
@@ -157,13 +405,19 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
 
         <Text style={styles.heading}>Connect Your Tools</Text>
         <Text style={styles.subtitle}>
-          Use the tabs to configure feeds by category. All integrations are visible in the All tab.
+          Configure OAuth/API keys or grant phone permissions, then authorize each provider.
         </Text>
 
         {visibleIntegrations.map((item) => {
+          const isPhoneItem = item.connectionType === 'native' && isPhoneIntegrationId(item.id);
+          const phoneIntegrationId = isPhoneItem ? (item.id as PhoneIntegrationId) : null;
+          const phoneConnection = phoneIntegrationId ? phoneState[phoneIntegrationId] : undefined;
           const providerConnection = item.provider ? providerState[item.provider] : undefined;
+          const providerSetup = item.provider ? setupStatus[item.provider] : undefined;
           const connected = item.provider
             ? Boolean(providerConnection?.connected)
+            : isPhoneItem
+            ? Boolean(phoneConnection?.connected)
             : connectedIds.includes(item.id);
           const accountLabel = providerConnection?.accountLabel;
           const isBusy = busyId === item.id;
@@ -179,33 +433,67 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                 <Text style={styles.integrationMode}>
                   Mode: {item.connectionType.toUpperCase()}
                 </Text>
+                {item.provider && providerSetup && (
+                  <Text style={[styles.setupStatusText, providerSetup.ready ? styles.setupReady : styles.setupMissing]}>
+                    {providerSetup.ready
+                      ? `Setup ready (${providerSetup.mode.toUpperCase()})`
+                      : `Setup required: ${providerSetup.missing.join(', ')}`}
+                  </Text>
+                )}
+                {isPhoneItem && phoneConnection && (
+                  <Text
+                    style={[
+                      styles.setupStatusText,
+                      phoneConnection.permission === 'granted' ? styles.setupReady : styles.setupMissing,
+                    ]}
+                  >
+                    {phoneConnection.permission === 'granted'
+                      ? 'Permission granted'
+                      : phoneConnection.permission === 'denied'
+                      ? 'Permission denied'
+                      : 'Permission not requested'}
+                  </Text>
+                )}
                 {connected && accountLabel ? (
                   <Text style={styles.connectedAccount}>Connected as {accountLabel}</Text>
                 ) : null}
               </View>
-              <TouchableOpacity
-                style={[
-                  styles.connectButton,
-                  connected && styles.connectedButton,
-                ]}
-                disabled={isBusy}
-                onPress={() => {
-                  if (item.provider) {
-                    handleProviderConnect(item.id, item.provider, connected);
-                    return;
-                  }
-                  handleConnectWithChecks(item.id, item.connectionType);
-                }}
-                activeOpacity={0.7}
-              >
-                {isBusy ? (
-                  <Text style={styles.connectText}>Working...</Text>
-                ) : connected ? (
-                  <Text style={styles.connectedText}>Disconnect</Text>
-                ) : (
-                  <Text style={styles.connectText}>Add to Digest</Text>
-                )}
-              </TouchableOpacity>
+              <View style={styles.buttonColumn}>
+                <TouchableOpacity
+                  style={styles.setupButton}
+                  onPress={() => item.provider && openSetupModal(item.provider, item.id)}
+                  disabled={!item.provider}
+                >
+                  <Text style={styles.setupButtonText}>Setup</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.connectButton,
+                    connected && styles.connectedButton,
+                  ]}
+                  disabled={isBusy}
+                  onPress={() => {
+                    if (item.provider) {
+                      handleProviderConnect(item.id, item.provider, connected);
+                      return;
+                    }
+                    if (phoneIntegrationId) {
+                      handlePhoneConnect(phoneIntegrationId, connected);
+                      return;
+                    }
+                    handleConnectWithChecks(item.id, item.connectionType);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  {isBusy ? (
+                    <Text style={styles.connectText}>Working...</Text>
+                  ) : connected ? (
+                    <Text style={styles.connectedText}>Disconnect</Text>
+                  ) : (
+                    <Text style={styles.connectText}>Authorize</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           );
         })}
@@ -221,6 +509,56 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
           <Text style={styles.skipText}>Skip for now</Text>
         </TouchableOpacity>
       </View>
+
+      <Modal visible={setupModal.visible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {setupModal.provider ? `Setup ${setupModal.provider}` : 'Provider Setup'}
+              </Text>
+              <TouchableOpacity onPress={closeSetupModal}>
+                <Ionicons name="close" size={22} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              Enter OAuth/API credentials. This is required before provider authorization popup opens.
+            </Text>
+
+            <ScrollView style={styles.modalFields} showsVerticalScrollIndicator={false}>
+              {setupModal.provider &&
+                SETUP_FIELDS[setupModal.provider].map((field) => (
+                  <View key={field.key} style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>{field.label}</Text>
+                    <TextInput
+                      style={styles.fieldInput}
+                      placeholder={field.placeholder}
+                      placeholderTextColor={colors.textMuted}
+                      secureTextEntry={Boolean(field.secure)}
+                      value={(setupForm[field.key] as string | undefined) ?? ''}
+                      onChangeText={(value) =>
+                        setSetupForm((prev) => ({
+                          ...prev,
+                          [field.key]: value,
+                        }))
+                      }
+                    />
+                  </View>
+                ))}
+            </ScrollView>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalSecondary} onPress={() => handleSaveSetup(false)}>
+                <Text style={styles.modalSecondaryText}>Save</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalPrimary} onPress={() => handleSaveSetup(true)}>
+                <Text style={styles.modalPrimaryText}>Save & Authorize</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -346,17 +684,48 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     letterSpacing: 0.3,
   },
+  setupStatusText: {
+    ...typography.caption,
+    marginTop: 4,
+  },
+  setupReady: {
+    color: colors.success,
+  },
+  setupMissing: {
+    color: colors.warning,
+  },
   connectedAccount: {
     ...typography.caption,
     color: colors.primary,
     marginTop: 4,
+  },
+  buttonColumn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 116,
+  },
+  setupButton: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.backgroundAlt,
+    marginBottom: spacing.xs,
+    minWidth: 106,
+    alignItems: 'center',
+  },
+  setupButtonText: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   connectButton: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
     backgroundColor: colors.primary,
-    minWidth: 110,
+    minWidth: 106,
     alignItems: 'center',
   },
   connectedButton: {
@@ -386,6 +755,90 @@ const styles = StyleSheet.create({
   skipText: {
     ...typography.bodyM,
     color: colors.textMuted,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    maxHeight: '85%',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  modalTitle: {
+    ...typography.headingS,
+    color: colors.textPrimary,
+    textTransform: 'capitalize',
+  },
+  modalSubtitle: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+  },
+  modalFields: {
+    flex: 1,
+  },
+  fieldGroup: {
+    marginBottom: spacing.md,
+  },
+  fieldLabel: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  fieldInput: {
+    ...typography.bodyM,
+    color: colors.textPrimary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.white,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+  },
+  modalSecondary: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginRight: spacing.sm,
+  },
+  modalSecondaryText: {
+    ...typography.bodyM,
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  modalPrimary: {
+    flex: 1,
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginLeft: spacing.sm,
+  },
+  modalPrimaryText: {
+    ...typography.bodyM,
+    color: colors.white,
+    fontWeight: '600',
   },
 });
 

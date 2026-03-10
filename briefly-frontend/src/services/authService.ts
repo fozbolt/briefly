@@ -10,19 +10,27 @@ const USERS_KEY = 'briefly.auth.users.v1';
 const SESSION_KEY = 'briefly.auth.session.v1';
 
 interface ApiAuthResponse {
-  token: string;
+  token?: string;
   user?: {
     id: string;
     email: string;
     fullName?: string;
   };
+  requiresEmailVerification?: boolean;
+  email?: string;
+  emailVerificationSent?: boolean;
+  verificationExpiresAt?: string;
+  message?: string;
+  devVerificationUrl?: string;
 }
 
 interface StoredUser {
   id: string;
   email: string;
   fullName: string;
-  password: string;
+  passwordHash?: string;
+  passwordSalt?: string;
+  password?: string; // legacy migration path
   createdAt: string;
 }
 
@@ -56,20 +64,112 @@ export type AuthErrorCode =
   | 'ACCOUNT_EXISTS'
   | 'ACCOUNT_NOT_FOUND'
   | 'INVALID_CREDENTIALS'
+  | 'EMAIL_NOT_VERIFIED'
   | 'UNKNOWN';
 
 export class AuthServiceError extends Error {
   code: AuthErrorCode;
+  details?: {
+    email?: string;
+    devVerificationUrl?: string;
+  };
 
-  constructor(code: AuthErrorCode, message: string) {
+  constructor(
+    code: AuthErrorCode,
+    message: string,
+    details?: {
+      email?: string;
+      devVerificationUrl?: string;
+    }
+  ) {
     super(message);
     this.code = code;
+    this.details = details;
     this.name = 'AuthServiceError';
   }
 }
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function hasValue(value?: string): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function fallbackHash(input: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `fallback-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function createRandomSalt(): string {
+  try {
+    if (globalThis.crypto?.getRandomValues) {
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      return toHex(bytes);
+    }
+  } catch {
+    // Fall through to non-crypto fallback.
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 18)}`;
+}
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    if (process.env.NODE_ENV === 'test') {
+      return fallbackHash(`${salt}:${password}`);
+    }
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Secure cryptography is unavailable on this device. Cannot process password authentication.'
+    );
+  }
+  const payload = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await subtle.digest('SHA-256', payload);
+  return toHex(new Uint8Array(digest));
+}
+
+async function createPasswordRecord(password: string): Promise<{
+  passwordHash: string;
+  passwordSalt: string;
+}> {
+  const passwordSalt = createRandomSalt();
+  const passwordHash = await hashPassword(password, passwordSalt);
+  return {
+    passwordHash,
+    passwordSalt,
+  };
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  }
+  return diff === 0;
+}
+
+function isProviderPlaceholderUser(user: { email: string; fullName?: string }): boolean {
+  const email = normalizeEmail(user.email);
+  const fullName = user.fullName?.trim().toLowerCase() ?? '';
+  const providerEmail = email === 'google@briefly.local' || email === 'apple@briefly.local';
+  const providerName = fullName === 'google user' || fullName === 'apple user' || fullName === 'google' || fullName === 'apple';
+  return providerEmail || providerName;
 }
 
 function toAuthResult(user: SessionUser): AuthResult {
@@ -95,11 +195,78 @@ function normalizeApiAuthResult(
   fallbackName?: string
 ): AuthResult {
   return {
-    token: response.token,
+    token: response.token ?? `srv-token-${Date.now()}`,
     userId: response.user?.id ?? `srv-${Date.now()}`,
     email: response.user?.email ?? fallbackEmail,
     fullName: response.user?.fullName ?? fallbackName,
   };
+}
+
+function getHttpStatusFromError(error: unknown): number | null {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = message.match(/HTTP\s+(\d{3})\b/);
+  if (!match) {
+    return null;
+  }
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function getHttpDetailFromError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = ': ';
+  const markerIndex = message.indexOf(marker);
+  if (markerIndex < 0) {
+    return '';
+  }
+  return message.slice(markerIndex + marker.length).trim();
+}
+
+function isAccountExistsDetail(detail: string): boolean {
+  const normalized = detail.trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+  return (
+    normalized.includes('already exists') ||
+    normalized.includes('already registered') ||
+    normalized.includes('account exists') ||
+    normalized.includes('user exists') ||
+    normalized.includes('email exists') ||
+    normalized.includes('duplicate')
+  );
+}
+
+function normalizeStoredUser(raw: unknown): StoredUser | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const candidate = raw as Partial<StoredUser>;
+  if (
+    typeof candidate.id !== 'string' ||
+    typeof candidate.email !== 'string' ||
+    typeof candidate.fullName !== 'string' ||
+    typeof candidate.createdAt !== 'string'
+  ) {
+    return null;
+  }
+
+  const normalized: StoredUser = {
+    id: candidate.id,
+    email: candidate.email,
+    fullName: candidate.fullName,
+    createdAt: candidate.createdAt,
+  };
+  if (hasValue(candidate.passwordHash)) {
+    normalized.passwordHash = candidate.passwordHash;
+  }
+  if (hasValue(candidate.passwordSalt)) {
+    normalized.passwordSalt = candidate.passwordSalt;
+  }
+  if (hasValue(candidate.password)) {
+    normalized.password = candidate.password;
+  }
+  return normalized;
 }
 
 async function readUsers(): Promise<StoredUser[]> {
@@ -108,8 +275,13 @@ async function readUsers(): Promise<StoredUser[]> {
     return [];
   }
   try {
-    const parsed = JSON.parse(raw) as StoredUser[];
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed
+      .map((item) => normalizeStoredUser(item))
+      .filter((item): item is StoredUser => item !== null);
   } catch {
     return [];
   }
@@ -132,11 +304,13 @@ async function registerLocal(payload: RegisterPayload): Promise<AuthResult> {
     throw new AuthServiceError('ACCOUNT_EXISTS', 'Account already exists, please login.');
   }
 
+  const passwordRecord = await createPasswordRecord(payload.password);
   const user: StoredUser = {
     id: `usr-${Date.now()}`,
     email,
     fullName: payload.fullName.trim(),
-    password: payload.password,
+    passwordHash: passwordRecord.passwordHash,
+    passwordSalt: passwordRecord.passwordSalt,
     createdAt: new Date().toISOString(),
   };
 
@@ -154,7 +328,22 @@ async function loginLocal(payload: LoginPayload): Promise<AuthResult> {
     throw new AuthServiceError('ACCOUNT_NOT_FOUND', 'Account does not exist.');
   }
 
-  if (user.password !== payload.password) {
+  if (hasValue(user.passwordHash) && hasValue(user.passwordSalt)) {
+    const computedHash = await hashPassword(payload.password, user.passwordSalt);
+    if (!constantTimeEqual(computedHash, user.passwordHash)) {
+      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid password.');
+    }
+  } else if (typeof user.password === 'string') {
+    // Legacy plaintext migration for existing local users.
+    if (user.password !== payload.password) {
+      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid password.');
+    }
+    const passwordRecord = await createPasswordRecord(payload.password);
+    user.passwordHash = passwordRecord.passwordHash;
+    user.passwordSalt = passwordRecord.passwordSalt;
+    delete user.password;
+    await writeUsers(users);
+  } else {
     throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid password.');
   }
 
@@ -164,32 +353,26 @@ async function loginLocal(payload: LoginPayload): Promise<AuthResult> {
 }
 
 export async function registerWithEmail(payload: RegisterPayload): Promise<AuthResult> {
-  const localResult = await registerLocal(payload);
-
   if (API_BASE_URL) {
     try {
-      await postJson<ApiAuthResponse>(`${API_BASE_URL}/auth/register`, payload);
-    } catch {
-      // Keep local account functional even if backend is unavailable.
-    }
-  }
+      const response = await postJson<ApiAuthResponse>(`${API_BASE_URL}/auth/register`, payload);
 
-  return localResult;
-}
-
-export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult> {
-  try {
-    return await loginLocal(payload);
-  } catch (error) {
-    if (API_BASE_URL) {
-      try {
-        const response = await postJson<ApiAuthResponse>(
-          `${API_BASE_URL}/auth/login`,
-          payload
+      if (response.requiresEmailVerification) {
+        throw new AuthServiceError(
+          'EMAIL_NOT_VERIFIED',
+          response.message || 'Check your email and verify your account before login.',
+          {
+            email: response.email ?? normalizeEmail(payload.email),
+            devVerificationUrl: response.devVerificationUrl,
+          }
         );
+      }
+
+      if (response.token) {
         const normalized = normalizeApiAuthResult(
           response,
-          normalizeEmail(payload.email)
+          normalizeEmail(payload.email),
+          payload.fullName
         );
         await persistSession({
           id: normalized.userId,
@@ -197,11 +380,95 @@ export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult>
           fullName: normalized.fullName,
         });
         return normalized;
-      } catch {
-        // Continue to throw local error below.
+      }
+      throw new AuthServiceError('UNKNOWN', 'Unexpected registration response from server.');
+    } catch (error) {
+      if (error instanceof AuthServiceError) {
+        throw error;
+      }
+
+      const status = getHttpStatusFromError(error);
+      const detail = getHttpDetailFromError(error);
+      if (status === 409) {
+        throw new AuthServiceError('ACCOUNT_EXISTS', 'Account already exists, please login.');
+      }
+      if (isAccountExistsDetail(detail)) {
+        throw new AuthServiceError('ACCOUNT_EXISTS', 'Account already exists, please login.');
+      }
+      if (status === 400 || status === 422) {
+        // Prototype-safe fallback: if backend validation endpoint is not stable, keep local auth usable.
+        return registerLocal(payload);
+      }
+      if (status !== null && status >= 500) {
+        // Prototype-safe fallback for transient backend failures.
+        return registerLocal(payload);
+      }
+      if (status !== null) {
+        throw new AuthServiceError('UNKNOWN', detail || 'Registration failed on server.');
       }
     }
+  }
 
+  return registerLocal(payload);
+}
+
+export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult> {
+  if (API_BASE_URL) {
+    try {
+      const response = await postJson<ApiAuthResponse>(
+        `${API_BASE_URL}/auth/login`,
+        payload
+      );
+      const normalized = normalizeApiAuthResult(
+        response,
+        normalizeEmail(payload.email)
+      );
+      await persistSession({
+        id: normalized.userId,
+        email: normalized.email,
+        fullName: normalized.fullName,
+      });
+      return normalized;
+    } catch (error) {
+      if (error instanceof AuthServiceError) {
+        throw error;
+      }
+
+      const status = getHttpStatusFromError(error);
+      const detail = getHttpDetailFromError(error);
+      if (status === 403) {
+        throw new AuthServiceError(
+          'EMAIL_NOT_VERIFIED',
+          detail || 'Email not verified. Please verify your email before login.',
+          {
+            email: normalizeEmail(payload.email),
+          }
+        );
+      }
+      if (status === 401) {
+        throw new AuthServiceError(
+          'INVALID_CREDENTIALS',
+          detail || 'Invalid credentials.'
+        );
+      }
+      if (status === 404) {
+        throw new AuthServiceError(
+          'ACCOUNT_NOT_FOUND',
+          detail || 'Account does not exist.'
+        );
+      }
+      if (status !== null) {
+        throw new AuthServiceError(
+          'UNKNOWN',
+          detail || 'Login failed on server.'
+        );
+      }
+    }
+  }
+
+  try {
+    return await loginLocal(payload);
+  } catch (error) {
     if (error instanceof AuthServiceError) {
       throw error;
     }
@@ -210,16 +477,23 @@ export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult>
 }
 
 async function loginOAuthLocal(provider: OAuthProvider): Promise<AuthResult> {
+  const currentSession = await getCurrentUserProfile();
+  if (currentSession && !isProviderPlaceholderUser(currentSession)) {
+    return toAuthResult(currentSession);
+  }
+
   const email = `${provider}@briefly.local`;
   const users = await readUsers();
   let user = users.find((item) => normalizeEmail(item.email) === email);
 
   if (!user) {
+    const passwordRecord = await createPasswordRecord(`oauth:${provider}:${Date.now()}`);
     user = {
       id: `usr-${Date.now()}`,
       email,
       fullName: provider === 'google' ? 'Google User' : 'Apple User',
-      password: '',
+      passwordHash: passwordRecord.passwordHash,
+      passwordSalt: passwordRecord.passwordSalt,
       createdAt: new Date().toISOString(),
     };
     await writeUsers([...users, user]);
@@ -249,6 +523,49 @@ export async function loginWithOAuth(provider: OAuthProvider): Promise<AuthResul
   return localResult;
 }
 
+export async function resendVerificationEmail(email: string): Promise<{
+  email: string;
+  message: string;
+  devVerificationUrl?: string;
+}> {
+  const normalizedEmail = normalizeEmail(email);
+  if (!API_BASE_URL) {
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Verification resend requires backend API configuration.'
+    );
+  }
+
+  try {
+    const response = await postJson<ApiAuthResponse>(
+      `${API_BASE_URL}/auth/resend-verification`,
+      { email: normalizedEmail }
+    );
+    return {
+      email: response.email ?? normalizedEmail,
+      message:
+        response.message ||
+        (response.emailVerificationSent
+          ? 'Verification email sent.'
+          : 'Unable to send verification email right now.'),
+      devVerificationUrl: response.devVerificationUrl,
+    };
+  } catch (error) {
+    const status = getHttpStatusFromError(error);
+    const detail = getHttpDetailFromError(error);
+    if (status === 400) {
+      throw new AuthServiceError(
+        'UNKNOWN',
+        detail || 'Unable to resend verification email.'
+      );
+    }
+    throw new AuthServiceError(
+      'UNKNOWN',
+      detail || 'Unable to resend verification email.'
+    );
+  }
+}
+
 export async function getCurrentUserProfile(): Promise<SessionUser | null> {
   const raw = await storageGetItem(SESSION_KEY);
   if (!raw) {
@@ -272,20 +589,46 @@ export function getPreferredDisplayName(user: SessionUser | null): string {
 
   const fullName = user.fullName?.trim();
   if (fullName && fullName.length > 0) {
+    const lowered = fullName.toLowerCase();
+    if (lowered === 'google user' || lowered === 'apple user' || lowered === 'google' || lowered === 'apple') {
+      return 'there';
+    }
     const [firstName] = fullName.split(/\s+/);
     return firstName || fullName;
   }
 
   const [localPart] = user.email.split('@');
+  if (localPart === 'google' || localPart === 'apple') {
+    return 'there';
+  }
   return localPart || 'there';
 }
 
+async function clearSensitiveAppDataOnLogout(): Promise<void> {
+  try {
+    const [integrationService, credentialsService, briService] = await Promise.all([
+      import('./integrationService'),
+      import('./integrationCredentialsService'),
+      import('./briConversationService'),
+    ]);
+    await Promise.all([
+      integrationService.clearIntegrationConnectionsForSecurity(),
+      credentialsService.clearProviderCredentialsForSecurity(),
+      briService.clearBriConversationStore(),
+    ]);
+  } catch {
+    // Keep logout path resilient even if optional cleanup fails.
+  }
+}
+
 export async function logout(): Promise<void> {
-  await storageRemoveItem(SESSION_KEY);
+  await Promise.all([
+    storageRemoveItem(SESSION_KEY),
+    clearSensitiveAppDataOnLogout(),
+  ]);
 }
 
 export async function clearLocalAuthDataForTests(): Promise<void> {
   await storageRemoveItem(SESSION_KEY);
   await storageRemoveItem(USERS_KEY);
 }
-

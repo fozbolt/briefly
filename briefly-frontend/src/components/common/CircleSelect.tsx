@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { TouchableOpacity, Text, View, Image, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
@@ -20,6 +20,20 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
   onPress,
   size = 80,
 }) => {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl, label]);
+
+  const renderFallback = () => (
+    <View style={[styles.letterFallback, { borderRadius: size / 2 }]}>
+      <Text style={[styles.letterText, { fontSize: size * 0.35 }]}>
+        {label.charAt(0).toUpperCase()}
+      </Text>
+    </View>
+  );
+
   return (
     <TouchableOpacity style={styles.container} onPress={onPress} activeOpacity={0.7}>
       <View
@@ -29,12 +43,16 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
           selected && styles.circleSelected,
         ]}
       >
-        {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={[styles.image, { borderRadius: size / 2 }]} />
+        {imageUrl && !imgError ? (
+          <Image
+            source={{ uri: imageUrl }}
+            style={[styles.image, { borderRadius: size / 2 }]}
+            onError={() => setImgError(true)}
+          />
         ) : icon ? (
           <Ionicons name={icon as any} size={size * 0.4} color={selected ? colors.primary : colors.textSecondary} />
         ) : (
-          <View style={[styles.placeholder, { borderRadius: size / 2 }]} />
+          renderFallback()
         )}
         {selected && (
           <View style={styles.checkmark}>
@@ -77,6 +95,18 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     backgroundColor: colors.border,
+  },
+  letterFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  letterText: {
+    ...typography.headingM,
+    color: colors.primary,
+    fontWeight: '700',
   },
   checkmark: {
     position: 'absolute',

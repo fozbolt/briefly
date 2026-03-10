@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { mockSavedItems } from '../../data/mockData';
+import {
+  getSavedItems,
+  removeSavedItems,
+  type SavedDigestItem,
+} from '../../services/savedItemsService';
 
 interface SavedScreenProps {
   navigation: any;
@@ -11,126 +15,185 @@ interface SavedScreenProps {
 
 const FILTER_TABS = ['All', 'News', 'Quotes', 'Facts', 'Emails'];
 
+function matchesFilter(item: SavedDigestItem, filter: string): boolean {
+  if (filter === 'All') return true;
+  if (filter === 'News') return item.type === 'NEWS';
+  if (filter === 'Quotes') return item.type === 'QUOTE';
+  if (filter === 'Facts') return item.type === 'DAILY FACT';
+  if (filter === 'Emails') return item.type === 'EMAIL DIGEST';
+  return true;
+}
+
 export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
   const [selectedFilter, setSelectedFilter] = useState('All');
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editMode, setEditMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [savedItems, setSavedItems] = useState<SavedDigestItem[]>([]);
 
-  const filteredItems = mockSavedItems.filter((item) => {
-    if (selectedFilter === 'All') return true;
-    if (selectedFilter === 'News') return item.type === 'NEWS';
-    if (selectedFilter === 'Quotes') return item.type === 'QUOTE';
-    if (selectedFilter === 'Facts') return item.type === 'DAILY FACT';
-    if (selectedFilter === 'Emails') return item.type === 'EMAIL DIGEST';
-    return true;
-  });
+  const loadItems = async () => {
+    const items = await getSavedItems();
+    setSavedItems(items);
+  };
 
-  const renderNewsCard = (item: typeof mockSavedItems[0]) => (
-    <View key={item.id} style={[styles.card, shadows.card]}>
-      <View style={styles.newsCardRow}>
-        {item.image && (
+  useEffect(() => {
+    loadItems();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = navigation?.addListener?.('focus', loadItems);
+    return unsubscribe;
+    // refresh when returning to Saved tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation]);
+
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return savedItems
+      .filter((item) => matchesFilter(item, selectedFilter))
+      .filter((item) => {
+        if (!query) return true;
+        return (
+          item.title.toLowerCase().includes(query) ||
+          item.type.toLowerCase().includes(query) ||
+          (item.author?.toLowerCase().includes(query) ?? false) ||
+          (item.subtitle?.toLowerCase().includes(query) ?? false)
+        );
+      });
+  }, [savedItems, searchQuery, selectedFilter]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleRemoveSelected = async () => {
+    const next = await removeSavedItems(selectedIds);
+    setSavedItems(next);
+    setSelectedIds([]);
+    setEditMode(false);
+  };
+
+  const handleRemoveSingle = async (id: string) => {
+    const next = await removeSavedItems([id]);
+    setSavedItems(next);
+    setSelectedIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const renderCheckbox = (id: string) => {
+    if (!editMode) return null;
+    const checked = selectedIds.includes(id);
+    return (
+      <TouchableOpacity style={styles.checkbox} onPress={() => toggleSelect(id)}>
+        <Ionicons
+          name={checked ? 'checkbox' : 'square-outline'}
+          size={22}
+          color={checked ? colors.primary : colors.textMuted}
+        />
+      </TouchableOpacity>
+    );
+  };
+
+  const renderCard = (item: SavedDigestItem) => (
+    <TouchableOpacity
+      key={item.id}
+      style={[styles.card, shadows.card]}
+      activeOpacity={editMode ? 0.7 : 1}
+      onPress={editMode ? () => toggleSelect(item.id) : item.link ? () => Linking.openURL(item.link ?? '') : undefined}
+    >
+      {item.type === 'NEWS' && item.image ? (
+        <View style={styles.newsCardRow}>
+          {renderCheckbox(item.id)}
           <Image source={{ uri: item.image }} style={styles.thumbnail} />
-        )}
-        <View style={styles.newsCardContent}>
+          <View style={styles.newsCardContent}>
+            <View style={styles.typeLabelRow}>
+              <View style={[styles.typeDot, { backgroundColor: item.color }]} />
+              <Text style={[styles.typeLabel, { color: item.color }]}>
+                {item.type} {item.readTime ? `\u2022 ${item.readTime}` : ''}
+              </Text>
+            </View>
+            <Text style={styles.cardTitle} numberOfLines={2}>
+              {item.title}
+            </Text>
+            {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
+          </View>
+        </View>
+      ) : (
+        <>
+          {renderCheckbox(item.id)}
           <View style={styles.typeLabelRow}>
             <View style={[styles.typeDot, { backgroundColor: item.color }]} />
             <Text style={[styles.typeLabel, { color: item.color }]}>
-              {item.type} {item.readTime ? `\u2022 ${item.readTime}` : ''}
+              {item.type}
             </Text>
           </View>
-          <Text style={styles.cardTitle} numberOfLines={2}>
-            {item.title}
-          </Text>
-          {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
-        </View>
-        <TouchableOpacity style={styles.cardAction}>
-          <Ionicons name="bookmark" size={20} color={colors.primary} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const renderQuoteCard = (item: typeof mockSavedItems[0]) => (
-    <View key={item.id} style={[styles.card, shadows.card]}>
-      <View style={styles.typeLabelRow}>
-        <View style={[styles.typeDot, { backgroundColor: item.color }]} />
-        <Text style={[styles.typeLabel, { color: item.color }]}>
-          {item.type}
-        </Text>
-      </View>
-      <Text style={styles.quoteText}>{item.title}</Text>
-      {item.author && <Text style={styles.quoteAuthor}>{'\u2014'} {item.author}</Text>}
-      {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
-      <TouchableOpacity style={styles.cardActionAbsolute}>
-        <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderEmailCard = (item: typeof mockSavedItems[0]) => (
-    <View key={item.id} style={[styles.card, shadows.card]}>
-      <View style={styles.typeLabelRow}>
-        <View style={[styles.typeDot, { backgroundColor: item.color }]} />
-        <Text style={[styles.typeLabel, { color: item.color }]}>
-          {item.type}
-        </Text>
-      </View>
-      <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-      {item.subtitle && <Text style={styles.cardSubtitle}>{item.subtitle}</Text>}
-      {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
-    </View>
-  );
-
-  const renderFactCard = (item: typeof mockSavedItems[0]) => (
-    <View key={item.id} style={[styles.card, shadows.card]}>
-      <View style={styles.typeLabelRow}>
-        <View style={[styles.typeDot, { backgroundColor: item.color }]} />
-        <Text style={[styles.typeLabel, { color: item.color }]}>
-          {item.type}
-        </Text>
-      </View>
-      <Text style={styles.factText}>{item.title}</Text>
-      {item.tags && (
-        <View style={styles.tagsRow}>
-          {item.tags.map((tag) => (
-            <View key={tag} style={styles.tagChip}>
-              <Text style={styles.tagChipText}>{tag}</Text>
+          <Text style={styles.cardTitle}>{item.title}</Text>
+          {item.author && <Text style={styles.quoteAuthor}>{'\u2014'} {item.author}</Text>}
+          {item.subtitle && <Text style={styles.cardSubtitle}>{item.subtitle}</Text>}
+          {item.tags && (
+            <View style={styles.tagsRow}>
+              {item.tags.map((tag) => (
+                <View key={tag} style={styles.tagChip}>
+                  <Text style={styles.tagChipText}>{tag}</Text>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
+          )}
+          {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
+        </>
       )}
-      <TouchableOpacity style={styles.cardActionAbsolute}>
-        <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
-      </TouchableOpacity>
-    </View>
-  );
 
-  const renderItem = (item: typeof mockSavedItems[0]) => {
-    switch (item.type) {
-      case 'QUOTE':
-        return renderQuoteCard(item);
-      case 'EMAIL DIGEST':
-        return renderEmailCard(item);
-      case 'DAILY FACT':
-        return renderFactCard(item);
-      case 'NEWS':
-      default:
-        return renderNewsCard(item);
-    }
-  };
+      {!editMode && (
+        <TouchableOpacity style={styles.cardActionAbsolute} onPress={() => handleRemoveSingle(item.id)}>
+          <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
+        </TouchableOpacity>
+      )}
+    </TouchableOpacity>
+  );
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Header */}
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.goBack?.()}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle}>Saved Items</Text>
-        <TouchableOpacity style={styles.topBarButton}>
-          <Ionicons name="search-outline" size={24} color={colors.textPrimary} />
+        <TouchableOpacity
+          style={styles.topBarButton}
+          onPress={() => {
+            setSearchVisible((value) => !value);
+            setSearchQuery('');
+          }}
+        >
+          <Ionicons
+            name={searchVisible ? 'close' : 'search-outline'}
+            size={24}
+            color={colors.textPrimary}
+          />
         </TouchableOpacity>
       </View>
 
-      {/* Filter Tabs */}
+      {searchVisible && (
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search saved items..."
+            placeholderTextColor={colors.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoFocus
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -155,21 +218,47 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
         ))}
       </ScrollView>
 
-      {/* Recently Saved Header */}
       <View style={styles.recentlyHeader}>
-        <Text style={styles.recentlyLabel}>RECENTLY SAVED</Text>
-        <TouchableOpacity>
-          <Text style={styles.editMultiText}>Edit Multi</Text>
+        <Text style={styles.recentlyLabel}>
+          {editMode ? `${selectedIds.length} SELECTED` : 'RECENTLY SAVED'}
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            setEditMode((value) => !value);
+            setSelectedIds([]);
+          }}
+        >
+          <Text style={styles.editMultiText}>
+            {editMode ? 'Cancel' : 'Edit Multi'}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Saved Items List */}
+      {editMode && selectedIds.length > 0 && (
+        <View style={styles.deleteBar}>
+          <TouchableOpacity style={styles.deleteButton} onPress={handleRemoveSelected}>
+            <Ionicons name="trash-outline" size={18} color={colors.white} />
+            <Text style={styles.deleteButtonText}>
+              Remove {selectedIds.length} item{selectedIds.length > 1 ? 's' : ''}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {filteredItems.map((item) => renderItem(item))}
+        {filteredItems.map((item) => renderCard(item))}
+        {filteredItems.length === 0 && (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No saved items found</Text>
+            <Text style={styles.emptySubtitle}>
+              Save content from Digest widgets and it will appear here.
+            </Text>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -308,21 +397,11 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginTop: spacing.xs,
   },
-  cardAction: {
-    padding: spacing.xs,
-  },
   cardActionAbsolute: {
     position: 'absolute',
     top: spacing.lg,
     right: spacing.lg,
     padding: spacing.xs,
-  },
-  quoteText: {
-    ...typography.bodyL,
-    fontStyle: 'italic',
-    color: colors.textPrimary,
-    lineHeight: 26,
-    marginBottom: spacing.sm,
   },
   quoteAuthor: {
     ...typography.bodyM,
@@ -330,15 +409,10 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: spacing.xs,
   },
-  factText: {
-    ...typography.bodyM,
-    color: colors.textPrimary,
-    lineHeight: 22,
-    marginBottom: spacing.md,
-  },
   tagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    marginTop: spacing.xs,
   },
   tagChip: {
     backgroundColor: colors.backgroundAlt,
@@ -353,6 +427,63 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textSecondary,
     letterSpacing: 0.5,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.backgroundAlt,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    ...typography.bodyM,
+    color: colors.textPrimary,
+    marginLeft: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  checkbox: {
+    marginRight: spacing.md,
+    justifyContent: 'center',
+  },
+  deleteBar: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.error,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.md,
+  },
+  deleteButtonText: {
+    ...typography.bodyM,
+    fontWeight: '600',
+    color: colors.white,
+    marginLeft: spacing.sm,
+  },
+  emptyState: {
+    paddingVertical: spacing['3xl'],
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    ...typography.bodyL,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: spacing.xs,
+  },
+  emptySubtitle: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    maxWidth: 260,
   },
 });
 

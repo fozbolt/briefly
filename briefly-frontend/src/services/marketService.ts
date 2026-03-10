@@ -87,11 +87,25 @@ export async function searchMarketAssets(query: string): Promise<MarketAsset[]> 
   });
 }
 
-export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
-  const symbols = ['^GSPC', '^IXIC', 'BTC-USD'];
+function normalizeSymbols(symbols: string[]): string[] {
+  const defaults = ['^GSPC', '^IXIC', 'BTC-USD'];
+  const cleaned = symbols
+    .map((item) => item.trim().toUpperCase())
+    .filter((item) => item.length > 0)
+    .filter((item, index, list) => list.indexOf(item) === index);
+
+  if (cleaned.length === 0) {
+    return defaults;
+  }
+
+  return cleaned.slice(0, 6);
+}
+
+export async function fetchMarketSnapshot(symbols: string[] = ['^GSPC', '^IXIC', 'BTC-USD']): Promise<MarketSnapshot> {
+  const targetSymbols = normalizeSymbols(symbols);
   try {
     const data = await fetchJson<YahooQuoteResponse>(
-      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(',')}`
+      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${targetSymbols.join(',')}`
     );
 
     const rows = (data.quoteResponse?.result ?? []).map((item) => {
@@ -111,7 +125,7 @@ export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
     return {
       total: '$42,850.40',
       change: `${totalChange >= 0 ? '+' : ''}${(rows.length ? totalChange / rows.length : 0).toFixed(2)}%`,
-      stocks: rows.slice(0, 3),
+      stocks: rows.slice(0, 6),
     };
   } catch {
     return {
@@ -125,4 +139,3 @@ export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
     };
   }
 }
-

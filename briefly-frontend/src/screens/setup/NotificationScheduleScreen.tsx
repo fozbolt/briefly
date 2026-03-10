@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,15 +12,11 @@ import { colors, typography, spacing, borderRadius, shadows } from '../../theme'
 import { Button, Card, Header, ProgressBar, Toggle } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import { mockDigestSchedule } from '../../data/mockData';
-
-interface DigestItem {
-  id: string;
-  name: string;
-  subtitle: string;
-  icon: string;
-  time: string;
-  enabled: boolean;
-}
+import {
+  getDigestSchedule,
+  setDigestSchedule,
+  type DigestScheduleItem,
+} from '../../services/preferencesService';
 
 interface NotificationScheduleScreenProps {
   navigation: any;
@@ -29,16 +25,34 @@ interface NotificationScheduleScreenProps {
 export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProps> = ({
   navigation,
 }) => {
-  const [digests, setDigests] = useState<DigestItem[]>(
+  const [digests, setDigests] = useState<DigestScheduleItem[]>(
     mockDigestSchedule.map((item) => ({ ...item }))
   );
 
+  useEffect(() => {
+    let mounted = true;
+    const loadSchedule = async () => {
+      const schedule = await getDigestSchedule();
+      if (mounted) {
+        setDigests(schedule);
+      }
+    };
+    loadSchedule();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const handleToggle = (id: string) => {
-    setDigests((prev) =>
-      prev.map((item) =>
+    setDigests((prev) => {
+      const next = prev.map((item) =>
         item.id === id ? { ...item, enabled: !item.enabled } : item
-      )
-    );
+      );
+      setDigestSchedule(next).catch(() => {
+        // keep UI responsive even if persistence fails
+      });
+      return next;
+    });
   };
 
   const handleNext = () => {
@@ -55,17 +69,23 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
 
   const handleAddDigest = () => {
     const newId = String(digests.length + 1);
-    setDigests((prev) => [
-      ...prev,
-      {
-        id: newId,
-        name: 'Custom Digest',
-        subtitle: 'Set your own schedule',
-        icon: '🔔',
-        time: '03:00 PM',
-        enabled: true,
-      },
-    ]);
+    setDigests((prev) => {
+      const next = [
+        ...prev,
+        {
+          id: newId,
+          name: 'Custom Digest',
+          subtitle: 'Set your own schedule',
+          icon: '🔔',
+          time: '03:00 PM',
+          enabled: true,
+        },
+      ];
+      setDigestSchedule(next).catch(() => {
+        // keep UI responsive even if persistence fails
+      });
+      return next;
+    });
   };
 
   return (

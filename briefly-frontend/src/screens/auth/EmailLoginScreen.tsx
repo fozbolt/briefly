@@ -10,10 +10,15 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  Linking,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button, Input, Header } from '../../components/common';
-import { AuthServiceError, loginWithEmail } from '../../services/authService';
+import {
+  AuthServiceError,
+  loginWithEmail,
+  resendVerificationEmail,
+} from '../../services/authService';
 
 interface EmailLoginScreenProps {
   navigation: any;
@@ -47,8 +52,8 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
       setPasswordError('Password is required');
       return false;
     }
-    if (value.length < 6) {
-      setPasswordError('Password must be at least 6 characters');
+    if (value.length < 8) {
+      setPasswordError('Password must be at least 8 characters');
       return false;
     }
     setPasswordError('');
@@ -72,6 +77,58 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
           }
           if (error.code === 'INVALID_CREDENTIALS') {
             setPasswordError('Invalid password. Please try again.');
+            return;
+          }
+          if (error.code === 'EMAIL_NOT_VERIFIED') {
+            const actions: Array<{
+              text: string;
+              onPress?: () => void;
+              style?: 'cancel' | 'default' | 'destructive';
+            }> = [
+              {
+                text: 'Resend',
+                onPress: () => {
+                  void (async () => {
+                    try {
+                      const resend = await resendVerificationEmail(email);
+                      const followupActions: Array<{ text: string; onPress?: () => void }> = [
+                        { text: 'OK' },
+                      ];
+                      if (resend.devVerificationUrl) {
+                        followupActions.unshift({
+                          text: 'Open Dev Link',
+                          onPress: () => {
+                            void Linking.openURL(resend.devVerificationUrl!);
+                          },
+                        });
+                      }
+                      Alert.alert('Verification sent', resend.message, followupActions);
+                    } catch {
+                      Alert.alert(
+                        'Resend failed',
+                        'Unable to resend verification email right now.'
+                      );
+                    }
+                  })();
+                },
+              },
+              { text: 'OK' },
+            ];
+
+            if (error.details?.devVerificationUrl) {
+              actions.unshift({
+                text: 'Open Dev Link',
+                onPress: () => {
+                  void Linking.openURL(error.details!.devVerificationUrl!);
+                },
+              });
+            }
+
+            Alert.alert(
+              'Email not verified',
+              error.message || 'Please verify your email before login.',
+              actions
+            );
             return;
           }
         }

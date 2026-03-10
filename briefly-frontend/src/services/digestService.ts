@@ -21,6 +21,7 @@ export interface DigestSignal {
   title: string;
   description: string;
   icon: string;
+  url?: string;
 }
 
 export interface SocialSignal {
@@ -81,6 +82,7 @@ export async function fetchDigestSignals(
         title: item.title ?? 'Headline',
         description: (item.selftext ?? 'Open to read the full brief.').slice(0, 140),
         icon: emojiForSubreddit(item.subreddit_name_prefixed ?? ''),
+        url: item.permalink ? `https://www.reddit.com${item.permalink}` : undefined,
       }));
 
     if (mapped.length) {
@@ -142,7 +144,7 @@ export async function fetchSocialPulse(): Promise<{
 }
 
 export async function fetchRecommendations(): Promise<
-  Array<{ id: string; title: string; subtitle: string; interest: string }>
+  Array<{ id: string; title: string; subtitle: string; interest: string; url?: string }>
 > {
   try {
     const listing = await fetchRedditFeed('r/Futurology/top');
@@ -155,6 +157,7 @@ export async function fetchRecommendations(): Promise<
         title: item.title ?? 'Recommendation',
         subtitle: (item.selftext ?? 'Tap to open full recommendation.').slice(0, 90),
         interest: index === 0 ? 'FUTURE TECH' : index === 1 ? 'ECONOMY' : 'SCIENCE',
+        url: item.permalink ? `https://www.reddit.com${item.permalink}` : undefined,
       }));
   } catch {
     return [
@@ -163,8 +166,8 @@ export async function fetchRecommendations(): Promise<
         title: 'Recommendations will refresh on next sync',
         subtitle: 'No live recommendation source was reachable right now.',
         interest: 'SYSTEM',
+        url: 'https://www.reddit.com/r/Futurology/',
       },
     ];
   }
 }
-

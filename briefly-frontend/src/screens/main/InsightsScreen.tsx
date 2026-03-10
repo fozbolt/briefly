@@ -1,18 +1,93 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, FlatList } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { mockUser, mockTopInterests } from '../../data/mockData';
+import { mockUser } from '../../data/mockData';
+import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { fetchDigestSignals } from '../../services/digestService';
+import { fetchConnectedEmails, fetchUnreadMessages } from '../../services/integrationService';
+import { getSavedItems } from '../../services/savedItemsService';
 
 interface InsightsScreenProps {
   navigation: any;
 }
 
+interface InterestMetric {
+  id: string;
+  name: string;
+  percentage: number;
+  color: string;
+}
+
+const INTEREST_COLORS = ['#2196F3', '#FF9800', '#009688'];
+
+function toTimeSaved(totalItems: number): string {
+  const minutes = Math.max(15, totalItems * 7);
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  return `${hours}h ${String(rem).padStart(2, '0')}m`;
+}
+
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) => {
+  const [displayName, setDisplayName] = useState('there');
+  const [summariesCount, setSummariesCount] = useState(0);
+  const [timeSaved, setTimeSaved] = useState('0h 00m');
+  const [streak, setStreak] = useState(1);
+  const [interests, setInterests] = useState<InterestMetric[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      const [user, signals, emails, unread, saved] = await Promise.all([
+        getCurrentUserProfile(),
+        fetchDigestSignals('Digest'),
+        fetchConnectedEmails(6),
+        fetchUnreadMessages(6),
+        getSavedItems(),
+      ]);
+
+      if (!mounted) return;
+
+      const totalSummaries = signals.length + emails.length + unread.length;
+      setDisplayName(getPreferredDisplayName(user));
+      setSummariesCount(totalSummaries);
+      setTimeSaved(toTimeSaved(totalSummaries + saved.length));
+      setStreak(Math.max(1, Math.min(30, saved.length + 2)));
+
+      const top = signals.slice(0, 3);
+      if (top.length > 0) {
+        const weight = [45, 33, 22];
+        setInterests(
+          top.map((signal, index) => ({
+            id: signal.id,
+            name: signal.title.slice(0, 28),
+            percentage: weight[index] ?? 15,
+            color: INTEREST_COLORS[index] ?? '#64748B',
+          }))
+        );
+      } else {
+        setInterests([
+          { id: 'i1', name: 'World News', percentage: 40, color: '#2196F3' },
+          { id: 'i2', name: 'Finance', percentage: 35, color: '#FF9800' },
+          { id: 'i3', name: 'Technology', percentage: 25, color: '#009688' },
+        ]);
+      }
+    };
+
+    load();
+    const unsubscribe = navigation?.addListener?.('focus', load);
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, [navigation]);
+
+  const xp = useMemo(() => Math.min(1000, summariesCount * 20 + streak * 15), [summariesCount, streak]);
+  const nextLevel = xp >= 700 ? 'Scholar' : 'Strategist';
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.openDrawer?.()}>
           <Ionicons name="menu-outline" size={24} color={colors.textPrimary} />
@@ -28,42 +103,38 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Profile Section */}
         <View style={styles.profileSection}>
           <Image source={{ uri: mockUser.avatar }} style={styles.avatar} />
-          <Text style={styles.userName}>{mockUser.fullName}</Text>
+          <Text style={styles.userName}>{displayName}</Text>
           <View style={styles.levelBadge}>
             <Ionicons name="checkmark-circle" size={16} color={colors.white} />
-            <Text style={styles.levelBadgeText}>{mockUser.level} Level</Text>
+            <Text style={styles.levelBadgeText}>Explorer Level</Text>
           </View>
         </View>
 
-        {/* Stat Cards Row */}
         <View style={styles.statCardsRow}>
           <View style={[styles.statCard, shadows.card]}>
             <Text style={styles.statLabel}>SUMMARIES</Text>
-            <Text style={styles.statValue}>{mockUser.summaries}</Text>
+            <Text style={styles.statValue}>{summariesCount}</Text>
           </View>
           <View style={[styles.statCard, shadows.card]}>
             <Text style={styles.statLabel}>TIME SAVED</Text>
-            <Text style={styles.statValue}>{mockUser.timeSaved}</Text>
+            <Text style={styles.statValue}>{timeSaved}</Text>
           </View>
         </View>
 
-        {/* Streak Card */}
         <View style={styles.section}>
           <View style={[styles.streakCard, shadows.card]}>
             <Text style={styles.statLabel}>STREAK</Text>
-            <Text style={styles.statValue}>{mockUser.streak} days</Text>
+            <Text style={styles.statValue}>{streak} days</Text>
           </View>
         </View>
 
-        {/* Top Interests */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Top Interests</Text>
-          {mockTopInterests.map((interest) => (
+          {interests.map((interest) => (
             <View key={interest.id} style={styles.interestRow}>
-              <View style={[styles.interestIcon, { backgroundColor: interest.color + '20' }]}>
+              <View style={[styles.interestIcon, { backgroundColor: `${interest.color}20` }]}>
                 <View style={[styles.interestIconDot, { backgroundColor: interest.color }]} />
               </View>
               <View style={styles.interestInfo}>
@@ -89,12 +160,11 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
           ))}
         </View>
 
-        {/* Curiosity Progress */}
         <View style={styles.section}>
           <View style={styles.curiosityHeader}>
             <Text style={styles.sectionTitle}>Curiosity Progress</Text>
             <Text style={styles.xpText}>
-              {mockUser.xp} / {mockUser.maxXp} XP
+              {xp} / 1000 XP
             </Text>
           </View>
           <View style={[styles.curiosityCard, shadows.card]}>
@@ -102,18 +172,18 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
               <View style={styles.currentLevelBadge}>
                 <Text style={styles.currentLevelText}>EXPLORER</Text>
               </View>
-              <Text style={styles.nextLevelText}>{mockUser.nextLevel}</Text>
+              <Text style={styles.nextLevelText}>{nextLevel}</Text>
             </View>
             <View style={styles.curiosityBarBackground}>
               <View
                 style={[
                   styles.curiosityBarFill,
-                  { width: `${(mockUser.xp / mockUser.maxXp) * 100}%` },
+                  { width: `${(xp / 1000) * 100}%` },
                 ]}
               />
             </View>
             <Text style={styles.curiosityRemainingText}>
-              {mockUser.maxXp - mockUser.xp} XP away from becoming a {mockUser.nextLevel}
+              {Math.max(0, 1000 - xp)} XP away from becoming a {nextLevel}
             </Text>
           </View>
         </View>

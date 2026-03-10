@@ -1,5 +1,4 @@
 import { fetchJson } from './http';
-import { mockEmails, mockTasks } from '../data/mockData';
 import {
   fetchDigestSignals,
   fetchRecommendations,
@@ -7,6 +6,8 @@ import {
 } from './digestService';
 import { fetchMarketSnapshot } from './marketService';
 import { fetchAggregatedWeather } from './weatherService';
+import { fetchConnectedEmails, fetchUnreadMessages } from './integrationService';
+import { fetchUpcomingTasks } from './taskService';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -82,12 +83,15 @@ async function buildClientSideNarration(
   locations: string[],
 ): Promise<ListenDigestPayload> {
   const now = new Date();
-  const [weatherCards, signals, market, socialPulse, recommendations] = await Promise.all([
+  const [weatherCards, signals, market, socialPulse, recommendations, tasks, emails, unreadMessages] = await Promise.all([
     Promise.all(locations.map((location) => fetchAggregatedWeather(location))),
     fetchDigestSignals('Digest'),
     fetchMarketSnapshot(),
     fetchSocialPulse(),
     fetchRecommendations(),
+    fetchUpcomingTasks(),
+    fetchConnectedEmails(),
+    fetchUnreadMessages(),
   ]);
 
   const greeting = `${getGreetingLabel(now)}, ${userName}. Today is ${getDateLabel(now)}.`;
@@ -101,11 +105,14 @@ async function buildClientSideNarration(
   const briefingText =
     'Morning briefing. Ready for your day. You have 3 meetings and 5 tasks pending. Traffic is light on your commute.';
 
-  const tasksText = mockTasks
+  const tasksText = (tasks.length > 0 ? tasks : [{ title: 'No pending tasks', subtitle: 'Task feeds are syncing' }])
     .map((task) => `${task.title}. ${task.subtitle}.`)
     .join(' ');
-  const emailsText = mockEmails
+  const emailsText = (emails.length > 0 ? emails : [{ title: 'No unread emails', sender: 'Briefly', preview: 'Email providers are syncing.' }])
     .map((email) => `${email.title}, from ${email.sender}. ${email.preview}`)
+    .join(' ');
+  const unreadText = (unreadMessages.length > 0 ? unreadMessages : [{ platform: 'Messages', sender: 'Briefly', preview: 'Message providers are syncing.' }])
+    .map((message) => `${message.platform}. ${message.sender}. ${message.preview}`)
     .join(' ');
   const signalsText = signals
     .map((item) => `${item.title}. ${item.description}`)
@@ -125,6 +132,7 @@ async function buildClientSideNarration(
     briefingText,
     `Upcoming tasks. ${tasksText}`,
     `Email summaries. ${emailsText}`,
+    `Unread messages. ${unreadText}`,
     `Top signals. ${signalsText}`,
     marketText,
     socialText,

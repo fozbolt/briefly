@@ -540,6 +540,7 @@ export const focusSections: FocusSection[] = [
 
 export type IntegrationCategory =
   | 'all'
+  | 'phone'
   | 'world-news'
   | 'finance'
   | 'tech'
@@ -559,7 +560,8 @@ export interface IntegrationOption {
 
 export const integrationTabs: Array<{ id: IntegrationCategory; label: string; emoji: string }> = [
   { id: 'all', label: 'All', emoji: '✨' },
-  { id: 'world-news', label: 'World News', emoji: '🌍' },
+  { id: 'phone', label: 'Phone', emoji: '📱' },
+  { id: 'world-news', label: 'News', emoji: '🌍' },
   { id: 'finance', label: 'Finance', emoji: '💰' },
   { id: 'tech', label: 'Tech', emoji: '💻' },
   { id: 'productivity', label: 'Productivity', emoji: '📅' },
@@ -567,6 +569,33 @@ export const integrationTabs: Array<{ id: IntegrationCategory; label: string; em
 ];
 
 export const integrationOptions: IntegrationOption[] = [
+  {
+    id: 'phone-todos',
+    title: 'Phone Todos',
+    description: 'Import reminder and todo items from your phone into daily task widgets.',
+    emoji: '✅',
+    color: '#0EA5E9',
+    categories: ['all', 'phone', 'productivity'],
+    connectionType: 'native',
+  },
+  {
+    id: 'phone-schedule',
+    title: 'Phone Schedule',
+    description: 'Read native calendar events from your phone and show upcoming agenda items.',
+    emoji: '🗓️',
+    color: '#6366F1',
+    categories: ['all', 'phone', 'productivity'],
+    connectionType: 'native',
+  },
+  {
+    id: 'phone-notes',
+    title: 'Phone Notes',
+    description: 'Sync pinned notes and highlights from your phone into the digest knowledge feed.',
+    emoji: '📝',
+    color: '#14B8A6',
+    categories: ['all', 'phone', 'productivity'],
+    connectionType: 'native',
+  },
   {
     id: 'gmail',
     title: 'Gmail',

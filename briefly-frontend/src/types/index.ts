@@ -32,6 +32,7 @@ export interface Signal {
   description: string;
   signal?: string;
   icon: string;
+  url?: string;
 }
 
 export interface Stock {
@@ -50,12 +51,14 @@ export interface Book {
   title: string;
   readTime: string;
   image: string;
+  sourceUrl?: string;
 }
 
 export interface CareerTip {
   title: string;
   readTime: string;
   tag: string;
+  sourceUrl?: string;
 }
 
 export interface SocialPost {
@@ -83,4 +86,5 @@ export interface Recommendation {
   title: string;
   subtitle: string;
   interest: string;
+  url?: string;
 }

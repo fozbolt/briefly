@@ -16,7 +16,7 @@ export const HomeTopBar: React.FC<HomeTopBarProps> = ({
     <View style={styles.topBar}>
       <View style={styles.topBarLeft}>
         <View style={styles.logoIcon}>
-          <Text style={styles.logoLetter}>B</Text>
+          <Ionicons name="book" size={18} color={colors.white} />
         </View>
         <Text style={styles.logoText}>Briefly</Text>
       </View>
@@ -51,15 +51,10 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: borderRadius.sm,
-    backgroundColor: '#4CAF50',
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.sm,
-  },
-  logoLetter: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.white,
   },
   logoText: {
     ...typography.headingS,

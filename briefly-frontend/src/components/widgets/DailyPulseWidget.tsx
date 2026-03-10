@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { Weather } from '../../types';
@@ -10,6 +11,8 @@ interface DailyPulseWidgetProps {
   onAddLocation: () => void;
   onRefresh?: () => void;
   refreshing?: boolean;
+  onToggleSaveWeather?: (weather: Weather) => void;
+  isWeatherSaved?: (weather: Weather) => boolean;
 }
 
 export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
@@ -18,26 +21,22 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
   onAddLocation,
   onRefresh,
   refreshing = false,
+  onToggleSaveWeather,
+  isWeatherSaved,
 }) => {
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
         <Text style={styles.sectionTitle}>Daily Pulse</Text>
-        <View style={styles.actionRow}>
-          {onRefresh && (
-            <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
-              {refreshing ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Text style={styles.refreshButtonText}>Refresh</Text>
-              )}
-            </TouchableOpacity>
-          )}
-          <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveBadgeText}>LIVE</Text>
-          </View>
-        </View>
+        {onRefresh && (
+          <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
+            {refreshing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text style={styles.refreshButtonText}>Refresh</Text>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
 
       <ScrollView
@@ -47,7 +46,21 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
       >
         {weatherCards.map((weather) => (
           <Card key={weather.location ?? weather.condition} style={styles.weatherCard}>
-            <Text style={styles.weatherLocation}>{weather.location ?? 'Location'}</Text>
+            <View style={styles.weatherHeader}>
+              <Text style={styles.weatherLocation}>{weather.location ?? 'Location'}</Text>
+              {onToggleSaveWeather && (
+                <TouchableOpacity
+                  style={styles.saveButton}
+                  onPress={() => onToggleSaveWeather(weather)}
+                >
+                  <Ionicons
+                    name={isWeatherSaved?.(weather) ? 'heart' : 'heart-outline'}
+                    size={18}
+                    color={isWeatherSaved?.(weather) ? '#EF4444' : colors.textMuted}
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
             <View style={styles.weatherRow}>
               <Text style={styles.weatherIcon}>{weather.icon}</Text>
               <View style={styles.weatherInfo}>
@@ -92,17 +105,12 @@ const styles = StyleSheet.create({
     ...typography.headingS,
     color: colors.textPrimary,
   },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   refreshButton: {
     borderWidth: 1,
     borderColor: colors.primary,
     borderRadius: borderRadius.full,
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
-    marginRight: spacing.sm,
     minWidth: 72,
     alignItems: 'center',
     justifyContent: 'center',
@@ -112,25 +120,11 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '700',
   },
-  liveBadge: {
+  weatherHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FFEBEE',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.error,
-    marginRight: spacing.xs,
-  },
-  liveBadgeText: {
-    ...typography.caption,
-    fontWeight: '700',
-    color: colors.error,
+    marginBottom: spacing.sm,
   },
   weatherCardsRow: {
     paddingRight: spacing.md,
@@ -143,8 +137,10 @@ const styles = StyleSheet.create({
   weatherLocation: {
     ...typography.label,
     color: colors.textMuted,
-    marginBottom: spacing.sm,
     letterSpacing: 0.4,
+  },
+  saveButton: {
+    padding: spacing.xs,
   },
   weatherRow: {
     flexDirection: 'row',

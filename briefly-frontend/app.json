@@ -36,6 +36,13 @@
     "plugins": [
       "expo-font",
       "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Briefly uses your calendar events to build upcoming schedule summaries.",
+          "remindersPermission": "Briefly uses your reminders to show your todo priorities in Daily Digest."
+        }
+      ],
       "expo-web-browser",
       "expo-updates"
     ],

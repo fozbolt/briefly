@@ -4,12 +4,12 @@ import {
   Text,
   StyleSheet,
   Image,
-  SafeAreaView,
   ScrollView,
   Dimensions,
   StatusBar,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
@@ -54,12 +54,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         bounces={false}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Hero Image */}
         <View style={styles.imageContainer}>
@@ -140,7 +141,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           </Text>
         </View>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -151,10 +152,12 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    minHeight: height,
+    paddingBottom: spacing['2xl'],
   },
   imageContainer: {
     width: width,
-    height: height * 0.4,
+    height: Math.min(height * 0.28, 240),
     overflow: 'hidden',
   },
   heroImage: {
@@ -168,9 +171,10 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: spacing['3xl'],
-    paddingTop: spacing['3xl'],
-    paddingBottom: spacing['2xl'],
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
   brandTitle: {
     ...typography.headingXL,
@@ -183,12 +187,13 @@ const styles = StyleSheet.create({
     ...typography.bodyL,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: spacing['3xl'],
+    marginBottom: spacing['2xl'],
     lineHeight: 24,
     paddingHorizontal: spacing.sm,
   },
   buttonsContainer: {
     width: '100%',
+    maxWidth: 420,
     gap: spacing.md,
   },
   socialButton: {
@@ -227,7 +232,7 @@ const styles = StyleSheet.create({
     ...typography.bodyS,
     color: colors.textMuted,
     textAlign: 'center',
-    marginTop: spacing['2xl'],
+    marginTop: spacing.xl,
     lineHeight: 18,
     paddingHorizontal: spacing.lg,
   },

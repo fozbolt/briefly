@@ -1,4 +1,5 @@
 import { fetchJson } from './http';
+import type { TemperatureUnit } from './preferencesService';
 
 interface Coordinates {
   latitude: number;
@@ -19,10 +20,29 @@ interface WttrResponse {
   }>;
 }
 
+interface MetNoResponse {
+  properties?: {
+    timeseries?: Array<{
+      data?: {
+        instant?: {
+          details?: {
+            air_temperature?: number;
+          };
+        };
+        next_1_hours?: {
+          summary?: {
+            symbol_code?: string;
+          };
+        };
+      };
+    }>;
+  };
+}
+
 export interface WeatherCardData {
   location: string;
   temp: number;
-  unit: 'F';
+  unit: TemperatureUnit;
   condition: string;
   description: string;
   icon: string;
@@ -72,6 +92,25 @@ function toF(celsius: number): number {
   return celsius * 1.8 + 32;
 }
 
+function toTargetUnit(celsius: number, unit: TemperatureUnit): number {
+  if (unit === 'C') {
+    return celsius;
+  }
+  return toF(celsius);
+}
+
+function metNoSymbolToCondition(symbol?: string): string {
+  const value = (symbol ?? '').toLowerCase();
+  if (value.includes('thunder')) return 'Thunderstorm';
+  if (value.includes('snow')) return 'Snow';
+  if (value.includes('rain') || value.includes('sleet') || value.includes('drizzle')) return 'Rain';
+  if (value.includes('fog')) return 'Fog';
+  if (value.includes('cloudy')) return 'Cloudy';
+  if (value.includes('partly')) return 'Partly Cloudy';
+  if (value.includes('clear') || value.includes('fair')) return 'Clear';
+  return 'Variable';
+}
+
 function pickIcon(condition: string): string {
   const text = condition.toLowerCase();
   if (text.includes('thunder')) return '⛈️';
@@ -90,9 +129,12 @@ function getCoordinates(location: string): Coordinates {
   return LOCATION_COORDS[normalizeLocationKey(location)] ?? LOCATION_COORDS.London;
 }
 
-export async function fetchAggregatedWeather(location: string): Promise<WeatherCardData> {
+export async function fetchAggregatedWeather(
+  location: string,
+  preferredUnit: TemperatureUnit = 'F'
+): Promise<WeatherCardData> {
   const coordinates = getCoordinates(location);
-  const temperaturesF: number[] = [];
+  const temperaturesC: number[] = [];
   const conditions: string[] = [];
 
   try {
@@ -101,7 +143,7 @@ export async function fetchAggregatedWeather(location: string): Promise<WeatherC
     );
     const c = openMeteo.current?.temperature_2m;
     if (typeof c === 'number') {
-      temperaturesF.push(toF(c));
+      temperaturesC.push(c);
     }
     const weatherCode = openMeteo.current?.weather_code;
     if (typeof weatherCode === 'number') {
@@ -118,7 +160,7 @@ export async function fetchAggregatedWeather(location: string): Promise<WeatherC
     const first = wttr.current_condition?.[0];
     const tempC = Number(first?.temp_C ?? NaN);
     if (!Number.isNaN(tempC)) {
-      temperaturesF.push(toF(tempC));
+      temperaturesC.push(tempC);
     }
     const wttrCondition = first?.weatherDesc?.[0]?.value;
     if (wttrCondition) {
@@ -128,19 +170,42 @@ export async function fetchAggregatedWeather(location: string): Promise<WeatherC
     // Keep fallback data flow.
   }
 
-  const safeTemp = temperaturesF.length
-    ? Math.round(temperaturesF.reduce((a, b) => a + b, 0) / temperaturesF.length)
-    : 72;
+  try {
+    const metNo = await fetchJson<MetNoResponse>(
+      `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${coordinates.latitude}&lon=${coordinates.longitude}`,
+      {
+        headers: {
+          'User-Agent': 'briefly-prototype/1.0',
+        },
+      }
+    );
+    const first = metNo.properties?.timeseries?.[0];
+    const temp = first?.data?.instant?.details?.air_temperature;
+    if (typeof temp === 'number') {
+      temperaturesC.push(temp);
+    }
+    const symbol = first?.data?.next_1_hours?.summary?.symbol_code;
+    if (symbol) {
+      conditions.push(metNoSymbolToCondition(symbol));
+    }
+  } catch {
+    // Keep fallback data flow.
+  }
+
+  const avgTempC = temperaturesC.length
+    ? temperaturesC.reduce((a, b) => a + b, 0) / temperaturesC.length
+    : 22;
+  const safeTemp = Math.round(toTargetUnit(avgTempC, preferredUnit));
   const safeCondition = conditions[0] ?? 'Partly Cloudy';
+  const sourceCount = Math.max(1, temperaturesC.length);
 
   return {
     location,
     temp: safeTemp,
-    unit: 'F',
+    unit: preferredUnit,
     condition: safeCondition,
-    description: `Averaged from ${Math.max(1, temperaturesF.length)} source${temperaturesF.length === 1 ? '' : 's'}.`,
+    description: `Averaged from ${sourceCount} source${sourceCount === 1 ? '' : 's'}.`,
     icon: pickIcon(safeCondition),
-    sourceCount: Math.max(1, temperaturesF.length),
+    sourceCount,
   };
 }
-

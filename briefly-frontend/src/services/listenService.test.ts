@@ -6,6 +6,9 @@ const serviceMocks = vi.hoisted(() => ({
   fetchSocialPulse: vi.fn(),
   fetchMarketSnapshot: vi.fn(),
   fetchAggregatedWeather: vi.fn(),
+  fetchConnectedEmails: vi.fn(),
+  fetchUnreadMessages: vi.fn(),
+  fetchUpcomingTasks: vi.fn(),
 }));
 
 vi.mock('./digestService', () => ({
@@ -20,6 +23,15 @@ vi.mock('./marketService', () => ({
 
 vi.mock('./weatherService', () => ({
   fetchAggregatedWeather: serviceMocks.fetchAggregatedWeather,
+}));
+
+vi.mock('./integrationService', () => ({
+  fetchConnectedEmails: serviceMocks.fetchConnectedEmails,
+  fetchUnreadMessages: serviceMocks.fetchUnreadMessages,
+}));
+
+vi.mock('./taskService', () => ({
+  fetchUpcomingTasks: serviceMocks.fetchUpcomingTasks,
 }));
 
 import { buildListenDigest } from './listenService';
@@ -56,6 +68,34 @@ describe('listenService.buildListenDigest', () => {
       icon: '☀️',
       sourceCount: 2,
     }));
+    serviceMocks.fetchConnectedEmails.mockResolvedValue([
+      {
+        id: 'e1',
+        title: 'Inbox item',
+        sender: 'Alex',
+        time: '2m ago',
+        preview: 'Email preview',
+      },
+    ]);
+    serviceMocks.fetchUnreadMessages.mockResolvedValue([
+      {
+        id: 'u1',
+        platform: 'Slack',
+        sender: '#general',
+        preview: 'Unread message preview',
+        time: 'now',
+        unreadCount: 1,
+      },
+    ]);
+    serviceMocks.fetchUpcomingTasks.mockResolvedValue([
+      {
+        id: 't1',
+        title: 'Task One',
+        subtitle: 'Task subtitle',
+        time: '9:00 AM',
+        done: false,
+      },
+    ]);
   });
 
   it('builds a narration script containing all major home digest sections', async () => {
@@ -66,6 +106,7 @@ describe('listenService.buildListenDigest', () => {
     expect(result.script).toContain('In London');
     expect(result.script).toContain('Upcoming tasks.');
     expect(result.script).toContain('Email summaries.');
+    expect(result.script).toContain('Unread messages.');
     expect(result.script).toContain('Top signals.');
     expect(result.script).toContain('Finance update.');
     expect(result.script).toContain('Social apps.');
@@ -90,4 +131,3 @@ describe('listenService.buildListenDigest', () => {
     }
   });
 });
-

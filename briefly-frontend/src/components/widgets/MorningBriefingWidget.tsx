@@ -1,9 +1,18 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card, Chip } from '../common';
 
-export const MorningBriefingWidget: React.FC = () => {
+interface MorningBriefingWidgetProps {
+  onToggleSave?: () => void;
+  saved?: boolean;
+}
+
+export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
+  onToggleSave,
+  saved = false,
+}) => {
   const today = new Date().toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -14,7 +23,18 @@ export const MorningBriefingWidget: React.FC = () => {
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
         <Text style={styles.sectionTitle}>Morning Briefing</Text>
-        <Text style={styles.sectionDate}>{today}</Text>
+        <View style={styles.titleActions}>
+          <Text style={styles.sectionDate}>{today}</Text>
+          {onToggleSave && (
+            <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
+              <Ionicons
+                name={saved ? 'heart' : 'heart-outline'}
+                size={18}
+                color={saved ? '#EF4444' : colors.textMuted}
+              />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
       <Card>
         <Text style={styles.statusLabel}>STATUS REPORT</Text>
@@ -42,6 +62,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.md,
   },
+  titleActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   sectionTitle: {
     ...typography.headingS,
     color: colors.textPrimary,
@@ -49,6 +73,10 @@ const styles = StyleSheet.create({
   sectionDate: {
     ...typography.label,
     color: colors.textMuted,
+  },
+  saveButton: {
+    marginLeft: spacing.sm,
+    padding: spacing.xs,
   },
   statusLabel: {
     ...typography.label,

@@ -7,6 +7,8 @@ import type { UnreadMessage } from '../../types';
 
 interface UnreadMessagesWidgetProps {
   messages: UnreadMessage[];
+  onToggleSave?: () => void;
+  saved?: boolean;
 }
 
 function iconForPlatform(platform: UnreadMessage['platform']): keyof typeof Ionicons.glyphMap {
@@ -14,10 +16,18 @@ function iconForPlatform(platform: UnreadMessage['platform']): keyof typeof Ioni
   return 'logo-facebook';
 }
 
-export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({ messages }) => {
+export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
+  messages,
+  onToggleSave,
+  saved = false,
+}) => {
   return (
     <View style={styles.section}>
-      <SectionHeader title="Unread Messages" />
+      <SectionHeader
+        title="Unread Messages"
+        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : undefined}
+        onAction={onToggleSave}
+      />
       {messages.length === 0 ? (
         <Card style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>No unread messages</Text>

@@ -100,14 +100,29 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     }, 1000);
   };
 
-  const stopPlayback = async (status = 'Stopped') => {
+  const stopPlayback = async (status = 'Stopped', clearPosition = true) => {
     activeSessionRef.current += 1;
     await Speech.stop();
-    segmentsRef.current = [];
-    currentSegmentRef.current = 0;
+    if (clearPosition) {
+      segmentsRef.current = [];
+      currentSegmentRef.current = 0;
+      setElapsedSec(0);
+    }
     setIsPlaying(false);
     clearTimer();
     setPlaybackStatus(status);
+  };
+
+  const getSegmentIndexForElapsed = (
+    elapsed: number,
+    totalDuration: number,
+    totalSegments: number
+  ): number => {
+    if (totalSegments <= 1 || totalDuration <= 0) {
+      return 0;
+    }
+    const ratio = Math.min(0.999, Math.max(0, elapsed / totalDuration));
+    return Math.min(totalSegments - 1, Math.floor(ratio * totalSegments));
   };
 
   const speakSegment = (sessionId: number, index: number, targetDuration: number) => {
@@ -169,6 +184,35 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     speakSegment(sessionId, 0, targetDuration);
   };
 
+  const seekTo = async (targetSec: number, playFromSeek = isPlaying) => {
+    const clamped = Math.max(0, Math.min(durationSec, Math.round(targetSec)));
+    setElapsedSec(clamped);
+
+    if (!playFromSeek) {
+      setPlaybackStatus(`Ready at ${formatClock(clamped)}`);
+      return;
+    }
+
+    const segments = segmentsRef.current.length > 0 ? segmentsRef.current : buildSegments(script);
+    if (segments.length === 0) {
+      return;
+    }
+    segmentsRef.current = segments;
+
+    await Speech.stop();
+    activeSessionRef.current += 1;
+    const sessionId = activeSessionRef.current;
+    const startIndex = getSegmentIndexForElapsed(clamped, durationSec, segments.length);
+    currentSegmentRef.current = startIndex;
+    setIsPlaying(true);
+    beginTimer(durationSec);
+    speakSegment(sessionId, startIndex, durationSec);
+  };
+
+  const handleSkip = async (deltaSeconds: number) => {
+    await seekTo(elapsedSec + deltaSeconds, isPlaying);
+  };
+
   const loadNarration = async (autoPlay = false, nameOverride?: string) => {
     setIsLoading(true);
     setPlaybackStatus('Loading');
@@ -193,12 +237,17 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
   const handlePlayPause = async () => {
     if (isPlaying) {
-      await stopPlayback('Paused');
+      await stopPlayback('Paused', false);
       return;
     }
 
     if (!script.trim()) {
       await loadNarration(true);
+      return;
+    }
+
+    if (elapsedSec > 0 && elapsedSec < durationSec) {
+      await seekTo(elapsedSec, true);
       return;
     }
 
@@ -301,7 +350,15 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
         <View style={styles.progressSection}>
           <Text style={styles.timeText}>{formatClock(elapsedSec)}</Text>
-          <View style={styles.progressBarBackground}>
+          <View
+            style={styles.progressBarBackground}
+            onStartShouldSetResponder={() => true}
+            onResponderRelease={(event) => {
+              const { locationX } = event.nativeEvent;
+              const ratio = Math.max(0, Math.min(1, locationX / 220));
+              seekTo(ratio * durationSec, isPlaying);
+            }}
+          >
             <View
               style={[
                 styles.progressBarFill,
@@ -319,9 +376,9 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         </View>
 
         <View style={styles.controlsRow}>
-          <TouchableOpacity style={styles.controlButtonSmall} onPress={async () => stopPlayback()}>
-            <Ionicons name="stop-circle-outline" size={20} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>Stop</Text>
+          <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(-15)}>
+            <Ionicons name="play-back-outline" size={22} color={colors.textSecondary} />
+            <Text style={styles.skipLabel}>-15s</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.playButton}
@@ -339,9 +396,16 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
               />
             )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.controlButtonSmall} onPress={() => loadNarration()}>
-            <Ionicons name="refresh-circle-outline" size={20} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>Reload</Text>
+          <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(15)}>
+            <Ionicons name="play-forward-outline" size={22} color={colors.textSecondary} />
+            <Text style={styles.skipLabel}>+15s</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.secondaryControlsRow}>
+          <TouchableOpacity style={styles.controlButtonSmall} onPress={async () => stopPlayback()}>
+            <Ionicons name="stop-circle-outline" size={20} color={colors.textSecondary} />
+            <Text style={styles.skipLabel}>Stop</Text>
           </TouchableOpacity>
         </View>
 
@@ -370,7 +434,15 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
           const isCurrent = isPlaying && index === currentSectionIndex;
           return (
-            <View key={section.id} style={[styles.sectionCard, shadows.card]}>
+            <TouchableOpacity
+              key={section.id}
+              style={[styles.sectionCard, shadows.card]}
+              onPress={() => {
+                const startAt = Math.round(index * sectionWindow);
+                seekTo(startAt, isPlaying);
+              }}
+              activeOpacity={0.8}
+            >
               <View style={[styles.sectionIcon, isCurrent && styles.sectionIconActive]}>
                 <Text style={styles.sectionEmoji}>{section.icon}</Text>
               </View>
@@ -390,7 +462,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
               ) : (
                 <Ionicons name="checkmark-circle-outline" size={22} color={colors.textMuted} />
               )}
-            </View>
+            </TouchableOpacity>
           );
         })}
       </ScrollView>
@@ -509,11 +581,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   progressBarBackground: {
-    flex: 1,
+    width: 220,
     height: 4,
     backgroundColor: colors.backgroundAlt,
     borderRadius: 2,
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.sm,
     position: 'relative',
     justifyContent: 'center',
   },
@@ -540,9 +612,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing['3xl'],
-    marginBottom: spacing['2xl'],
+    marginBottom: spacing.md,
     gap: spacing.xl,
+  },
+  secondaryControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing['2xl'],
+    gap: spacing.lg,
   },
   controlButtonSmall: {
     alignItems: 'center',

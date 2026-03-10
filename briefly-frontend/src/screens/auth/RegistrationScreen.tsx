@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  Linking,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button, Input, Header } from '../../components/common';
@@ -18,6 +19,7 @@ import {
   AuthServiceError,
   loginWithOAuth,
   registerWithEmail,
+  resendVerificationEmail,
 } from '../../services/authService';
 
 interface RegistrationScreenProps {
@@ -90,6 +92,60 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
           setEmailError('Account already exists, please login.');
           Alert.alert('Account exists', 'Account already exists, please login.');
           navigation.navigate('EmailLogin');
+        } else if (error instanceof AuthServiceError && error.code === 'EMAIL_NOT_VERIFIED') {
+          const actions: Array<{
+            text: string;
+            onPress?: () => void;
+            style?: 'cancel' | 'default' | 'destructive';
+          }> = [
+            {
+              text: 'Resend',
+              onPress: () => {
+                void (async () => {
+                  try {
+                    const resend = await resendVerificationEmail(email);
+                    const followupActions: Array<{
+                      text: string;
+                      onPress?: () => void;
+                    }> = [{ text: 'OK' }];
+                    if (resend.devVerificationUrl) {
+                      followupActions.unshift({
+                        text: 'Open Dev Link',
+                        onPress: () => {
+                          void Linking.openURL(resend.devVerificationUrl!);
+                        },
+                      });
+                    }
+                    Alert.alert('Verification sent', resend.message, followupActions);
+                  } catch {
+                    Alert.alert(
+                      'Resend failed',
+                      'Unable to resend verification email right now.'
+                    );
+                  }
+                })();
+              },
+            },
+            { text: 'OK' },
+          ];
+
+          if (error.details?.devVerificationUrl) {
+            actions.unshift({
+              text: 'Open Dev Link',
+              onPress: () => {
+                void Linking.openURL(error.details!.devVerificationUrl!);
+              },
+            });
+          }
+
+          Alert.alert(
+            'Verify your email',
+            error.message || 'Check your inbox and verify before logging in.',
+            actions
+          );
+          navigation.navigate('EmailLogin');
+        } else if (error instanceof AuthServiceError) {
+          Alert.alert('Registration failed', error.message || 'Unable to complete sign-up right now.');
         } else {
           Alert.alert('Registration failed', 'Unable to complete sign-up right now.');
         }

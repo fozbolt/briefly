@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Share } from 'react-native';
+import React, { useMemo, useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Share, Modal, TextInput, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CommonActions } from '@react-navigation/native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { logout } from '../../services/authService';
+import { logout, getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { getTemperatureUnit, setTemperatureUnit, type TemperatureUnit } from '../../services/preferencesService';
+import { enablePriceAlerts } from '../../services/notificationService';
 
 interface SettingsScreenProps {
   navigation: any;
@@ -16,6 +18,7 @@ type SettingsAction =
   | 'accounts'
   | 'categories'
   | 'feed-density'
+  | 'temperature-unit'
   | 'notification-schedule'
   | 'widget-layout'
   | 'email-providers'
@@ -29,7 +32,8 @@ type SettingsAction =
   | 'theme'
   | 'language'
   | 'about'
-  | 'version';
+  | 'version'
+  | 'test-notification';
 
 interface SettingsRow {
   icon: string;
@@ -48,6 +52,34 @@ interface SettingsSection {
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
   const [theme, setTheme] = useState<'System' | 'Light' | 'Dark'>('System');
   const [language, setLanguage] = useState<'English' | 'German' | 'Spanish'>('English');
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [widgetModalVisible, setWidgetModalVisible] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('F');
+
+  const [widgetToggles, setWidgetToggles] = useState({
+    morningBriefing: true,
+    dailyPulse: true,
+    newsSignals: true,
+    emailDigest: true,
+    quoteOfDay: true,
+    dailyFact: true,
+  });
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      const user = await getCurrentUserProfile();
+      if (user) {
+        setProfileName(getPreferredDisplayName(user));
+        setProfileEmail(user.email || '');
+      }
+
+      const unit = await getTemperatureUnit();
+      setTemperatureUnitState(unit);
+    };
+    loadProfile();
+  }, []);
 
   const sections: SettingsSection[] = useMemo(
     () => [
@@ -64,7 +96,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
         rows: [
           { icon: 'grid-outline', label: 'Categories & Topics', action: 'categories', hasChevron: true },
           { icon: 'options-outline', label: 'Feed Density', action: 'feed-density', hasChevron: true },
+          { icon: 'thermometer-outline', label: 'Temperature Unit', action: 'temperature-unit', value: temperatureUnit },
           { icon: 'notifications-outline', label: 'Notification Schedule', action: 'notification-schedule', hasChevron: true },
+          { icon: 'paper-plane-outline', label: 'Test Notification', action: 'test-notification', hasChevron: true },
           { icon: 'apps-outline', label: 'Widget Layout', action: 'widget-layout', hasChevron: true },
         ],
       },
@@ -96,7 +130,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
         ],
       },
     ],
-    [language, theme]
+    [language, temperatureUnit, theme]
   );
 
   const cycleTheme = () => {
@@ -110,7 +144,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
   const handleRowPress = async (action: SettingsAction) => {
     switch (action) {
       case 'profile':
-        Alert.alert('Profile', 'Profile editor is ready for backend user data.');
+        setProfileModalVisible(true);
         return;
       case 'email':
         navigation.navigate('EmailLogin');
@@ -128,11 +162,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
       case 'feed-density':
         navigation.navigate('FeedPreferences');
         return;
+      case 'temperature-unit': {
+        const nextUnit: TemperatureUnit = temperatureUnit === 'F' ? 'C' : 'F';
+        await setTemperatureUnit(nextUnit);
+        setTemperatureUnitState(nextUnit);
+        return;
+      }
       case 'notification-schedule':
         navigation.navigate('NotificationSchedule');
         return;
+      case 'test-notification': {
+        const enabled = await enablePriceAlerts();
+        Alert.alert(
+          enabled ? 'Notification sent' : 'Notifications disabled',
+          enabled
+            ? 'A test local notification was scheduled.'
+            : 'Enable notifications in iOS settings to receive alerts.'
+        );
+        return;
+      }
       case 'widget-layout':
-        Alert.alert('Widget Layout', 'Widget layout customization is enabled in the next iteration.');
+        setWidgetModalVisible(true);
         return;
       case 'data-export': {
         const payload = {
@@ -254,6 +304,89 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Profile Editor Modal */}
+      <Modal visible={profileModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Profile</Text>
+              <TouchableOpacity onPress={() => setProfileModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={styles.inputLabel}>Display Name</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={profileName}
+                onChangeText={setProfileName}
+                placeholder="Your name"
+                placeholderTextColor={colors.textMuted}
+              />
+              <Text style={styles.inputLabel}>Email</Text>
+              <TextInput
+                style={[styles.modalInput, styles.inputDisabled]}
+                value={profileEmail}
+                editable={false}
+                placeholderTextColor={colors.textMuted}
+              />
+              <TouchableOpacity
+                style={styles.modalSaveButton}
+                onPress={() => setProfileModalVisible(false)}
+              >
+                <Text style={styles.modalSaveText}>Save Changes</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Widget Layout Modal */}
+      <Modal visible={widgetModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Widget Layout</Text>
+              <TouchableOpacity onPress={() => setWidgetModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={styles.widgetHint}>Toggle widgets on your Home dashboard</Text>
+              {([
+                { key: 'morningBriefing', label: 'Morning Briefing', icon: 'sunny-outline' },
+                { key: 'dailyPulse', label: 'Daily Pulse', icon: 'pulse-outline' },
+                { key: 'newsSignals', label: 'News Signals', icon: 'newspaper-outline' },
+                { key: 'emailDigest', label: 'Email Digest', icon: 'mail-outline' },
+                { key: 'quoteOfDay', label: 'Quote of the Day', icon: 'chatbubble-outline' },
+                { key: 'dailyFact', label: 'Daily Fact', icon: 'bulb-outline' },
+              ] as const).map((widget) => (
+                <View key={widget.key} style={styles.widgetRow}>
+                  <View style={styles.widgetRowLeft}>
+                    <Ionicons name={widget.icon} size={20} color={colors.primary} />
+                    <Text style={styles.widgetLabel}>{widget.label}</Text>
+                  </View>
+                  <Switch
+                    value={widgetToggles[widget.key]}
+                    onValueChange={(val) =>
+                      setWidgetToggles((prev) => ({ ...prev, [widget.key]: val }))
+                    }
+                    trackColor={{ false: colors.border, true: colors.primaryLight }}
+                    thumbColor={widgetToggles[widget.key] ? colors.primary : colors.textMuted}
+                  />
+                </View>
+              ))}
+              <TouchableOpacity
+                style={styles.modalSaveButton}
+                onPress={() => setWidgetModalVisible(false)}
+              >
+                <Text style={styles.modalSaveText}>Done</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -351,6 +484,88 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.error,
     marginLeft: spacing.sm,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  modalTitle: {
+    ...typography.headingS,
+    color: colors.textPrimary,
+  },
+  modalBody: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+  },
+  inputLabel: {
+    ...typography.bodyS,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  modalInput: {
+    ...typography.bodyM,
+    color: colors.textPrimary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  inputDisabled: {
+    backgroundColor: colors.backgroundAlt,
+    color: colors.textMuted,
+  },
+  modalSaveButton: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginTop: spacing.md,
+  },
+  modalSaveText: {
+    ...typography.bodyL,
+    fontWeight: '600',
+    color: colors.white,
+  },
+  widgetHint: {
+    ...typography.bodyM,
+    color: colors.textSecondary,
+    marginBottom: spacing.lg,
+  },
+  widgetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  widgetRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  widgetLabel: {
+    ...typography.bodyM,
+    color: colors.textPrimary,
+    marginLeft: spacing.md,
   },
 });
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
@@ -7,12 +7,29 @@ import type { Portfolio } from '../../types';
 
 interface FinanceWidgetProps {
   portfolio: Portfolio;
+  onToggleSave?: () => void;
+  saved?: boolean;
 }
 
-export const FinanceWidget: React.FC<FinanceWidgetProps> = ({ portfolio }) => {
+export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
+  portfolio,
+  onToggleSave,
+  saved = false,
+}) => {
   return (
     <View style={styles.section}>
-      <SectionHeader title="Finance & Economy" />
+      <View style={styles.headerRow}>
+        <SectionHeader title="Finance & Economy" />
+        {onToggleSave && (
+          <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
+            <Ionicons
+              name={saved ? 'heart' : 'heart-outline'}
+              size={18}
+              color={saved ? '#EF4444' : colors.textMuted}
+            />
+          </TouchableOpacity>
+        )}
+      </View>
       <Card>
         <Text style={styles.portfolioLabel}>YOUR PORTFOLIO</Text>
         <Text style={styles.portfolioTotal}>{portfolio.total}</Text>
@@ -48,6 +65,15 @@ const styles = StyleSheet.create({
   section: {
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.xl,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  saveButton: {
+    marginTop: -spacing.xs,
+    padding: spacing.xs,
   },
   portfolioLabel: {
     ...typography.label,

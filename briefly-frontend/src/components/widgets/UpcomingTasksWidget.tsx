@@ -8,15 +8,23 @@ import type { Task } from '../../types';
 interface UpcomingTasksWidgetProps {
   tasks: Task[];
   onViewAll?: () => void;
+  onToggleSave?: () => void;
+  saved?: boolean;
 }
 
 export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({
   tasks,
   onViewAll,
+  onToggleSave,
+  saved = false,
 }) => {
   return (
     <View style={styles.section}>
-      <SectionHeader title="Upcoming Tasks" actionText="VIEW ALL" onAction={onViewAll} />
+      <SectionHeader
+        title="Upcoming Tasks"
+        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : 'VIEW ALL'}
+        onAction={onToggleSave ?? onViewAll}
+      />
       <Card>
         {tasks.map((task, index) => (
           <View

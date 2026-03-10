@@ -6,12 +6,22 @@ import type { Email } from '../../types';
 
 interface EmailSummariesWidgetProps {
   emails: Email[];
+  onToggleSave?: () => void;
+  saved?: boolean;
 }
 
-export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emails }) => {
+export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({
+  emails,
+  onToggleSave,
+  saved = false,
+}) => {
   return (
     <View style={styles.section}>
-      <SectionHeader title="Smart Email Summaries" />
+      <SectionHeader
+        title="Smart Email Summaries"
+        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : undefined}
+        onAction={onToggleSave}
+      />
       {emails.length === 0 ? (
         <Card style={styles.emptyEmailCard}>
           <Text style={styles.emptyTitle}>No unread emails</Text>

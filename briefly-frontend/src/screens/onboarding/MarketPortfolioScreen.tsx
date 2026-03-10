@@ -16,6 +16,10 @@ import { Button, Card, ProgressBar, Toggle } from '../../components/common';
 import { popularAssets } from '../../data/onboardingData';
 import { searchMarketAssets, type MarketAsset } from '../../services/marketService';
 import { enablePriceAlerts, disablePriceAlerts } from '../../services/notificationService';
+import {
+  getSelectedPortfolioSymbols,
+  setSelectedPortfolioSymbols,
+} from '../../services/preferencesService';
 
 interface MarketPortfolioScreenProps {
   navigation: any;
@@ -29,6 +33,20 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
   const [searchResults, setSearchResults] = useState<MarketAsset[]>(popularAssets);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedSymbols, setSelectedSymbols] = useState<string[]>(INITIAL_SELECTED);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadSymbols = async () => {
+      const symbols = await getSelectedPortfolioSymbols();
+      if (mounted) {
+        setSelectedSymbols(symbols);
+      }
+    };
+    loadSymbols();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -60,7 +78,8 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
     );
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    await setSelectedPortfolioSymbols(selectedSymbols);
     navigation.navigate('PersonalizeGrowth');
   };
 

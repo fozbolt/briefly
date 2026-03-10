@@ -1,5 +1,6 @@
 import type { Email, UnreadMessage } from '../types';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
+import { getProviderCredentials } from './integrationCredentialsService';
 
 const INTEGRATIONS_KEY = 'briefly.integrations.v1';
 
@@ -16,7 +17,25 @@ export interface IntegrationConnection {
   metadata?: Record<string, string>;
 }
 
+export interface ProviderSetupStatus {
+  provider: IntegrationProvider;
+  ready: boolean;
+  missing: string[];
+  mode: 'oauth' | 'token';
+  hint: string;
+}
+
 type IntegrationState = Record<IntegrationProvider, IntegrationConnection>;
+type VolatileTokenState = Record<
+  IntegrationProvider,
+  {
+    accessToken?: string;
+    refreshToken?: string;
+    metadata?: Record<string, string>;
+  }
+>;
+
+const SENSITIVE_METADATA_KEYS = ['pageAccessToken'] as const;
 
 interface GmailListResponse {
   messages?: Array<{ id?: string }>;
@@ -92,6 +111,66 @@ function createDefaultState(): IntegrationState {
   };
 }
 
+function createDefaultVolatileTokens(): VolatileTokenState {
+  return {
+    gmail: {},
+    outlook: {},
+    slack: {},
+    messenger: {},
+  };
+}
+
+const volatileTokens: VolatileTokenState = createDefaultVolatileTokens();
+
+function nonEmpty(value?: string): boolean {
+  return Boolean(value && value.trim().length > 0);
+}
+
+function sanitizeMetadataForPersistence(
+  metadata?: Record<string, string>
+): Record<string, string> | undefined {
+  if (!metadata || typeof metadata !== 'object') {
+    return undefined;
+  }
+
+  const sanitized = Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([key, value]) =>
+        !SENSITIVE_METADATA_KEYS.includes(key as (typeof SENSITIVE_METADATA_KEYS)[number]) &&
+        nonEmpty(value)
+    )
+  );
+
+  return Object.keys(sanitized).length > 0 ? sanitized : undefined;
+}
+
+function extractSensitiveMetadata(
+  metadata?: Record<string, string>
+): Record<string, string> | undefined {
+  if (!metadata || typeof metadata !== 'object') {
+    return undefined;
+  }
+  const sensitive = Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([key, value]) =>
+        SENSITIVE_METADATA_KEYS.includes(key as (typeof SENSITIVE_METADATA_KEYS)[number]) &&
+        nonEmpty(value)
+    )
+  );
+  return Object.keys(sensitive).length > 0 ? sensitive : undefined;
+}
+
+function mergeMetadata(
+  persisted?: Record<string, string>,
+  sensitive?: Record<string, string>
+): Record<string, string> | undefined {
+  const merged = {
+    ...(persisted ?? {}),
+    ...(sensitive ?? {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
 function isTokenExpired(expiresAt?: string): boolean {
   if (!expiresAt) {
     return false;
@@ -122,21 +201,52 @@ function normalizeState(raw: unknown): IntegrationState {
   return merged;
 }
 
+function applyVolatileTokens(state: IntegrationState): IntegrationState {
+  const merged = createDefaultState();
+  (Object.keys(merged) as IntegrationProvider[]).forEach((provider) => {
+    const current = state[provider];
+    const volatile = volatileTokens[provider];
+    const accessToken = volatile.accessToken ?? current.accessToken;
+    const refreshToken = volatile.refreshToken ?? current.refreshToken;
+    const metadata = mergeMetadata(current.metadata, volatile.metadata);
+    merged[provider] = {
+      ...current,
+      accessToken,
+      refreshToken,
+      metadata,
+      connected: Boolean(accessToken && !isTokenExpired(current.expiresAt)),
+    };
+  });
+  return merged;
+}
+
 async function readState(): Promise<IntegrationState> {
   const raw = await storageGetItem(INTEGRATIONS_KEY);
   if (!raw) {
-    return createDefaultState();
+    return applyVolatileTokens(createDefaultState());
   }
 
   try {
-    return normalizeState(JSON.parse(raw));
+    return applyVolatileTokens(normalizeState(JSON.parse(raw)));
   } catch {
-    return createDefaultState();
+    return applyVolatileTokens(createDefaultState());
   }
 }
 
 async function writeState(state: IntegrationState): Promise<void> {
-  await storageSetItem(INTEGRATIONS_KEY, JSON.stringify(state));
+  const persisted = createDefaultState();
+  (Object.keys(persisted) as IntegrationProvider[]).forEach((provider) => {
+    const connection = state[provider];
+    persisted[provider] = {
+      provider,
+      connected: false,
+      connectedAt: connection.connectedAt,
+      accountLabel: connection.accountLabel,
+      expiresAt: connection.expiresAt,
+      metadata: sanitizeMetadataForPersistence(connection.metadata),
+    };
+  });
+  await storageSetItem(INTEGRATIONS_KEY, JSON.stringify(persisted));
 }
 
 async function upsertConnection(
@@ -144,15 +254,53 @@ async function upsertConnection(
   connection: Partial<IntegrationConnection>
 ): Promise<IntegrationConnection> {
   const state = await readState();
+  const previousVolatile = volatileTokens[provider];
+
+  const nextAccessToken =
+    connection.accessToken !== undefined
+      ? connection.accessToken
+      : previousVolatile.accessToken ?? state[provider].accessToken;
+  const nextRefreshToken =
+    connection.refreshToken !== undefined
+      ? connection.refreshToken
+      : previousVolatile.refreshToken ?? state[provider].refreshToken;
+
+  const mergedMetadata = mergeMetadata(
+    sanitizeMetadataForPersistence({
+      ...(state[provider].metadata ?? {}),
+      ...(connection.metadata ?? {}),
+    }),
+    mergeMetadata(previousVolatile.metadata, extractSensitiveMetadata(connection.metadata))
+  );
+
+  volatileTokens[provider] = {
+    accessToken: nextAccessToken,
+    refreshToken: nextRefreshToken,
+    metadata: mergeMetadata(previousVolatile.metadata, extractSensitiveMetadata(connection.metadata)),
+  };
+
+  if (!volatileTokens[provider].accessToken) {
+    delete volatileTokens[provider].accessToken;
+  }
+  if (!volatileTokens[provider].refreshToken) {
+    delete volatileTokens[provider].refreshToken;
+  }
+  if (!volatileTokens[provider].metadata || Object.keys(volatileTokens[provider].metadata ?? {}).length === 0) {
+    delete volatileTokens[provider].metadata;
+  }
+
   state[provider] = {
     ...state[provider],
     ...connection,
     provider,
-    connected: Boolean(connection.accessToken ?? state[provider].accessToken),
+    accessToken: nextAccessToken,
+    refreshToken: nextRefreshToken,
+    metadata: mergedMetadata,
+    connected: Boolean(nextAccessToken && !isTokenExpired(connection.expiresAt ?? state[provider].expiresAt)),
     connectedAt: connection.connectedAt ?? state[provider].connectedAt ?? new Date().toISOString(),
   };
   await writeState(state);
-  return state[provider];
+  return (await readState())[provider];
 }
 
 export async function getIntegrationConnections(): Promise<IntegrationState> {
@@ -168,6 +316,7 @@ export async function getIntegrationConnection(
 
 export async function disconnectIntegration(provider: IntegrationProvider): Promise<void> {
   const state = await readState();
+  volatileTokens[provider] = {};
   state[provider] = {
     provider,
     connected: false,
@@ -175,8 +324,104 @@ export async function disconnectIntegration(provider: IntegrationProvider): Prom
   await writeState(state);
 }
 
+function getEnv(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value || undefined;
+}
+
+export async function getProviderSetupStatus(
+  provider: IntegrationProvider
+): Promise<ProviderSetupStatus> {
+  const credentials = await getProviderCredentials(provider);
+
+  if (provider === 'gmail') {
+    const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+    const missing = nonEmpty(clientId) ? [] : ['Google OAuth Client ID'];
+    return {
+      provider,
+      ready: missing.length === 0,
+      missing,
+      mode: 'oauth',
+      hint: 'Requires Google OAuth client ID.',
+    };
+  }
+
+  if (provider === 'outlook') {
+    const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
+    const missing = nonEmpty(clientId) ? [] : ['Microsoft OAuth Client ID'];
+    return {
+      provider,
+      ready: missing.length === 0,
+      missing,
+      mode: 'oauth',
+      hint: 'Requires Microsoft OAuth client ID (tenant optional).',
+    };
+  }
+
+  if (provider === 'slack') {
+    const token = credentials.slackUserToken ?? getEnv('EXPO_PUBLIC_SLACK_USER_TOKEN');
+    if (nonEmpty(token)) {
+      return {
+        provider,
+        ready: true,
+        missing: [],
+        mode: 'token',
+        hint: 'Using direct Slack token mode.',
+      };
+    }
+    const clientId = credentials.slackClientId ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_ID');
+    const clientSecret = credentials.slackClientSecret ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_SECRET');
+    const missing = [
+      !nonEmpty(clientId) ? 'Slack Client ID' : null,
+      !nonEmpty(clientSecret) ? 'Slack Client Secret' : null,
+    ].filter((item): item is string => Boolean(item));
+    return {
+      provider,
+      ready: missing.length === 0,
+      missing,
+      mode: 'oauth',
+      hint: 'Use Slack OAuth (client id + secret) or direct user token.',
+    };
+  }
+
+  const pageToken = credentials.messengerPageToken ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_TOKEN');
+  const pageId = credentials.messengerPageId ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_ID');
+  if (nonEmpty(pageToken) && nonEmpty(pageId)) {
+    return {
+      provider,
+      ready: true,
+      missing: [],
+      mode: 'token',
+      hint: 'Using preset page token mode.',
+    };
+  }
+
+  const appId = credentials.facebookAppId ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_ID');
+  const appSecret = credentials.facebookAppSecret ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_SECRET');
+  const missing = [
+    !nonEmpty(appId) ? 'Facebook App ID' : null,
+    !nonEmpty(appSecret) ? 'Facebook App Secret' : null,
+  ].filter((item): item is string => Boolean(item));
+
+  return {
+    provider,
+    ready: missing.length === 0,
+    missing,
+    mode: 'oauth',
+    hint: 'Use Facebook OAuth (app id + secret) or preset page token + page ID.',
+  };
+}
+
 export async function clearIntegrationsForTests(): Promise<void> {
   await storageRemoveItem(INTEGRATIONS_KEY);
+  const defaults = createDefaultVolatileTokens();
+  (Object.keys(defaults) as IntegrationProvider[]).forEach((provider) => {
+    volatileTokens[provider] = {};
+  });
+}
+
+export async function clearIntegrationConnectionsForSecurity(): Promise<void> {
+  await clearIntegrationsForTests();
 }
 
 export async function setIntegrationConnectionForTests(
@@ -191,17 +436,52 @@ function getHeader(headers: Array<{ name?: string; value?: string }> | undefined
   return hit?.value?.trim() || '';
 }
 
-function toRelativeTime(input?: string): string {
-  if (!input) return 'now';
-  const date = new Date(input);
-  if (Number.isNaN(date.getTime())) return 'now';
+function toRelativeTime(input?: string | number): string {
+  if (input === undefined || input === null) return 'now';
+
+  let date: Date | null = null;
+  if (typeof input === 'number') {
+    const millis = input < 1_000_000_000_000 ? input * 1000 : input;
+    date = new Date(millis);
+  } else {
+    const value = input.trim();
+    if (!value) return 'now';
+
+    if (/^\d+(\.\d+)?$/.test(value)) {
+      const numeric = Number(value);
+      if (!Number.isNaN(numeric)) {
+        const millis = numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
+        date = new Date(millis);
+      }
+    } else {
+      date = new Date(value);
+    }
+  }
+
+  if (!date || Number.isNaN(date.getTime())) return 'now';
   const diffMs = Date.now() - date.getTime();
+  if (diffMs <= 0) return 'now';
   const diffMin = Math.max(1, Math.round(diffMs / 60000));
   if (diffMin < 60) return `${diffMin}m`;
   const diffHour = Math.round(diffMin / 60);
   if (diffHour < 24) return `${diffHour}h`;
   const diffDay = Math.round(diffHour / 24);
   return `${diffDay}d`;
+}
+
+function createOAuthState(): string {
+  try {
+    if (globalThis.crypto?.getRandomValues) {
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      return Array.from(bytes)
+        .map((value) => value.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback below.
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 async function authFetchJson<T>(
@@ -310,7 +590,7 @@ async function fetchSlackUnreadMessages(
       platform: 'Slack',
       sender: channel.is_im ? 'Direct message' : `#${channel.name ?? 'channel'}`,
       preview: message?.text?.trim() || 'New unread message.',
-      time: toRelativeTime(message?.ts ? String(Number(message.ts) * 1000) : undefined),
+      time: toRelativeTime(message?.ts ? Number(message.ts) : undefined),
       unreadCount: Math.max(1, channel.unread_count_display ?? 1),
     } satisfies UnreadMessage;
   });
@@ -327,7 +607,7 @@ async function fetchMessengerUnreadMessages(
   }
 
   const data = await authFetchJson<MessengerConversationsResponse>(
-    `https://graph.facebook.com/v20.0/${encodeURIComponent(pageId)}/conversations?fields=id,updated_time,unread_count,snippet,participants{name}&limit=${Math.max(1, maxResults)}&access_token=${encodeURIComponent(pageToken)}`,
+    `https://graph.facebook.com/v20.0/${encodeURIComponent(pageId)}/conversations?fields=id,updated_time,unread_count,snippet,participants{name}&limit=${Math.max(1, maxResults)}`,
     pageToken
   );
 
@@ -355,6 +635,9 @@ async function fetchMessengerUnreadMessages(
 export async function fetchConnectedEmails(maxResults = 6): Promise<Email[]> {
   const state = await readState();
   const jobs: Array<Promise<Email[]>> = [];
+  const hasConnectedProvider =
+    Boolean(state.gmail.connected && state.gmail.accessToken) ||
+    Boolean(state.outlook.connected && state.outlook.accessToken);
 
   if (state.gmail.connected && state.gmail.accessToken) {
     jobs.push(fetchGmailEmails(state.gmail.accessToken, maxResults).catch(() => []));
@@ -364,12 +647,37 @@ export async function fetchConnectedEmails(maxResults = 6): Promise<Email[]> {
   }
 
   const flattened = (await Promise.all(jobs)).flat();
-  return flattened.slice(0, maxResults);
+  if (flattened.length > 0) {
+    return flattened.slice(0, maxResults);
+  }
+  if (hasConnectedProvider) {
+    return [];
+  }
+
+  return [
+    {
+      id: 'demo-email-1',
+      title: 'Welcome to Smart Email Summaries',
+      sender: 'Briefly',
+      time: 'now',
+      preview: 'Connect Gmail or Outlook to replace this demo card with your real unread emails.',
+    },
+    {
+      id: 'demo-email-2',
+      title: 'Integration Status',
+      sender: 'System',
+      time: 'now',
+      preview: 'OAuth setup is ready. Once connected, this section auto-loads your unread messages.',
+    },
+  ].slice(0, maxResults);
 }
 
 export async function fetchUnreadMessages(maxResults = 6): Promise<UnreadMessage[]> {
   const state = await readState();
   const jobs: Array<Promise<UnreadMessage[]>> = [];
+  const hasConnectedProvider =
+    Boolean(state.slack.connected && state.slack.accessToken) ||
+    Boolean(state.messenger.connected && state.messenger.accessToken);
 
   if (state.slack.connected && state.slack.accessToken) {
     jobs.push(fetchSlackUnreadMessages(state.slack.accessToken, maxResults).catch(() => []));
@@ -379,15 +687,33 @@ export async function fetchUnreadMessages(maxResults = 6): Promise<UnreadMessage
   }
 
   const flattened = (await Promise.all(jobs)).flat();
-  return flattened.slice(0, maxResults);
-}
-
-function requireEnv(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(`${name} is required for this integration.`);
+  if (flattened.length > 0) {
+    return flattened.slice(0, maxResults);
   }
-  return value;
+  if (hasConnectedProvider) {
+    return [];
+  }
+
+  const demoMessages: UnreadMessage[] = [
+    {
+      id: 'demo-unread-1',
+      platform: 'Slack',
+      sender: '#briefly-updates',
+      preview: 'Connect Slack to load your unread channels and direct messages.',
+      time: 'now',
+      unreadCount: 1,
+    },
+    {
+      id: 'demo-unread-2',
+      platform: 'Messenger',
+      sender: 'Messenger Inbox',
+      preview: 'Connect Facebook Messenger to show your unread conversations here.',
+      time: 'now',
+      unreadCount: 1,
+    },
+  ];
+
+  return demoMessages.slice(0, maxResults);
 }
 
 function expiresAtFromNow(expiresIn?: number): string | undefined {
@@ -398,11 +724,16 @@ function expiresAtFromNow(expiresIn?: number): string | undefined {
 }
 
 async function connectGoogleGmail(): Promise<IntegrationConnection> {
+  const credentials = await getProviderCredentials('gmail');
+  const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+  if (!clientId) {
+    throw new Error('Google OAuth Client ID is missing. Open setup and enter it first.');
+  }
+
   const AuthSession = await import('expo-auth-session');
   const WebBrowser = await import('expo-web-browser');
   WebBrowser.maybeCompleteAuthSession();
 
-  const clientId = requireEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const discovery = {
     authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -458,12 +789,20 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
 }
 
 async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
+  const credentials = await getProviderCredentials('outlook');
+  const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
+  if (!clientId) {
+    throw new Error('Microsoft OAuth Client ID is missing. Open setup and enter it first.');
+  }
+
   const AuthSession = await import('expo-auth-session');
   const WebBrowser = await import('expo-web-browser');
   WebBrowser.maybeCompleteAuthSession();
 
-  const clientId = requireEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
-  const tenantId = process.env.EXPO_PUBLIC_MICROSOFT_TENANT_ID || 'common';
+  const tenantId =
+    credentials.microsoftTenantId ??
+    getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ??
+    'common';
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const discovery = {
     authorizationEndpoint: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize`,
@@ -518,9 +857,10 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
 }
 
 async function connectSlack(): Promise<IntegrationConnection> {
-  const clientId = process.env.EXPO_PUBLIC_SLACK_CLIENT_ID?.trim();
-  const clientSecret = process.env.EXPO_PUBLIC_SLACK_CLIENT_SECRET?.trim();
-  const presetToken = process.env.EXPO_PUBLIC_SLACK_USER_TOKEN?.trim();
+  const credentials = await getProviderCredentials('slack');
+  const clientId = credentials.slackClientId ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_ID');
+  const clientSecret = credentials.slackClientSecret ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_SECRET');
+  const presetToken = credentials.slackUserToken ?? getEnv('EXPO_PUBLIC_SLACK_USER_TOKEN');
 
   if (presetToken) {
     return upsertConnection('slack', {
@@ -541,14 +881,17 @@ async function connectSlack(): Promise<IntegrationConnection> {
   WebBrowser.maybeCompleteAuthSession();
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
-    process.env.EXPO_PUBLIC_SLACK_SCOPES ||
+    credentials.slackScopes ||
+    getEnv('EXPO_PUBLIC_SLACK_SCOPES') ||
     'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history';
+  const oauthState = createOAuthState();
 
   const authUrl =
     `https://slack.com/oauth/v2/authorize?client_id=${encodeURIComponent(clientId)}` +
     `&scope=${encodeURIComponent(scopes)}` +
     `&user_scope=${encodeURIComponent(scopes)}` +
-    `&redirect_uri=${encodeURIComponent(redirectUri)}`;
+    `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&state=${encodeURIComponent(oauthState)}`;
 
   const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
   if (result.type !== 'success' || !result.url) {
@@ -556,6 +899,10 @@ async function connectSlack(): Promise<IntegrationConnection> {
   }
 
   const callbackUrl = new URL(result.url);
+  const returnedState = callbackUrl.searchParams.get('state');
+  if (!returnedState || returnedState !== oauthState) {
+    throw new Error('Slack OAuth state validation failed.');
+  }
   const code = callbackUrl.searchParams.get('code');
   if (!code) {
     throw new Error('Slack OAuth did not return an authorization code.');
@@ -571,6 +918,9 @@ async function connectSlack(): Promise<IntegrationConnection> {
       redirect_uri: redirectUri,
     }).toString(),
   });
+  if (!response.ok) {
+    throw new Error('Slack token exchange failed.');
+  }
 
   const data = (await response.json()) as {
     ok?: boolean;
@@ -595,11 +945,12 @@ async function connectSlack(): Promise<IntegrationConnection> {
 }
 
 async function connectMessenger(): Promise<IntegrationConnection> {
-  const clientId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim();
-  const clientSecret = process.env.EXPO_PUBLIC_FACEBOOK_APP_SECRET?.trim();
-  const presetToken = process.env.EXPO_PUBLIC_MESSENGER_PAGE_TOKEN?.trim();
-  const presetPageId = process.env.EXPO_PUBLIC_MESSENGER_PAGE_ID?.trim();
-  const presetPageName = process.env.EXPO_PUBLIC_MESSENGER_PAGE_NAME?.trim();
+  const credentials = await getProviderCredentials('messenger');
+  const clientId = credentials.facebookAppId ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_ID');
+  const clientSecret = credentials.facebookAppSecret ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_SECRET');
+  const presetToken = credentials.messengerPageToken ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_TOKEN');
+  const presetPageId = credentials.messengerPageId ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_ID');
+  const presetPageName = credentials.messengerPageName ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_NAME');
 
   if (presetToken && presetPageId) {
     return upsertConnection('messenger', {
@@ -624,14 +975,17 @@ async function connectMessenger(): Promise<IntegrationConnection> {
   WebBrowser.maybeCompleteAuthSession();
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
-    process.env.EXPO_PUBLIC_FACEBOOK_SCOPES ||
+    credentials.facebookScopes ||
+    getEnv('EXPO_PUBLIC_FACEBOOK_SCOPES') ||
     'pages_show_list,pages_read_engagement,pages_messaging';
+  const oauthState = createOAuthState();
 
   const authUrl =
     `https://www.facebook.com/v20.0/dialog/oauth?client_id=${encodeURIComponent(clientId)}` +
     `&redirect_uri=${encodeURIComponent(redirectUri)}` +
     `&response_type=code` +
-    `&scope=${encodeURIComponent(scopes)}`;
+    `&scope=${encodeURIComponent(scopes)}` +
+    `&state=${encodeURIComponent(oauthState)}`;
 
   const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
   if (result.type !== 'success' || !result.url) {
@@ -639,27 +993,37 @@ async function connectMessenger(): Promise<IntegrationConnection> {
   }
 
   const callback = new URL(result.url);
+  const returnedState = callback.searchParams.get('state');
+  if (!returnedState || returnedState !== oauthState) {
+    throw new Error('Facebook OAuth state validation failed.');
+  }
   const code = callback.searchParams.get('code');
   if (!code) {
     throw new Error('Facebook OAuth did not return an authorization code.');
   }
 
-  const tokenResponse = await fetch(
-    'https://graph.facebook.com/v20.0/oauth/access_token?' +
-      new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri,
-        code,
-      }).toString()
-  );
+  const tokenResponse = await fetch('https://graph.facebook.com/v20.0/oauth/access_token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      code,
+    }).toString(),
+  });
+  if (!tokenResponse.ok) {
+    throw new Error('Facebook token exchange failed.');
+  }
   const tokenData = (await tokenResponse.json()) as { access_token?: string };
   if (!tokenData.access_token) {
     throw new Error('Facebook token exchange failed.');
   }
 
   const pages = await authFetchJson<MessengerAccountsResponse>(
-    `https://graph.facebook.com/v20.0/me/accounts?fields=id,name,access_token&access_token=${encodeURIComponent(tokenData.access_token)}`,
+    'https://graph.facebook.com/v20.0/me/accounts?fields=id,name,access_token',
     tokenData.access_token
   );
   const firstPage = pages.data?.[0];

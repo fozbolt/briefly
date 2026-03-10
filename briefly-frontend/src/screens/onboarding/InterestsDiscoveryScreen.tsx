@@ -70,7 +70,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
             <Text style={styles.backButtonText}>Daily Digest</Text>
           </TouchableOpacity>
         </View>
-        <Text style={styles.headerTitle}>Interests Discovery (Visual)</Text>
+        <Text style={styles.headerTitle}>Interests Discovery</Text>
         <View style={styles.headerSide} />
       </View>
 
@@ -269,4 +269,3 @@ const styles = StyleSheet.create({
 });
 
 export default InterestsDiscoveryScreen;
-

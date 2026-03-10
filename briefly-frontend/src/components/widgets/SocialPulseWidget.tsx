@@ -7,12 +7,22 @@ import type { SocialPulse } from '../../types';
 
 interface SocialPulseWidgetProps {
   socialPulse: SocialPulse;
+  onToggleSave?: () => void;
+  saved?: boolean;
 }
 
-export const SocialPulseWidget: React.FC<SocialPulseWidgetProps> = ({ socialPulse }) => {
+export const SocialPulseWidget: React.FC<SocialPulseWidgetProps> = ({
+  socialPulse,
+  onToggleSave,
+  saved = false,
+}) => {
   return (
     <View style={styles.section}>
-      <SectionHeader title="Social Pulse" />
+      <SectionHeader
+        title="Social Pulse"
+        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : undefined}
+        onAction={onToggleSave}
+      />
       <Card style={styles.socialCard}>
         <View style={styles.socialIconRow}>
           <Ionicons name="logo-twitter" size={20} color="#1DA1F2" />

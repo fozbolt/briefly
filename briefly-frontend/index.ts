@@ -1,3 +1,4 @@
+import './src/setup/suppressWebWarnings';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

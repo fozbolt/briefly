@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, shadows } from '../theme';
 import { MainTabParamList } from './types';
 
@@ -25,6 +26,10 @@ const HomeTabIcon = ({ focused }: { focused: boolean }) => (
 );
 
 export const MainTabNavigator = () => {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 10 : 8);
+  const tabBarHeight = Platform.OS === 'ios' ? 64 + bottomInset : 62 + bottomInset;
+
   return (
     <Tab.Navigator
       initialRouteName="Home"
@@ -32,7 +37,15 @@ export const MainTabNavigator = () => {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.tabInactive,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [
+          styles.tabBar,
+          {
+            height: tabBarHeight,
+            paddingBottom: bottomInset,
+            paddingTop: Platform.OS === 'ios' ? 6 : 7,
+          },
+        ],
+        tabBarItemStyle: styles.tabItem,
         tabBarLabelStyle: styles.tabLabel,
       }}
     >
@@ -104,15 +117,17 @@ const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: colors.white,
     borderTopWidth: 0,
-    height: Platform.OS === 'ios' ? 88 : 64,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 8,
-    paddingTop: 8,
     ...shadows.bottomTab,
   },
+  tabItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 0,
+    marginBottom: Platform.OS === 'ios' ? 0 : 1,
   },
   homeIconContainer: {
     width: 52,
@@ -121,7 +136,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -20,
+    marginTop: -14,
   },
   homeIconActive: {
     backgroundColor: colors.primary,

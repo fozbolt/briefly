@@ -14,8 +14,8 @@ export const mockUser = {
 };
 
 export const mockInterests = [
-  { id: '1', name: 'World News', image: 'https://images.unsplash.com/photo-1504711434969-e33886168d3c?w=200&h=200&fit=crop', selected: false },
-  { id: '2', name: 'Stoicism', image: 'https://images.unsplash.com/photo-1583500178450-e59a4309b539?w=200&h=200&fit=crop', selected: false },
+  { id: '1', name: 'World News', image: 'https://picsum.photos/seed/world-news/200/200', selected: false },
+  { id: '2', name: 'Stoicism', image: 'https://picsum.photos/seed/stoicism/200/200', selected: false },
   { id: '3', name: 'Science', image: 'https://images.unsplash.com/photo-1507413245164-6160d8298b31?w=200&h=200&fit=crop', selected: false },
   { id: '4', name: 'Technology', image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=200&h=200&fit=crop', selected: false },
   { id: '5', name: 'Finance', image: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=200&h=200&fit=crop', selected: false },
@@ -112,9 +112,9 @@ export const mockEmails = [
 ];
 
 export const mockThreeThings = [
-  { id: '1', title: 'Global Trade Surge', description: 'Manufacturing indices hit an 18-month high as supply chains fully stabilize across the Pacific.', signal: 'SIGNAL 01', icon: '🌍' },
-  { id: '2', title: 'Tech Policy Shift', description: 'EU regulators propose new guidelines for generative AI transparency in political campaigning.', signal: 'SIGNAL 02', icon: '⚡' },
-  { id: '3', title: 'Climate Accord Updates', description: 'Coastal cities announce $40B joint initiative for next-gen sea level infrastructure defense.', signal: 'SIGNAL 03', icon: '🌱' },
+  { id: '1', title: 'Global Trade Surge', description: 'Manufacturing indices hit an 18-month high as supply chains fully stabilize across the Pacific.', signal: 'SIGNAL 01', icon: '🌍', url: 'https://www.reddit.com/r/worldnews/' },
+  { id: '2', title: 'Tech Policy Shift', description: 'EU regulators propose new guidelines for generative AI transparency in political campaigning.', signal: 'SIGNAL 02', icon: '⚡', url: 'https://www.reddit.com/r/technology/' },
+  { id: '3', title: 'Climate Accord Updates', description: 'Coastal cities announce $40B joint initiative for next-gen sea level infrastructure defense.', signal: 'SIGNAL 03', icon: '🌱', url: 'https://www.reddit.com/r/science/' },
 ];
 
 export const mockPortfolio = {
@@ -130,12 +130,14 @@ export const mockBook = {
   title: 'Atomic Habits by James Clear',
   readTime: '12 min read summary',
   image: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=200&h=300&fit=crop',
+  sourceUrl: 'https://jamesclear.com/atomic-habits',
 };
 
 export const mockCareerTip = {
   title: 'Mastering Remote Communication in 2024',
   readTime: '3 minutes to read',
   tag: 'PRO TIP',
+  sourceUrl: 'https://hbr.org/topic/communication',
 };
 
 export const mockSocialPulse = {

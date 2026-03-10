@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,34 +9,33 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { mockUser } from '../../data/mockData';
 import { sendBriMessage, type ChatTurn } from '../../services/chatService';
+import {
+  buildNewConversation,
+  getBriConversationStore,
+  saveBriConversationStore,
+  type BriChatMessage,
+  type BriConversation,
+} from '../../services/briConversationService';
 
 interface BriChatScreenProps {
   navigation: any;
 }
 
-interface ChatMessage {
-  id: string;
-  sender: 'bri' | 'user';
-  text: string;
-  time: string;
-}
+const INITIAL_MESSAGE: BriChatMessage = {
+  id: 'm1',
+  sender: 'bri',
+  text: "I'm connected. Ask me anything: coding, writing, planning, research, daily decisions, or digest topics.",
+  time: 'Just now',
+};
 
-const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: 'm1',
-    sender: 'bri',
-    text: "I'm connected. Ask me anything: coding, writing, planning, research, daily decisions, or digest topics.",
-    time: 'Just now',
-  },
-];
-
-const QUICK_SUGGESTIONS = [
+const INITIAL_SUGGESTIONS = [
   'Help me plan tomorrow',
   'Explain quantum computing simply',
   'Give me a workout + meal plan for today',
@@ -49,10 +48,160 @@ function getTimeLabel(): string {
   return `${hour}:${minute}`;
 }
 
+function buildSuggestions(messages: BriChatMessage[]): string[] {
+  const lastUser = [...messages].reverse().find((message) => message.sender === 'user');
+  if (!lastUser) {
+    return INITIAL_SUGGESTIONS;
+  }
+
+  const text = lastUser.text.toLowerCase();
+  if (text.includes('code') || text.includes('bug') || text.includes('react')) {
+    return [
+      'Review my error and suggest a fix',
+      'Refactor this function for readability',
+      'Write tests for this feature',
+    ];
+  }
+  if (text.includes('travel') || text.includes('trip')) {
+    return [
+      'Plan a 3-day city itinerary',
+      'Create a lightweight packing list',
+      'Estimate a travel budget',
+    ];
+  }
+  if (text.includes('invest') || text.includes('stock') || text.includes('crypto')) {
+    return [
+      'Explain this asset in plain English',
+      'Compare two ETFs side by side',
+      'Build a conservative starter portfolio',
+    ];
+  }
+  if (text.includes('study') || text.includes('learn') || text.includes('explain')) {
+    return [
+      'Teach me this with examples',
+      'Create a one-week learning plan',
+      'Give me a quiz on this topic',
+    ];
+  }
+
+  return [
+    'Give me a short answer',
+    'Give me a detailed answer',
+    'Turn this into an action plan',
+  ];
+}
+
+function deriveConversationTitle(messages: BriChatMessage[]): string {
+  const firstUser = messages.find((message) => message.sender === 'user');
+  if (!firstUser) {
+    return 'New Chat';
+  }
+  const trimmed = firstUser.text.trim();
+  if (trimmed.length <= 28) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, 28)}...`;
+}
+
 export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [conversations, setConversations] = useState<BriConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string>('');
   const [messageText, setMessageText] = useState('');
   const [isSending, setIsSending] = useState(false);
+
+  const activeConversation = useMemo(
+    () => conversations.find((conversation) => conversation.id === activeConversationId),
+    [activeConversationId, conversations]
+  );
+  const messages = activeConversation?.messages ?? [INITIAL_MESSAGE];
+  const suggestions = useMemo(() => buildSuggestions(messages), [messages]);
+
+  const persistStore = async (nextConversations: BriConversation[], nextActiveId: string) => {
+    await saveBriConversationStore({
+      activeConversationId: nextActiveId,
+      conversations: nextConversations,
+    });
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      const store = await getBriConversationStore(INITIAL_MESSAGE);
+      if (!mounted) return;
+      setConversations(store.conversations);
+      setActiveConversationId(store.activeConversationId);
+    };
+    load();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversationId || conversations.length === 0) {
+      return;
+    }
+    persistStore(conversations, activeConversationId).catch(() => {
+      // Keep UI responsive.
+    });
+    // Persistence side-effect for active-conversation switching.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConversationId]);
+
+  const updateActiveConversation = (
+    updater: (conversation: BriConversation) => BriConversation
+  ): BriConversation | null => {
+    let updated: BriConversation | null = null;
+    const next = conversations.map((conversation) => {
+      if (conversation.id !== activeConversationId) {
+        return conversation;
+      }
+      updated = updater(conversation);
+      return updated;
+    });
+    setConversations(next);
+    persistStore(next, activeConversationId).catch(() => {
+      // Keep UI responsive.
+    });
+    return updated;
+  };
+
+  const createNewConversation = () => {
+    const conversation = buildNewConversation(INITIAL_MESSAGE);
+    const next = [conversation, ...conversations];
+    setConversations(next);
+    setActiveConversationId(conversation.id);
+    setMessageText('');
+    persistStore(next, conversation.id).catch(() => {
+      // Keep UI responsive.
+    });
+  };
+
+  const deleteActiveConversation = () => {
+    if (!activeConversationId) {
+      return;
+    }
+
+    if (conversations.length <= 1) {
+      const replacement = buildNewConversation(INITIAL_MESSAGE);
+      setConversations([replacement]);
+      setActiveConversationId(replacement.id);
+      setMessageText('');
+      persistStore([replacement], replacement.id).catch(() => {
+        // Keep UI responsive.
+      });
+      return;
+    }
+
+    const next = conversations.filter((conversation) => conversation.id !== activeConversationId);
+    const nextActiveId = next[0].id;
+    setConversations(next);
+    setActiveConversationId(nextActiveId);
+    setMessageText('');
+    persistStore(next, nextActiveId).catch(() => {
+      // Keep UI responsive.
+    });
+  };
 
   const renderBriAvatar = () => (
     <View style={styles.briAvatar}>
@@ -66,40 +215,64 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isSending) {
+    if (!trimmed || isSending || !activeConversationId) {
       return;
     }
 
-    const userMessage: ChatMessage = {
+    const userMessage: BriChatMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
       text: trimmed,
       time: getTimeLabel(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    const updatedConversation = updateActiveConversation((conversation) => {
+      const updatedMessages = [...conversation.messages, userMessage];
+      return {
+        ...conversation,
+        title: deriveConversationTitle(updatedMessages),
+        messages: updatedMessages,
+        updatedAt: new Date().toISOString(),
+      };
+    });
     setMessageText('');
     setIsSending(true);
 
     try {
-      const history: ChatTurn[] = messages.map((item) => ({
+      const history: ChatTurn[] = (updatedConversation?.messages ?? messages).map((item) => ({
         role: item.sender === 'user' ? 'user' : 'assistant',
         content: item.text,
       }));
       const reply = await sendBriMessage(trimmed, history);
-      const briMessage: ChatMessage = {
+      const briMessage: BriChatMessage = {
         id: `bri-${Date.now()}`,
         sender: 'bri',
         text: reply,
         time: getTimeLabel(),
       };
-      setMessages((prev) => [...prev, briMessage]);
+      updateActiveConversation((conversation) => ({
+        ...conversation,
+        messages: [...conversation.messages, briMessage],
+        updatedAt: new Date().toISOString(),
+      }));
+    } catch {
+      const errorMessage: BriChatMessage = {
+        id: `bri-err-${Date.now()}`,
+        sender: 'bri',
+        text: "Sorry, I couldn't process your request. Please try again.",
+        time: getTimeLabel(),
+      };
+      updateActiveConversation((conversation) => ({
+        ...conversation,
+        messages: [...conversation.messages, errorMessage],
+        updatedAt: new Date().toISOString(),
+      }));
     } finally {
       setIsSending(false);
     }
   };
 
-  const renderMessage = (message: ChatMessage) => {
+  const renderMessage = (message: BriChatMessage) => {
     const isBri = message.sender === 'bri';
 
     return (
@@ -128,6 +301,24 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     );
   };
 
+  const renderDeleteAction = () => (
+    <TouchableOpacity
+      style={styles.headerAction}
+      onPress={() => {
+        Alert.alert(
+          'Delete conversation',
+          'Delete the current Bri conversation?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: deleteActiveConversation },
+          ]
+        );
+      }}
+    >
+      <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
+    </TouchableOpacity>
+  );
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.topBar}>
@@ -145,7 +336,35 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
             </View>
           </View>
         </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity style={styles.headerAction} onPress={createNewConversation}>
+            <Ionicons name="add-circle-outline" size={22} color={colors.textPrimary} />
+          </TouchableOpacity>
+          {renderDeleteAction()}
+        </View>
       </View>
+
+      <ScrollView
+        horizontal
+        style={styles.conversationTabs}
+        contentContainerStyle={styles.conversationTabsContent}
+        showsHorizontalScrollIndicator={false}
+      >
+        {conversations.map((conversation) => {
+          const active = conversation.id === activeConversationId;
+          return (
+            <TouchableOpacity
+              key={conversation.id}
+              style={[styles.conversationChip, active && styles.conversationChipActive]}
+              onPress={() => setActiveConversationId(conversation.id)}
+            >
+              <Text style={[styles.conversationChipText, active && styles.conversationChipTextActive]} numberOfLines={1}>
+                {conversation.title}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
 
       <KeyboardAvoidingView
         style={styles.keyboardAvoid}
@@ -159,22 +378,24 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
         >
           {messages.map((message) => renderMessage(message))}
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.suggestionsContent}
-            style={styles.suggestionsScroll}
-          >
-            {QUICK_SUGGESTIONS.map((suggestion) => (
-              <TouchableOpacity
-                key={suggestion}
-                style={styles.suggestionChip}
-                onPress={() => sendMessage(suggestion)}
-              >
-                <Text style={styles.suggestionChipText}>{suggestion}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          {suggestions.length > 0 && !isSending && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.suggestionsContent}
+              style={styles.suggestionsScroll}
+            >
+              {suggestions.map((suggestion) => (
+                <TouchableOpacity
+                  key={suggestion}
+                  style={styles.suggestionChip}
+                  onPress={() => sendMessage(suggestion)}
+                >
+                  <Text style={styles.suggestionChipText}>{suggestion}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
         </ScrollView>
 
         <SafeAreaView edges={['bottom']} style={styles.inputBarSafe}>
@@ -252,6 +473,46 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     ...typography.bodyS,
     color: colors.textSecondary,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerAction: {
+    padding: spacing.xs,
+    marginLeft: spacing.sm,
+  },
+  conversationTabs: {
+    maxHeight: 52,
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  conversationTabsContent: {
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+  },
+  conversationChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.backgroundAlt,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    marginRight: spacing.sm,
+    maxWidth: 180,
+  },
+  conversationChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  conversationChipText: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+  },
+  conversationChipTextActive: {
+    color: colors.primary,
+    fontWeight: '600',
   },
   keyboardAvoid: {
     flex: 1,

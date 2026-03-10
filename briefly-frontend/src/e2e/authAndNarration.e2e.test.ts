@@ -18,6 +18,9 @@ const serviceMocks = vi.hoisted(() => ({
   fetchSocialPulse: vi.fn(),
   fetchMarketSnapshot: vi.fn(),
   fetchAggregatedWeather: vi.fn(),
+  fetchConnectedEmails: vi.fn(),
+  fetchUnreadMessages: vi.fn(),
+  fetchUpcomingTasks: vi.fn(),
 }));
 
 vi.mock('../services/digestService', () => ({
@@ -32,6 +35,15 @@ vi.mock('../services/marketService', () => ({
 
 vi.mock('../services/weatherService', () => ({
   fetchAggregatedWeather: serviceMocks.fetchAggregatedWeather,
+}));
+
+vi.mock('../services/integrationService', () => ({
+  fetchConnectedEmails: serviceMocks.fetchConnectedEmails,
+  fetchUnreadMessages: serviceMocks.fetchUnreadMessages,
+}));
+
+vi.mock('../services/taskService', () => ({
+  fetchUpcomingTasks: serviceMocks.fetchUpcomingTasks,
 }));
 
 import { buildListenDigest } from '../services/listenService';
@@ -78,6 +90,34 @@ describe('e2e auth + narration flow', () => {
       icon: '☀️',
       sourceCount: 2,
     }));
+    serviceMocks.fetchConnectedEmails.mockResolvedValue([
+      {
+        id: 'e1',
+        title: 'Welcome',
+        sender: 'Briefly',
+        time: 'now',
+        preview: 'Preview',
+      },
+    ]);
+    serviceMocks.fetchUnreadMessages.mockResolvedValue([
+      {
+        id: 'u1',
+        platform: 'Slack',
+        sender: '#general',
+        preview: 'Unread message',
+        time: 'now',
+        unreadCount: 1,
+      },
+    ]);
+    serviceMocks.fetchUpcomingTasks.mockResolvedValue([
+      {
+        id: 't1',
+        title: 'Task One',
+        subtitle: 'Task subtitle',
+        time: '9:00 AM',
+        done: false,
+      },
+    ]);
   });
 
   afterEach(() => {
@@ -115,4 +155,3 @@ describe('e2e auth + narration flow', () => {
     expect(payload.script).toContain('That concludes your daily Briefly digest.');
   });
 });
-
