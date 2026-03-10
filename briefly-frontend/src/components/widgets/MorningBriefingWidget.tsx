@@ -4,11 +4,17 @@ import { colors, typography, spacing } from '../../theme';
 import { Card, Chip } from '../common';
 
 export const MorningBriefingWidget: React.FC = () => {
+  const today = new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).toUpperCase();
+
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
         <Text style={styles.sectionTitle}>Morning Briefing</Text>
-        <Text style={styles.sectionDate}>MAY 14, 2024</Text>
+        <Text style={styles.sectionDate}>{today}</Text>
       </View>
       <Card>
         <Text style={styles.statusLabel}>STATUS REPORT</Text>

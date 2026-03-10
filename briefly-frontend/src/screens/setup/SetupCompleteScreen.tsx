@@ -66,7 +66,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
 
         {/* Subtitle */}
         <Text style={styles.subtitle}>
-          Your first digest is ready for your 8:30 AM briefing.
+          Your first digest is ready for your morning briefing.
         </Text>
 
         {/* Dashboard Button */}

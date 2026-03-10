@@ -100,11 +100,11 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   };
 
   const handleFinish = () => {
-    navigation.navigate('Registration');
+    navigation.navigate('MarketPortfolio');
   };
 
   const handleSkip = () => {
-    navigation.navigate('Registration');
+    navigation.navigate('MarketPortfolio');
   };
 
   const handleBack = () => {
@@ -117,7 +117,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Step 4: Connect Integrations</Text>
+        <Text style={styles.headerTitle}>Step 2: Connect Integrations</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -150,8 +150,8 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         </ScrollView>
 
         <ProgressBar
-          step={4}
-          totalSteps={4}
+          step={2}
+          totalSteps={5}
           label="ONBOARDING PROGRESS"
         />
 
@@ -213,7 +213,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
 
       <View style={styles.bottomContainer}>
         <Button
-          title="Finish Setup"
+          title="Continue to Market Setup >"
           onPress={handleFinish}
           variant="primary"
         />

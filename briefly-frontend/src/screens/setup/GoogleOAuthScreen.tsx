@@ -58,7 +58,7 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
         </Text>
 
         {/* Email */}
-        <Text style={styles.emailText}>alex.jordan@gmail.com</Text>
+        <Text style={styles.emailText}>your-email@gmail.com</Text>
 
         {/* Permissions Section */}
         <Text style={styles.permissionsHeading}>Briefly will be able to:</Text>

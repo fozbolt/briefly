@@ -136,7 +136,8 @@ const styles = StyleSheet.create({
     paddingRight: spacing.md,
   },
   weatherCard: {
-    width: 300,
+    width: 280,
+    maxWidth: '85%',
     marginRight: spacing.sm,
   },
   weatherLocation: {

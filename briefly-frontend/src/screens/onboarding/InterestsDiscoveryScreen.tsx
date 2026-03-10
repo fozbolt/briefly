@@ -51,7 +51,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   };
 
   const handleContinue = () => {
-    navigation.navigate('MarketPortfolio');
+    navigation.navigate('Integrations');
   };
 
   const handleOpenDailyDigest = () => {
@@ -82,7 +82,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         <View style={styles.progressContainer}>
           <ProgressBar
             step={1}
-            totalSteps={3}
+            totalSteps={5}
             label="Step 1: Visual Discovery"
           />
         </View>
@@ -166,7 +166,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
 
       <View style={styles.bottomContainer}>
         <Button
-          title="Continue to Utility Setup >"
+          title="Continue to Integrations >"
           onPress={handleContinue}
           variant="primary"
         />

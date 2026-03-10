@@ -42,7 +42,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
   };
 
   const handleContinue = () => {
-    navigation.navigate('Integrations');
+    navigation.navigate('Registration');
   };
 
   const handleBack = () => {
@@ -66,13 +66,13 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
       >
         <View style={styles.onboardingProgressRow}>
           <Text style={styles.onboardingProgressLabel}>Onboarding Progress</Text>
-          <Text style={styles.onboardingProgressValue}>3 of 4</Text>
+          <Text style={styles.onboardingProgressValue}>4 of 5</Text>
         </View>
 
         <ProgressBar
-          step={3}
-          totalSteps={4}
-          label="Step 3: Personalize Growth"
+          step={4}
+          totalSteps={5}
+          label="Step 4: Personalize Growth"
         />
 
         <Text style={styles.heading}>Choose your focus areas</Text>
@@ -136,7 +136,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
 
       <View style={styles.bottomContainer}>
         <Button
-          title="Continue to Dashboard"
+          title="Continue to Registration >"
           onPress={handleContinue}
           variant="primary"
         />
