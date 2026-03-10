@@ -128,17 +128,19 @@ function createRandomSalt(): string {
 async function hashPassword(password: string, salt: string): Promise<string> {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
-    if (process.env.NODE_ENV === 'test') {
+    // Prototype fallback for runtimes where WebCrypto is not exposed (e.g. some Expo Go paths).
+    return fallbackHash(`${salt}:${password}`);
+  }
+  try {
+    if (typeof TextEncoder === 'undefined') {
       return fallbackHash(`${salt}:${password}`);
     }
-    throw new AuthServiceError(
-      'UNKNOWN',
-      'Secure cryptography is unavailable on this device. Cannot process password authentication.'
-    );
+    const payload = new TextEncoder().encode(`${salt}:${password}`);
+    const digest = await subtle.digest('SHA-256', payload);
+    return toHex(new Uint8Array(digest));
+  } catch {
+    return fallbackHash(`${salt}:${password}`);
   }
-  const payload = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await subtle.digest('SHA-256', payload);
-  return toHex(new Uint8Array(digest));
 }
 
 async function createPasswordRecord(password: string): Promise<{
@@ -358,14 +360,32 @@ export async function registerWithEmail(payload: RegisterPayload): Promise<AuthR
       const response = await postJson<ApiAuthResponse>(`${API_BASE_URL}/auth/register`, payload);
 
       if (response.requiresEmailVerification) {
-        throw new AuthServiceError(
-          'EMAIL_NOT_VERIFIED',
-          response.message || 'Check your email and verify your account before login.',
-          {
-            email: response.email ?? normalizeEmail(payload.email),
-            devVerificationUrl: response.devVerificationUrl,
-          }
-        );
+        // Backend requires email verification but the user was created successfully.
+        // For prototype / staging we treat this as a soft success: persist a local
+        // session AND a local user record so the user can continue through the
+        // setup flow (and log back in later) without waiting for verification.
+        const email = response.user?.email ?? response.email ?? normalizeEmail(payload.email);
+        const passwordRecord = await createPasswordRecord(payload.password);
+        const users = await readUsers();
+        const existsLocally = users.some((u) => normalizeEmail(u.email) === normalizeEmail(email));
+        if (!existsLocally) {
+          const localUser: StoredUser = {
+            id: response.user?.id ?? `srv-${Date.now()}`,
+            email: normalizeEmail(email),
+            fullName: response.user?.fullName ?? payload.fullName.trim(),
+            passwordHash: passwordRecord.passwordHash,
+            passwordSalt: passwordRecord.passwordSalt,
+            createdAt: new Date().toISOString(),
+          };
+          await writeUsers([...users, localUser]);
+        }
+        const session: SessionUser = {
+          id: response.user?.id ?? `srv-${Date.now()}`,
+          email: normalizeEmail(email),
+          fullName: response.user?.fullName ?? payload.fullName.trim(),
+        };
+        await persistSession(session);
+        return toAuthResult(session);
       }
 
       if (response.token) {
@@ -437,27 +457,20 @@ export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult>
       const status = getHttpStatusFromError(error);
       const detail = getHttpDetailFromError(error);
       if (status === 403) {
-        throw new AuthServiceError(
-          'EMAIL_NOT_VERIFIED',
-          detail || 'Email not verified. Please verify your email before login.',
-          {
-            email: normalizeEmail(payload.email),
-          }
-        );
-      }
-      if (status === 401) {
+        // Backend says email not verified. In prototype / staging mode, fall
+        // back to local login so the user isn't blocked by verification.
+        // Falls through to local login below.
+      } else if (status === 401) {
         throw new AuthServiceError(
           'INVALID_CREDENTIALS',
           detail || 'Invalid credentials.'
         );
-      }
-      if (status === 404) {
+      } else if (status === 404) {
         throw new AuthServiceError(
           'ACCOUNT_NOT_FOUND',
           detail || 'Account does not exist.'
         );
-      }
-      if (status !== null) {
+      } else if (status !== null) {
         throw new AuthServiceError(
           'UNKNOWN',
           detail || 'Login failed on server.'

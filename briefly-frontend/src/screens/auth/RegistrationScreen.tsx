@@ -147,7 +147,11 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
         } else if (error instanceof AuthServiceError) {
           Alert.alert('Registration failed', error.message || 'Unable to complete sign-up right now.');
         } else {
-          Alert.alert('Registration failed', 'Unable to complete sign-up right now.');
+          const message =
+            error instanceof Error && error.message.trim().length > 0
+              ? error.message
+              : 'Unable to complete sign-up right now.';
+          Alert.alert('Registration failed', message);
         }
       } finally {
         setIsLoading(false);

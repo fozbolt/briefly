@@ -33,7 +33,10 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
             {refreshing ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Text style={styles.refreshButtonText}>Refresh</Text>
+              <View style={styles.refreshContent}>
+                <Ionicons name="refresh" size={14} color={colors.primary} />
+                <Text style={styles.refreshButtonText}>Refresh</Text>
+              </View>
             )}
           </TouchableOpacity>
         )}
@@ -109,16 +112,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.primary,
     borderRadius: borderRadius.full,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: 4,
-    minWidth: 72,
+    minWidth: 110,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+  refreshContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   refreshButtonText: {
-    ...typography.caption,
+    ...typography.bodyS,
     color: colors.primary,
     fontWeight: '700',
+    marginLeft: spacing.xs,
   },
   weatherHeader: {
     flexDirection: 'row',

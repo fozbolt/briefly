@@ -313,44 +313,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           </TouchableOpacity>
         )}
 
-        <View style={styles.refreshRow}>
-          <TouchableOpacity style={styles.refreshChip} onPress={() => loadDigestData(selectedTab)}>
-            <Ionicons name="refresh" size={16} color={colors.primary} />
-            <Text style={styles.refreshChipText}>
-              {isRefreshing ? 'Refreshing...' : 'Refresh feed'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {showNews && (
           <>
             <DailyPulseWidget
               weatherCards={weatherCards}
               canAddLocation={weatherLocations.length < 5}
               onAddLocation={handleAddLocation}
-              onToggleSaveWeather={(weather) =>
-                handleToggleSaved({
-                  id: `weather:${weather.location ?? weather.condition}`,
-                  type: 'WEATHER',
-                  title: `${weather.location ?? 'Weather'} • ${weather.temp}\u00B0${weather.unit} ${weather.condition}`,
-                  subtitle: weather.description,
-                  color: '#0EA5E9',
-                })
-              }
-              isWeatherSaved={(weather) => isSaved(`weather:${weather.location ?? weather.condition}`)}
+              onRefresh={() => loadDigestData(selectedTab)}
+              refreshing={isRefreshing}
             />
-            <MorningBriefingWidget
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'widget:morning-briefing',
-                  type: 'DIGEST',
-                  title: 'Morning Briefing',
-                  subtitle: 'Ready for your day summary',
-                  color: '#2563EB',
-                })
-              }
-              saved={isSaved('widget:morning-briefing')}
-            />
+            <MorningBriefingWidget />
             <ThreeThingsWidget
               items={signals}
               onToggleSaveItem={(item) =>
@@ -373,16 +345,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             <UpcomingTasksWidget
               tasks={tasks}
               onViewAll={() => {}}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'widget:upcoming-tasks',
-                  type: 'TASKS',
-                  title: 'Upcoming Tasks',
-                  subtitle: tasks.map((task) => `${task.title}`).join(' • '),
-                  color: '#0EA5E9',
-                })
-              }
-              saved={isSaved('widget:upcoming-tasks')}
             />
             <EmailSummariesWidget
               emails={emails}
@@ -561,27 +523,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: spacing['5xl'],
-  },
-  refreshRow: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  refreshChip: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: borderRadius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.white,
-  },
-  refreshChipText: {
-    ...typography.bodyS,
-    color: colors.primary,
-    fontWeight: '700',
-    marginLeft: spacing.xs,
   },
   footer: {
     paddingHorizontal: spacing.lg,

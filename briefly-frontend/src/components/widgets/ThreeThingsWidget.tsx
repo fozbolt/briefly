@@ -16,6 +16,9 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
   onToggleSaveItem,
   isItemSaved,
 }) => {
+  const isUnavailableItem = (item: Signal): boolean =>
+    item.title.trim().toLowerCase() === 'live feeds are currently unavailable';
+
   return (
     <View style={styles.section}>
       <SectionHeader title="3 things you must know today" />
@@ -26,7 +29,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
             <View style={styles.signalInfo}>
               <View style={styles.titleRow}>
                 <Text style={styles.signalTitle}>{item.title}</Text>
-                {onToggleSaveItem && (
+                {onToggleSaveItem && !isUnavailableItem(item) && (
                   <TouchableOpacity onPress={() => onToggleSaveItem(item)} style={styles.saveButton}>
                     <Ionicons
                       name={isItemSaved?.(item) ? 'heart' : 'heart-outline'}
