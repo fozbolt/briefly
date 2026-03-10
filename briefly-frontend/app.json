@@ -4,6 +4,7 @@
     "slug": "briefly-frontend",
     "scheme": "briefly",
     "version": "1.0.0",
+    "owner": "fozbolt",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,7 +14,8 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fozbolt.briefly"
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +24,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.fozbolt.briefly"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -30,7 +33,11 @@
     "plugins": [
       "expo-font",
       "expo-notifications",
-      "expo-web-browser"
-    ]
+      "expo-web-browser",
+      "expo-updates"
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }
