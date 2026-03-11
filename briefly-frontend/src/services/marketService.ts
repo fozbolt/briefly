@@ -11,12 +11,15 @@ interface YahooSearchResult {
   }>;
 }
 
-interface YahooQuoteResponse {
-  quoteResponse?: {
+interface YahooChartResponse {
+  chart?: {
     result?: Array<{
-      symbol?: string;
-      shortName?: string;
-      regularMarketChangePercent?: number;
+      meta?: {
+        symbol?: string;
+        shortName?: string;
+        regularMarketPrice?: number;
+        chartPreviousClose?: number;
+      };
     }>;
   };
 }
@@ -119,18 +122,31 @@ async function fetchViaBackend(symbols: string[]): Promise<MarketSnapshot> {
 }
 
 async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
-  const data = await fetchJson<YahooQuoteResponse>(
-    `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(',')}`
+  // v8 chart API: one request per symbol, fetched in parallel
+  const responses = await Promise.allSettled(
+    symbols.map((symbol) =>
+      fetchJson<YahooChartResponse>(
+        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`
+      )
+    )
   );
 
-  const rows = (data.quoteResponse?.result ?? []).map((item) => {
-    const pct = item.regularMarketChangePercent ?? 0;
-    return {
-      name: item.shortName ?? item.symbol ?? 'Market',
-      change: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`,
-      positive: pct >= 0,
-    };
-  });
+  const rows = responses
+    .filter((r): r is PromiseFulfilledResult<YahooChartResponse> => r.status === 'fulfilled')
+    .map((r) => r.value.chart?.result?.[0]?.meta)
+    .filter(Boolean)
+    .map((meta) => {
+      const price = meta!.regularMarketPrice ?? 0;
+      const prevClose = meta!.chartPreviousClose ?? price;
+      const pct = prevClose !== 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+      return {
+        name: meta!.shortName ?? meta!.symbol ?? 'Market',
+        change: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`,
+        positive: pct >= 0,
+      };
+    });
+
+  if (rows.length === 0) throw new Error('No Yahoo Finance data');
 
   const totalChange = rows.reduce((acc, row) => {
     const parsed = Number(row.change.replace('%', ''));
