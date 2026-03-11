@@ -3,6 +3,7 @@ import { getCurrentAuthToken, getCurrentUserProfile, getPreferredDisplayName } f
 import {
   getCommuteRoute,
   getDigestSchedule,
+  getLanguage,
   getSelectedPortfolioSymbols,
   getTemperatureUnit,
   getWeatherLocations,
@@ -39,6 +40,7 @@ export interface FrontendBriContext {
   tasks?: Array<{ title: string; time?: string }>;
   digestTab?: string;
   settings?: {
+    language: string;
     temperatureUnit: TemperatureUnit;
     weatherLocations: string[];
     commuteRouteConfigured: boolean;
@@ -384,12 +386,18 @@ function buildPrompt(
   userMessage: string,
   history: ChatTurn[],
   context?: FrontendBriContext,
+  preferredLanguage?: string,
 ): string {
+  const targetLanguage =
+    typeof preferredLanguage === 'string' && preferredLanguage.trim().length > 0
+      ? preferredLanguage.trim().toLowerCase()
+      : 'en';
   const system = [
     'You are Bri, a capable general AI assistant.',
     'You are not limited to digest topics.',
     'Answer any user question helpfully and accurately.',
     'Be concise by default unless the user asks for depth.',
+    `Always respond in the user-selected language: ${targetLanguage}.`,
   ].join(' ');
 
   const normalizedHistory = history
@@ -482,7 +490,8 @@ async function callFreeModel(
   history: ChatTurn[],
   context?: FrontendBriContext,
 ): Promise<string | null> {
-  const prompt = buildPrompt(userMessage, history, context);
+  const language = await getLanguage().catch(() => null);
+  const prompt = buildPrompt(userMessage, history, context, language ?? 'en');
 
   try {
     const response = await fetch(
@@ -573,7 +582,7 @@ async function buildFrontendContext(): Promise<FrontendBriContext> {
   const profile = await getCurrentUserProfile();
   const userName = getPreferredDisplayName(profile);
 
-  const [locations, signals, tasks, temperatureUnit, commuteRoute, digestSchedule, integrations] = await Promise.all([
+  const [locations, signals, tasks, temperatureUnit, commuteRoute, digestSchedule, integrations, language] = await Promise.all([
     getWeatherLocations(),
     fetchDigestSignals('Digest'),
     fetchUpcomingTasks(3),
@@ -581,6 +590,7 @@ async function buildFrontendContext(): Promise<FrontendBriContext> {
     getCommuteRoute(),
     getDigestSchedule(),
     getIntegrationConnections(),
+    getLanguage().catch(() => 'en'),
   ]);
 
   const weather = await Promise.all(
@@ -612,6 +622,7 @@ async function buildFrontendContext(): Promise<FrontendBriContext> {
     })),
     digestTab: 'Digest',
     settings: {
+      language: language ?? 'en',
       temperatureUnit,
       weatherLocations: locations.slice(0, 5),
       commuteRouteConfigured: Boolean(commuteRoute),
@@ -639,11 +650,15 @@ export async function sendBriMessage(
     return 'Send any question and I will answer it.';
   }
 
-  const settingsAction = await handleSettingsIntent(trimmed).catch(() => ({ handled: false }));
+  const settingsAction: BriSettingsActionResult = await handleSettingsIntent(trimmed).catch(
+    () => ({ handled: false })
+  );
   if (settingsAction.handled) {
     return settingsAction.response || 'Settings request processed.';
   }
-  const digestAction = await handleDigestIntent(trimmed).catch(() => ({ handled: false }));
+  const digestAction: BriSettingsActionResult = await handleDigestIntent(trimmed).catch(
+    () => ({ handled: false })
+  );
   if (digestAction.handled) {
     return digestAction.response || 'Digest request processed.';
   }

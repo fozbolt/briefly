@@ -9,16 +9,19 @@ interface ThreeThingsWidgetProps {
   items: Signal[];
   onToggleSaveItem?: (item: Signal) => void;
   isItemSaved?: (item: Signal) => boolean;
+  onOpenItem?: (item: Signal) => void;
 }
 
 export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
   items,
   onToggleSaveItem,
   isItemSaved,
+  onOpenItem,
 }) => {
   const isUnavailableItem = (item: Signal): boolean =>
     item.title.trim().toLowerCase() === 'live feeds are currently unavailable';
   const handleOpenItem = (item: Signal) => {
+    onOpenItem?.(item);
     if (!item.url) {
       return;
     }

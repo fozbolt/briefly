@@ -5,9 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { CommonActions } from '@react-navigation/native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { logout, getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { APP_LANGUAGE_OPTIONS, applyLanguagePreference, type AppLanguage } from '../../i18n';
 import {
   clearCommuteRoute,
   getCommuteRoute,
+  getLanguage,
   getTemperatureUnit,
   setCommuteRoute,
   setTemperatureUnit,
@@ -65,7 +67,7 @@ interface SettingsSection {
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, route }) => {
   const [theme, setTheme] = useState<'System' | 'Light' | 'Dark'>('System');
-  const [language, setLanguage] = useState<'English' | 'German' | 'Spanish'>('English');
+  const [language, setLanguageState] = useState<AppLanguage>('en');
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [widgetModalVisible, setWidgetModalVisible] = useState(false);
   const [commuteModalVisible, setCommuteModalVisible] = useState(false);
@@ -95,6 +97,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
 
       const unit = await getTemperatureUnit();
       setTemperatureUnitState(unit);
+      const lang = await getLanguage();
+      const normalizedLang = (lang ?? 'en').toLowerCase();
+      const nextLang = APP_LANGUAGE_OPTIONS.includes(normalizedLang as AppLanguage)
+        ? (normalizedLang as AppLanguage)
+        : 'en';
+      setLanguageState(nextLang);
       const routePreference = await getCommuteRoute();
       setCommuteRouteState(routePreference);
     };
@@ -175,7 +183,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         title: 'App',
         rows: [
           { icon: 'moon-outline', label: 'Theme', action: 'theme', value: theme },
-          { icon: 'globe-outline', label: 'Language', action: 'language', value: language },
+          { icon: 'globe-outline', label: 'Language', action: 'language', value: language.toUpperCase() },
           { icon: 'information-circle-outline', label: 'About', action: 'about', hasChevron: true },
           { icon: 'code-slash-outline', label: 'Version', action: 'version', value: '1.0.0' },
         ],
@@ -188,8 +196,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
     setTheme((prev) => (prev === 'System' ? 'Light' : prev === 'Light' ? 'Dark' : 'System'));
   };
 
-  const cycleLanguage = () => {
-    setLanguage((prev) => (prev === 'English' ? 'German' : prev === 'German' ? 'Spanish' : 'English'));
+  const cycleLanguage = async () => {
+    const options = [...APP_LANGUAGE_OPTIONS];
+    const index = options.indexOf(language);
+    const next = options[(index + 1) % options.length];
+    await applyLanguagePreference(next);
+    setLanguageState(next);
   };
 
   const handleRowPress = async (action: SettingsAction) => {
@@ -270,7 +282,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         cycleTheme();
         return;
       case 'language':
-        cycleLanguage();
+        await cycleLanguage();
         return;
       case 'about':
         Alert.alert('About Briefly', 'Briefly v1.0.0');

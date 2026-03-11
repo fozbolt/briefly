@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography, spacing, borderRadius } from '../../theme';
+import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Portfolio } from '../../types';
 
@@ -31,14 +31,8 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
         )}
       </View>
       <Card>
-        <Text style={styles.portfolioLabel}>YOUR PORTFOLIO</Text>
+        <Text style={styles.portfolioLabel}>TRACKED ASSETS</Text>
         <Text style={styles.portfolioTotal}>{portfolio.total}</Text>
-        <View style={styles.portfolioChangeRow}>
-          <View style={styles.changeBadge}>
-            <Ionicons name="trending-up" size={14} color={colors.success} />
-            <Text style={styles.changeBadgeText}>{portfolio.change}</Text>
-          </View>
-        </View>
         <View style={styles.stockDivider} />
         {portfolio.stocks.map((stock, index) => (
           <View
@@ -81,27 +75,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   portfolioTotal: {
-    ...typography.headingXL,
+    ...typography.headingS,
     color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
-  portfolioChangeRow: {
-    flexDirection: 'row',
-    marginBottom: spacing.lg,
-  },
-  changeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E8F5E9',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-  },
-  changeBadgeText: {
-    ...typography.bodyS,
-    fontWeight: '600',
-    color: colors.success,
-    marginLeft: spacing.xs,
+    marginBottom: spacing.md,
   },
   stockDivider: {
     height: 1,

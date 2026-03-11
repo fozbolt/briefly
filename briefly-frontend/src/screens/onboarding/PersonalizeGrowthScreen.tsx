@@ -91,13 +91,13 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
       >
         <View style={styles.onboardingProgressRow}>
           <Text style={styles.onboardingProgressLabel}>Onboarding Progress</Text>
-          <Text style={styles.onboardingProgressValue}>4 of 5</Text>
+          <Text style={styles.onboardingProgressValue}>5 of 6</Text>
         </View>
 
         <ProgressBar
-          step={4}
-          totalSteps={5}
-          label="Step 4: Personalize Growth"
+          step={5}
+          totalSteps={6}
+          label="Step 5: Personalize Growth"
         />
 
         <Text style={styles.heading}>Choose your focus areas</Text>

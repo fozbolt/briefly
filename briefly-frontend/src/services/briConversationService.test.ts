@@ -59,4 +59,25 @@ describe('briConversationService', () => {
     expect(reloaded.activeConversationId).toBe(second.id);
     expect(reloaded.conversations).toHaveLength(2);
   });
+
+  it('prunes conversations older than 30 days', async () => {
+    const seeded = await getBriConversationStore(INITIAL_MESSAGE);
+    const now = new Date();
+    const oldDate = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000).toISOString();
+
+    const oldConversation = {
+      ...buildNewConversation(INITIAL_MESSAGE),
+      id: 'old-convo',
+      updatedAt: oldDate,
+    };
+
+    await saveBriConversationStore({
+      activeConversationId: oldConversation.id,
+      conversations: [oldConversation, ...seeded.conversations],
+    });
+
+    const reloaded = await getBriConversationStore(INITIAL_MESSAGE);
+    expect(reloaded.conversations.some((conversation) => conversation.id === 'old-convo')).toBe(false);
+    expect(reloaded.conversations.length).toBe(1);
+  });
 });

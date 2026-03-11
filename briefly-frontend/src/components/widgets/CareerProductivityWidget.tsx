@@ -9,14 +9,17 @@ interface CareerProductivityWidgetProps {
   tip: CareerTip;
   onToggleSave?: () => void;
   saved?: boolean;
+  onOpenSource?: () => void;
 }
 
 export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> = ({
   tip,
   onToggleSave,
   saved = false,
+  onOpenSource,
 }) => {
   const handleOpenSource = () => {
+    onOpenSource?.();
     if (!tip.sourceUrl) {
       return;
     }

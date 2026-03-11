@@ -365,7 +365,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Step 2: Connect Integrations</Text>
+        <Text style={styles.headerTitle}>Step 3: Connect Integrations</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -398,8 +398,8 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         </ScrollView>
 
         <ProgressBar
-          step={2}
-          totalSteps={5}
+          step={3}
+          totalSteps={6}
           label="ONBOARDING PROGRESS"
         />
 

@@ -58,7 +58,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
       ...selectedLeafIds,
     ];
     await setFocusAreaSelections({ selectedAreaIds, selectedSubcategoryIds });
-    navigation.navigate('Integrations');
+    navigation.navigate('QuotesFactsSetup');
   };
 
   const handleOpenDailyDigest = () => {

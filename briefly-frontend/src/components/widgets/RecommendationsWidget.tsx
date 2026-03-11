@@ -9,14 +9,18 @@ interface RecommendationsWidgetProps {
   recommendations: Recommendation[];
   onToggleSaveItem?: (item: Recommendation) => void;
   isItemSaved?: (item: Recommendation) => boolean;
+  onOpenItem?: (item: Recommendation) => void;
 }
 
 export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   recommendations,
   onToggleSaveItem,
   isItemSaved,
+  onOpenItem,
 }) => {
-  const handleOpenRecommendation = (url?: string) => {
+  const handleOpenRecommendation = (item: Recommendation) => {
+    onOpenItem?.(item);
+    const { url } = item;
     if (!url) {
       return;
     }
@@ -35,7 +39,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
         <TouchableOpacity
           key={rec.id}
           activeOpacity={rec.url ? 0.85 : 1}
-          onPress={() => handleOpenRecommendation(rec.url)}
+          onPress={() => handleOpenRecommendation(rec)}
           disabled={!rec.url}
         >
           <Card style={styles.recCard}>

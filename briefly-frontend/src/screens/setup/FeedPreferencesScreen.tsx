@@ -13,7 +13,9 @@ import { colors, typography, spacing, borderRadius, shadows } from '../../theme'
 import { Button, Card, Header, ProgressBar } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  getQuoteFactPreferences,
   getNewsCategoryPreferences,
+  setQuoteFactPreferences,
   setNewsCategoryPreferences,
   type NewsCategoryPreference,
 } from '../../services/preferencesService';
@@ -36,11 +38,18 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   navigation,
 }) => {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [quotesPerDay, setQuotesPerDay] = useState(1);
+  const [factsPerDay, setFactsPerDay] = useState(1);
+  const [hasQuoteCategories, setHasQuoteCategories] = useState(false);
+  const [hasFactCategories, setHasFactCategories] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     const loadPreferences = async () => {
-      const saved = await getNewsCategoryPreferences();
+      const [saved, quoteFact] = await Promise.all([
+        getNewsCategoryPreferences(),
+        getQuoteFactPreferences(),
+      ]);
       if (!mounted) {
         return;
       }
@@ -55,6 +64,10 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           image: item.image,
         }))
       );
+      setQuotesPerDay(quoteFact.quotesPerDay);
+      setFactsPerDay(quoteFact.factsPerDay);
+      setHasQuoteCategories(quoteFact.quoteCategories.length > 0);
+      setHasFactCategories(quoteFact.factCategories.length > 0);
     };
     loadPreferences();
     return () => {
@@ -116,7 +129,14 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
       max: item.max,
       sourceSubreddits: [],
     }));
-    await setNewsCategoryPreferences(payload);
+    await Promise.all([
+      setNewsCategoryPreferences(payload),
+      setQuoteFactPreferences({
+        ...(await getQuoteFactPreferences()),
+        quotesPerDay,
+        factsPerDay,
+      }),
+    ]);
   };
 
   const handleNext = async () => {
@@ -289,6 +309,51 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           This limits the total number of items appearing in your smart feed
           every 24 hours.
         </Text>
+
+        {(hasQuoteCategories || hasFactCategories) && (
+          <Card style={styles.totalCard}>
+            {hasQuoteCategories && (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Quotes per day</Text>
+                <View style={styles.totalControls}>
+                  <TouchableOpacity
+                    style={styles.totalButton}
+                    onPress={() => setQuotesPerDay((prev) => Math.max(0, prev - 1))}
+                  >
+                    <Ionicons name="remove" size={20} color={colors.primary} />
+                  </TouchableOpacity>
+                  <Text style={styles.totalValue}>{quotesPerDay}</Text>
+                  <TouchableOpacity
+                    style={styles.totalButton}
+                    onPress={() => setQuotesPerDay((prev) => Math.min(10, prev + 1))}
+                  >
+                    <Ionicons name="add" size={20} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            {hasFactCategories && (
+              <View style={[styles.totalRow, hasQuoteCategories && { marginTop: spacing.md }]}>
+                <Text style={styles.totalLabel}>Facts per day</Text>
+                <View style={styles.totalControls}>
+                  <TouchableOpacity
+                    style={styles.totalButton}
+                    onPress={() => setFactsPerDay((prev) => Math.max(0, prev - 1))}
+                  >
+                    <Ionicons name="remove" size={20} color={colors.primary} />
+                  </TouchableOpacity>
+                  <Text style={styles.totalValue}>{factsPerDay}</Text>
+                  <TouchableOpacity
+                    style={styles.totalButton}
+                    onPress={() => setFactsPerDay((prev) => Math.min(10, prev + 1))}
+                  >
+                    <Ionicons name="add" size={20} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </Card>
+        )}
 
         {/* Next Button */}
         <Button

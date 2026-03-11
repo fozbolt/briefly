@@ -3,6 +3,7 @@ import { View, StyleSheet, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { colors, shadows } from '../theme';
 import { MainTabParamList } from './types';
 
@@ -26,6 +27,7 @@ const HomeTabIcon = ({ focused }: { focused: boolean }) => (
 );
 
 export const MainTabNavigator = () => {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 10 : 8);
   const tabBarHeight = Platform.OS === 'ios' ? 64 + bottomInset : 62 + bottomInset;
@@ -53,6 +55,7 @@ export const MainTabNavigator = () => {
         name="Insights"
         component={InsightsScreen}
         options={{
+          tabBarLabel: t('nav.insights'),
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'trending-up' : 'trending-up-outline'}
@@ -66,6 +69,7 @@ export const MainTabNavigator = () => {
         name="Saved"
         component={SavedScreen}
         options={{
+          tabBarLabel: t('nav.saved'),
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'bookmark' : 'bookmark-outline'}
@@ -80,13 +84,14 @@ export const MainTabNavigator = () => {
         component={HomeScreen}
         options={{
           tabBarIcon: ({ focused }) => <HomeTabIcon focused={focused} />,
-          tabBarLabel: 'Home',
+          tabBarLabel: t('nav.home'),
         }}
       />
       <Tab.Screen
         name="Listen"
         component={ListenScreen}
         options={{
+          tabBarLabel: t('nav.listen'),
           tabBarIcon: ({ focused, color }) => (
             <Ionicons
               name={focused ? 'headset' : 'headset-outline'}

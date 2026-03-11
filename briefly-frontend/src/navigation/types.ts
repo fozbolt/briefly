@@ -6,6 +6,7 @@ export type RootStackParamList = {
 
   // Onboarding (pre-registration)
   InterestsDiscovery: undefined;
+  QuotesFactsSetup: undefined;
   Integrations: undefined;
   MarketPortfolio: undefined;
   PersonalizeGrowth: undefined;
@@ -34,6 +35,7 @@ export type MainTabParamList = {
 
 export type OnboardingStackParamList = {
   InterestsDiscovery: undefined;
+  QuotesFactsSetup: undefined;
   MarketPortfolio: undefined;
   PersonalizeGrowth: undefined;
   Integrations: undefined;

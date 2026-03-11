@@ -42,6 +42,8 @@ import {
   buildDigestScheduleSummary,
   getDigestSchedule,
   getFocusAreaSelections,
+  getQuoteFactPreferences,
+  getNewsCategoryPreferences,
   getSelectedPortfolioSymbols,
   getTemperatureUnit,
   getWeatherLocations,
@@ -75,6 +77,11 @@ import {
   toggleSavedItem,
   type SavedDigestItem,
 } from '../../services/savedItemsService';
+import {
+  generateRecommendedForUserByCategory,
+  recordDigestSnapshot,
+  trackDigestEvent,
+} from '../../services/digestHistoryService';
 import type {
   Book,
   CareerTip,
@@ -175,6 +182,7 @@ const FALLBACK_FACT: RandomFactItem = {
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [displayName, setDisplayName] = useState('there');
+  const [historyUserKey, setHistoryUserKey] = useState('guest');
   const [selectedTab, setSelectedTab] = useState<'Digest' | 'News' | 'Finance' | 'Social apps'>('Digest');
   const [portfolio, setPortfolio] = useState<Portfolio>(FALLBACK_PORTFOLIO);
   const [signals, setSignals] = useState<Signal[]>([]);
@@ -195,6 +203,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     useState<PersonalizedNewsSection[]>([]);
   const [wisdom, setWisdom] = useState<WisdomQuote>(FALLBACK_WISDOM);
   const [randomFact, setRandomFact] = useState<RandomFactItem>(FALLBACK_FACT);
+  const [showWisdomWidget, setShowWisdomWidget] = useState(true);
+  const [showFactWidget, setShowFactWidget] = useState(true);
   const [learningBook, setLearningBook] = useState<Book>(mockBook);
   const [careerTip, setCareerTip] = useState<CareerTip>(mockCareerTip);
   const [savedItemIds, setSavedItemIds] = useState<string[]>([]);
@@ -226,18 +236,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   };
 
   const loadPreferences = async () => {
-    const [unit, locations, symbols, schedule, focusAreas] = await Promise.all([
+    const [unit, locations, symbols, schedule, focusAreas, quoteFact] = await Promise.all([
       getTemperatureUnit(),
       getWeatherLocations(),
       getSelectedPortfolioSymbols(),
       getDigestSchedule(),
       getFocusAreaSelections(),
+      getQuoteFactPreferences(),
     ]);
     setTemperatureUnitState(unit);
     setWeatherLocationsState(locations);
     setSelectedPortfolioSymbols(symbols);
     setScheduleSummary(buildDigestScheduleSummary(schedule));
     setFocusAreaNames(focusAreas.selectedAreaIds);
+    setShowWisdomWidget(quoteFact.quoteCategories.length > 0 && quoteFact.quotesPerDay > 0);
+    setShowFactWidget(quoteFact.factCategories.length > 0 && quoteFact.factsPerDay > 0);
   };
 
   const loadDigestData = async (tab: 'Digest' | 'News' | 'Finance' | 'Social apps') => {
@@ -258,6 +271,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         wisdomData,
         factData,
         focusDrivenContent,
+        newsCategoryPreferences,
       ] =
         await Promise.all([
           fetchMarketSnapshot(selectedPortfolioSymbols),
@@ -275,6 +289,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           fetchDailyWisdom(),
           fetchRandomFact(),
           fetchFocusDrivenContent(),
+          getNewsCategoryPreferences(),
         ]);
 
       setPortfolio(marketData);
@@ -291,7 +306,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         twitter: socialData.twitter,
         linkedin: socialData.linkedin,
       });
-      setRecommendations(recommendationData);
+      const smartRecommendations = await generateRecommendedForUserByCategory(
+        historyUserKey,
+        newsCategoryPreferences,
+        recommendationData,
+      );
+      setRecommendations(smartRecommendations);
       setWeatherCards(weatherData);
       setEmails(emailData);
       setUnreadMessages(unreadData);
@@ -302,6 +322,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       setRandomFact(factData);
       setLearningBook(focusDrivenContent.book);
       setCareerTip(focusDrivenContent.careerTip);
+      await recordDigestSnapshot(historyUserKey, {
+        tab,
+        signals: signalData.map((item) => ({
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          icon: item.icon,
+          url: item.url,
+        })),
+        personalizedSections: personalizedSectionsData,
+        recommendations: smartRecommendations,
+      });
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load digest data. Tap to retry.');
     } finally {
@@ -312,6 +344,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const handleToggleSaved = async (item: SavedDigestItem) => {
     await toggleSavedItem(item);
     await reloadSavedIds();
+    await trackDigestEvent(historyUserKey, {
+      type: 'save',
+      section: item.type.toLowerCase(),
+      itemId: item.id,
+      title: item.title,
+      topic: item.type.toLowerCase(),
+      url: item.link,
+    });
   };
 
   const isSaved = (id: string): boolean => savedItemIds.includes(id);
@@ -359,6 +399,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       const user = await getCurrentUserProfile();
       if (mounted) {
         setDisplayName(getPreferredDisplayName(user));
+        setHistoryUserKey(user?.id ?? 'guest');
       }
     };
     bootstrap();
@@ -442,6 +483,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             />
             <ThreeThingsWidget
               items={signals}
+              onOpenItem={(item) => {
+                void trackDigestEvent(historyUserKey, {
+                  type: 'open',
+                  section: 'three-things',
+                  itemId: `signal:${item.id}`,
+                  title: item.title,
+                  topic: selectedTab.toLowerCase(),
+                  url: item.url,
+                });
+              }}
               onToggleSaveItem={(item) =>
                 handleToggleSaved({
                   id: `signal:${item.id}`,
@@ -454,9 +505,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               }
               isItemSaved={(item) => isSaved(`signal:${item.id}`)}
             />
-            <PersonalizedNewsSectionsWidget sections={personalizedNewsSections} />
-            <DailyWisdomWidget wisdom={wisdom} />
-            <RandomFactWidget fact={randomFact} />
+            <PersonalizedNewsSectionsWidget
+              sections={personalizedNewsSections}
+              onOpenItem={(sectionId, item) => {
+                void trackDigestEvent(historyUserKey, {
+                  type: 'open',
+                  section: `news-section:${sectionId}`,
+                  itemId: `section:${sectionId}:${item.id}`,
+                  title: item.title,
+                  topic: sectionId,
+                  url: item.url,
+                });
+              }}
+            />
+            {showWisdomWidget && <DailyWisdomWidget wisdom={wisdom} />}
+            {showFactWidget && <RandomFactWidget fact={randomFact} />}
           </>
         )}
 
@@ -516,7 +579,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 handleToggleSaved({
                   id: 'finance:portfolio',
                   type: 'FINANCE',
-                  title: `Portfolio ${portfolio.total} (${portfolio.change})`,
+                  title: portfolio.total,
                   subtitle: portfolio.stocks.map((stock) => `${stock.name} ${stock.change}`).join(' • '),
                   color: '#0EA5E9',
                 })
@@ -525,6 +588,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             />
             <KnowledgeLearningWidget
               book={learningBook}
+              onOpenSource={() => {
+                void trackDigestEvent(historyUserKey, {
+                  type: 'open',
+                  section: 'knowledge-learning',
+                  itemId: 'knowledge:book',
+                  title: learningBook.title,
+                  topic: 'knowledge',
+                  url: learningBook.sourceUrl,
+                });
+              }}
               onToggleSave={() =>
                 handleToggleSaved({
                   id: 'knowledge:book',
@@ -540,6 +613,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             />
             <CareerProductivityWidget
               tip={careerTip}
+              onOpenSource={() => {
+                void trackDigestEvent(historyUserKey, {
+                  type: 'open',
+                  section: 'career-productivity',
+                  itemId: 'career:tip',
+                  title: careerTip.title,
+                  topic: 'career',
+                  url: careerTip.sourceUrl,
+                });
+              }}
               onToggleSave={() =>
                 handleToggleSaved({
                   id: 'career:tip',
@@ -567,6 +650,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         {showNews && (
           <RecommendationsWidget
             recommendations={recommendations}
+            onOpenItem={(item) => {
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: 'recommendations',
+                itemId: `recommendation:${item.id}`,
+                title: item.title,
+                topic: item.interest.toLowerCase(),
+                url: item.url,
+              });
+            }}
             onToggleSaveItem={(item) =>
               handleToggleSaved({
                 id: `recommendation:${item.id}`,

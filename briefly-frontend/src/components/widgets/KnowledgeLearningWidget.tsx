@@ -9,14 +9,17 @@ interface KnowledgeLearningWidgetProps {
   book: Book;
   onToggleSave?: () => void;
   saved?: boolean;
+  onOpenSource?: () => void;
 }
 
 export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = ({
   book,
   onToggleSave,
   saved = false,
+  onOpenSource,
 }) => {
   const handleOpenSource = () => {
+    onOpenSource?.();
     if (!book.sourceUrl) {
       return;
     }

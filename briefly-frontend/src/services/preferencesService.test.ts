@@ -4,11 +4,13 @@ import {
   clearCommuteRoute,
   clearUserPreferencesForTests,
   getFocusAreaSelections,
+  getLanguage,
   getNewsCategoryPreferences,
   getCommuteRoute,
   getTemperatureUnit,
   getWeatherLocations,
   setFocusAreaSelections,
+  setLanguage,
   setNewsCategoryPreferences,
   setCommuteRoute,
   setTemperatureUnit,
@@ -128,5 +130,11 @@ describe('preferencesService', () => {
         },
       ])
     ).toBe('Updates daily at 08:30 AM');
+  });
+
+  it('normalizes stored app language codes', async () => {
+    expect(await getLanguage()).toBeNull();
+    await setLanguage('ES-es');
+    expect(await getLanguage()).toBe('es');
   });
 });

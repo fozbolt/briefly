@@ -3,14 +3,16 @@ import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native'
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card } from '../common';
-import type { PersonalizedNewsSection } from '../../services/personalizedNewsService';
+import type { PersonalizedNewsItem, PersonalizedNewsSection } from '../../services/personalizedNewsService';
 
 interface PersonalizedNewsSectionsWidgetProps {
   sections: PersonalizedNewsSection[];
+  onOpenItem?: (sectionId: string, item: PersonalizedNewsItem) => void;
 }
 
 export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWidgetProps> = ({
   sections,
+  onOpenItem,
 }) => {
   if (sections.length === 0) {
     return null;
@@ -33,6 +35,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
               key={`${section.id}-${item.id}`}
               activeOpacity={item.url ? 0.85 : 1}
               onPress={() => {
+                onOpenItem?.(section.id, item);
                 if (item.url) {
                   void Linking.openURL(item.url);
                 }

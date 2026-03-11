@@ -1,12 +1,14 @@
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
 
 const BRI_CONVERSATIONS_KEY = 'briefly.bri.conversations.v1';
+const BRI_MEMORY_RETENTION_DAYS = 30;
 
 export interface BriChatMessage {
   id: string;
   sender: 'bri' | 'user';
   text: string;
   time: string;
+  createdAt?: string;
 }
 
 export interface BriConversation {
@@ -39,6 +41,32 @@ function normalizeMessage(raw: unknown): BriChatMessage | null {
     sender: message.sender,
     text: message.text,
     time: message.time,
+    createdAt: typeof message.createdAt === 'string' ? message.createdAt : undefined,
+  };
+}
+
+function isValidIsoDate(value: string): boolean {
+  return !Number.isNaN(new Date(value).getTime());
+}
+
+function pruneStoreRetention(store: BriConversationStore): BriConversationStore {
+  const cutoff = Date.now() - BRI_MEMORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const retained = store.conversations.filter((conversation) => {
+    const updatedAtMs = new Date(conversation.updatedAt).getTime();
+    return Number.isFinite(updatedAtMs) && updatedAtMs >= cutoff;
+  });
+
+  if (retained.length === 0) {
+    return {
+      activeConversationId: '',
+      conversations: [],
+    };
+  }
+
+  const activeExists = retained.some((conversation) => conversation.id === store.activeConversationId);
+  return {
+    activeConversationId: activeExists ? store.activeConversationId : retained[0].id,
+    conversations: retained,
   };
 }
 
@@ -94,7 +122,15 @@ export function buildNewConversation(initialMessage: BriChatMessage): BriConvers
   return {
     id: `bri-convo-${Date.now()}`,
     title: 'New Chat',
-    messages: [initialMessage],
+    messages: [
+      {
+        ...initialMessage,
+        createdAt:
+          typeof initialMessage.createdAt === 'string' && isValidIsoDate(initialMessage.createdAt)
+            ? initialMessage.createdAt
+            : now,
+      },
+    ],
     updatedAt: now,
   };
 }
@@ -116,7 +152,11 @@ export async function getBriConversationStore(
   try {
     const normalized = normalizeStore(JSON.parse(raw));
     if (normalized) {
-      return normalized;
+      const pruned = pruneStoreRetention(normalized);
+      if (pruned.conversations.length > 0) {
+        await storageSetItem(BRI_CONVERSATIONS_KEY, JSON.stringify(pruned));
+        return pruned;
+      }
     }
   } catch {
     // Re-seed below.
@@ -132,7 +172,26 @@ export async function getBriConversationStore(
 }
 
 export async function saveBriConversationStore(store: BriConversationStore): Promise<void> {
-  await storageSetItem(BRI_CONVERSATIONS_KEY, JSON.stringify(store));
+  const normalized = normalizeStore(store);
+  if (!normalized) {
+    const seed = buildNewConversation({
+      id: `m-${Date.now()}`,
+      sender: 'bri',
+      text: 'Hello from Bri',
+      time: 'Just now',
+    });
+    await storageSetItem(
+      BRI_CONVERSATIONS_KEY,
+      JSON.stringify({
+        activeConversationId: seed.id,
+        conversations: [seed],
+      } satisfies BriConversationStore)
+    );
+    return;
+  }
+
+  const pruned = pruneStoreRetention(normalized);
+  await storageSetItem(BRI_CONVERSATIONS_KEY, JSON.stringify(pruned));
 }
 
 export async function clearBriConversationStore(): Promise<void> {

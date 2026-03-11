@@ -14,6 +14,7 @@ import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import { loginWithOAuth } from '../../services/authService';
+import { useTranslation } from 'react-i18next';
 
 const { width, height } = Dimensions.get('window');
 
@@ -22,6 +23,7 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
   const [isLoadingApple, setIsLoadingApple] = useState(false);
 

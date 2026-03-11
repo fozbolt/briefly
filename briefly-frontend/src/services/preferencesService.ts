@@ -26,6 +26,13 @@ export interface FocusAreaSelections {
   selectedSubcategoryIds: string[];
 }
 
+export interface QuoteFactPreferences {
+  quoteCategories: string[];
+  factCategories: string[];
+  quotesPerDay: number;
+  factsPerDay: number;
+}
+
 export interface DigestScheduleItem {
   id: string;
   name: string;
@@ -43,6 +50,8 @@ export interface UserPreferences {
   focusAreaSelections: FocusAreaSelections;
   selectedPortfolioSymbols: string[];
   digestSchedule: DigestScheduleItem[];
+  quoteFactPreferences: QuoteFactPreferences;
+  language?: string;
 }
 
 const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
@@ -89,6 +98,12 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   },
   selectedPortfolioSymbols: [],
   digestSchedule: mockDigestSchedule.map((item) => ({ ...item })),
+  quoteFactPreferences: {
+    quoteCategories: [],
+    factCategories: [],
+    quotesPerDay: 1,
+    factsPerDay: 1,
+  },
 };
 
 function normalizeLocations(raw: unknown): string[] {
@@ -185,6 +200,38 @@ function normalizeFocusAreaSelections(raw: unknown): FocusAreaSelections {
   };
 }
 
+function normalizeQuoteFactPreferences(raw: unknown): QuoteFactPreferences {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_PREFERENCES.quoteFactPreferences };
+  }
+  const candidate = raw as Partial<QuoteFactPreferences>;
+  const normalizeCategories = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0)
+          .filter((item, index, list) => list.indexOf(item) === index)
+          .slice(0, 8)
+      : [];
+  const quotesPerDay = Number(candidate.quotesPerDay);
+  const factsPerDay = Number(candidate.factsPerDay);
+  return {
+    quoteCategories: normalizeCategories(candidate.quoteCategories),
+    factCategories: normalizeCategories(candidate.factCategories),
+    quotesPerDay: Number.isFinite(quotesPerDay) ? Math.max(0, Math.min(10, Math.round(quotesPerDay))) : 1,
+    factsPerDay: Number.isFinite(factsPerDay) ? Math.max(0, Math.min(10, Math.round(factsPerDay))) : 1,
+  };
+}
+
+function normalizeLanguage(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const normalized = raw.trim().toLowerCase().split(/[-_]/)[0];
+  return normalized || undefined;
+}
+
 function normalizeNewsCategoryPreferences(raw: unknown): NewsCategoryPreference[] {
   const defaults = DEFAULT_NEWS_CATEGORY_PREFERENCES.map((item) => ({ ...item }));
   if (!Array.isArray(raw)) {
@@ -250,6 +297,8 @@ function normalizePreferences(raw: unknown): UserPreferences {
     focusAreaSelections: normalizeFocusAreaSelections(parsed.focusAreaSelections),
     selectedPortfolioSymbols: normalizeSymbols(parsed.selectedPortfolioSymbols),
     digestSchedule: normalizeSchedule(parsed.digestSchedule),
+    quoteFactPreferences: normalizeQuoteFactPreferences(parsed.quoteFactPreferences),
+    language: normalizeLanguage(parsed.language),
   };
 }
 
@@ -359,6 +408,17 @@ export async function setDigestSchedule(
   return updateUserPreferences({ digestSchedule: schedule });
 }
 
+export async function getQuoteFactPreferences(): Promise<QuoteFactPreferences> {
+  const preferences = await getUserPreferences();
+  return preferences.quoteFactPreferences;
+}
+
+export async function setQuoteFactPreferences(
+  value: QuoteFactPreferences
+): Promise<UserPreferences> {
+  return updateUserPreferences({ quoteFactPreferences: normalizeQuoteFactPreferences(value) });
+}
+
 export function buildDigestScheduleSummary(schedule: DigestScheduleItem[]): string {
   const enabled = schedule.filter((item) => item.enabled);
   if (enabled.length === 0) {
@@ -368,6 +428,15 @@ export function buildDigestScheduleSummary(schedule: DigestScheduleItem[]): stri
     return `Updates daily at ${enabled[0].time}`;
   }
   return `Updates ${enabled.length} times daily • next at ${enabled[0].time}`;
+}
+
+export async function getLanguage(): Promise<string | null> {
+  const preferences = await getUserPreferences();
+  return preferences.language ?? null;
+}
+
+export async function setLanguage(lang: string): Promise<UserPreferences> {
+  return updateUserPreferences({ language: normalizeLanguage(lang) });
 }
 
 export async function clearUserPreferencesForTests(): Promise<void> {

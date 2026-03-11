@@ -7,6 +7,7 @@ import * as Speech from 'expo-speech';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { buildListenDigest, type ListenSection } from '../../services/listenService';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { getLanguage } from '../../services/preferencesService';
 
 interface ListenScreenProps {
   navigation: any;
@@ -14,6 +15,15 @@ interface ListenScreenProps {
 
 const WAVE_BAR_HEIGHTS = [8, 14, 22, 38, 64, 104, 140, 104, 64, 38, 22, 14, 8];
 const DEFAULT_LOCATIONS = ['Ljubljana', 'London'];
+const LANGUAGE_TO_VOICE: Record<string, string> = {
+  en: 'en-US',
+  hr: 'hr-HR',
+  de: 'de-DE',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  it: 'it-IT',
+  sl: 'sl-SI',
+};
 
 function formatClock(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));
@@ -37,6 +47,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const currentSegmentRef = useRef(0);
   const activeSessionRef = useRef(0);
   const preferredVoiceRef = useRef<string | undefined>(undefined);
+  const speechLanguageRef = useRef<string>('en-US');
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -75,16 +86,20 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
   const resolvePreferredVoice = async () => {
     try {
+      const preferredLang = (await getLanguage())?.toLowerCase() ?? 'en';
+      const targetLocale = LANGUAGE_TO_VOICE[preferredLang] ?? `${preferredLang}-${preferredLang.toUpperCase()}`;
+      speechLanguageRef.current = targetLocale;
       const voices = await Speech.getAvailableVoicesAsync();
-      const englishVoices = voices.filter((voice) =>
-        typeof voice.language === 'string' && voice.language.toLowerCase().startsWith('en')
+      const preferredVoices = voices.filter((voice) =>
+        typeof voice.language === 'string' && voice.language.toLowerCase().startsWith(preferredLang)
       );
-      const enhanced = englishVoices.find((voice) =>
+      const enhanced = preferredVoices.find((voice) =>
         String(voice.quality ?? '').toLowerCase().includes('enhanced')
       );
-      preferredVoiceRef.current = (enhanced ?? englishVoices[0])?.identifier;
+      preferredVoiceRef.current = (enhanced ?? preferredVoices[0])?.identifier;
     } catch {
       preferredVoiceRef.current = undefined;
+      speechLanguageRef.current = 'en-US';
     }
   };
 
@@ -143,7 +158,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     setPlaybackStatus(`Speaking section ${index + 1}/${segmentsRef.current.length}`);
 
     Speech.speak(nextSegment, {
-      language: 'en-US',
+      language: speechLanguageRef.current,
       voice: preferredVoiceRef.current,
       rate: 0.95,
       pitch: 1,

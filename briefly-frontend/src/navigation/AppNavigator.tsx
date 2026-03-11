@@ -12,6 +12,7 @@ import { RegistrationScreen } from '../screens/auth/RegistrationScreen';
 
 // Onboarding screens
 import { InterestsDiscoveryScreen } from '../screens/onboarding/InterestsDiscoveryScreen';
+import { QuotesFactsSetupScreen } from '../screens/onboarding/QuotesFactsSetupScreen';
 import { IntegrationsScreen } from '../screens/onboarding/IntegrationsScreen';
 import { MarketPortfolioScreen } from '../screens/onboarding/MarketPortfolioScreen';
 import { PersonalizeGrowthScreen } from '../screens/onboarding/PersonalizeGrowthScreen';
@@ -71,6 +72,7 @@ export const AppNavigator = () => {
 
         {/* Onboarding (pre-registration) */}
         <Stack.Screen name="InterestsDiscovery" component={InterestsDiscoveryScreen} />
+        <Stack.Screen name="QuotesFactsSetup" component={QuotesFactsSetupScreen} />
         <Stack.Screen name="MarketPortfolio" component={MarketPortfolioScreen} />
         <Stack.Screen name="PersonalizeGrowth" component={PersonalizeGrowthScreen} />
         <Stack.Screen name="Integrations" component={IntegrationsScreen} />

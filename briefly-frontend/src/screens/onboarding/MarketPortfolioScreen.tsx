@@ -127,13 +127,13 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
       >
         <View style={styles.onboardingProgressRow}>
           <Text style={styles.onboardingProgressLabel}>Onboarding Progress</Text>
-          <Text style={styles.onboardingProgressValue}>3 of 5</Text>
+          <Text style={styles.onboardingProgressValue}>4 of 6</Text>
         </View>
 
         <ProgressBar
-          step={3}
-          totalSteps={5}
-          label="Step 3: Market & Portfolio"
+          step={4}
+          totalSteps={6}
+          label="Step 4: Market & Portfolio"
         />
 
         <View style={styles.sectionHeaderRow}>
