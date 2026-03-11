@@ -43,6 +43,13 @@
           "remindersPermission": "Briefly uses your reminders to show your todo priorities in Daily Digest."
         }
       ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Briefly to use your microphone for Bri voice messages.",
+          "speechRecognitionPermission": "Allow Briefly to transcribe your voice for Bri chat."
+        }
+      ],
       "expo-web-browser",
       "expo-updates"
     ],

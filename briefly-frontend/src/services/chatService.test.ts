@@ -2,6 +2,77 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORIGINAL_ENV = { ...process.env };
 
+function mockContextDependencies() {
+  vi.doMock('./authService', () => ({
+    getCurrentAuthToken: vi.fn().mockResolvedValue(null),
+    getCurrentUserProfile: vi.fn().mockResolvedValue({
+      id: 'u1',
+      email: 'user@test.com',
+      fullName: 'Test User',
+    }),
+    getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+  }));
+  vi.doMock('./preferencesService', () => ({
+    getWeatherLocations: vi.fn().mockResolvedValue([]),
+    getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+    getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+    getCommuteRoute: vi.fn().mockResolvedValue(null),
+    getDigestSchedule: vi.fn().mockResolvedValue([]),
+    setTemperatureUnit: vi.fn(),
+    setCommuteRoute: vi.fn(),
+    setWeatherLocations: vi.fn(),
+  }));
+  vi.doMock('./integrationService', () => ({
+    fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+    fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+    getIntegrationConnections: vi.fn().mockResolvedValue({
+      gmail: { connected: false },
+      outlook: { connected: false },
+      slack: { connected: false },
+      messenger: { connected: false },
+    }),
+  }));
+  vi.doMock('./weatherService', () => ({
+    fetchAggregatedWeather: vi.fn(),
+  }));
+  vi.doMock('./digestService', () => ({
+    fetchDigestSignals: vi.fn().mockResolvedValue([]),
+    fetchRecommendations: vi.fn().mockResolvedValue([]),
+    fetchSocialPulse: vi.fn().mockResolvedValue({
+      twitter: { text: 't', author: '@t', time: 'now' },
+      linkedin: { text: 'l', author: '@l', time: 'now' },
+    }),
+  }));
+  vi.doMock('./taskService', () => ({
+    fetchUpcomingTasks: vi.fn().mockResolvedValue([]),
+  }));
+  vi.doMock('./wisdomFactService', () => ({
+    fetchDailyWisdom: vi.fn().mockResolvedValue({
+      quote: 'Q',
+      author: 'A',
+      category: 'C',
+    }),
+    fetchRandomFact: vi.fn().mockResolvedValue({
+      title: 'F',
+      body: 'B',
+      icon: 'i',
+    }),
+  }));
+  vi.doMock('./learningService', () => ({
+    fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+      book: { title: 'Book', readTime: '4', image: 'img' },
+      careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+    }),
+  }));
+  vi.doMock('./marketService', () => ({
+    fetchMarketSnapshot: vi.fn().mockResolvedValue({
+      total: 'Market total',
+      change: '+1.0%',
+      stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+    }),
+  }));
+}
+
 describe('chatService.sendBriMessage', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -22,6 +93,7 @@ describe('chatService.sendBriMessage', () => {
 
     const postJsonMock = vi.fn();
     vi.doMock('./http', () => ({ postJson: postJsonMock }));
+    mockContextDependencies();
 
     const { sendBriMessage } = await import('./chatService');
     const reply = await sendBriMessage('Hello');
@@ -48,6 +120,66 @@ describe('chatService.sendBriMessage', () => {
       message: 'Backend response',
     });
     vi.doMock('./http', () => ({ postJson: postJsonMock }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue(null),
+      getCurrentUserProfile: vi.fn().mockResolvedValue({
+        id: 'u1',
+        email: 'user@test.com',
+        fullName: 'Test User',
+      }),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue([]),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: false },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./weatherService', () => ({
+      fetchAggregatedWeather: vi.fn(),
+    }));
+    vi.doMock('./digestService', () => ({
+      fetchDigestSignals: vi.fn().mockResolvedValue([]),
+      fetchRecommendations: vi.fn().mockResolvedValue([]),
+      fetchSocialPulse: vi.fn().mockResolvedValue({
+        twitter: { text: 't', author: '@t', time: 'now' },
+        linkedin: { text: 'l', author: '@l', time: 'now' },
+      }),
+    }));
+    vi.doMock('./taskService', () => ({
+      fetchUpcomingTasks: vi.fn().mockResolvedValue([]),
+    }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'C' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'F', body: 'B', icon: 'i' }),
+    }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Market total',
+        change: '+1.0%',
+        stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+      }),
+    }));
 
     const { sendBriMessage } = await import('./chatService');
     const reply = await sendBriMessage('How are you?');
@@ -55,8 +187,317 @@ describe('chatService.sendBriMessage', () => {
     expect(reply).toBe('Backend response');
     expect(postJsonMock).toHaveBeenCalledWith(
       'https://api.example.com/chat/bri',
-      { message: 'How are you?' }
+      {
+        message: 'How are you?',
+        context: {
+          userName: 'Test',
+          weather: [],
+          signals: [],
+          tasks: [],
+          digestTab: 'Digest',
+          settings: {
+            temperatureUnit: 'C',
+            weatherLocations: [],
+            commuteRouteConfigured: false,
+            digestSchedule: [],
+            integrations: {
+              gmail: false,
+              outlook: false,
+              slack: false,
+              messenger: false,
+            },
+          },
+        },
+      },
+      { headers: undefined }
     );
+  });
+
+  it('prefers backend before free model when authenticated', async () => {
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.com';
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => 'Assistant: fallback model',
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const postJsonMock = vi.fn().mockResolvedValue({
+      message: 'Backend first',
+    });
+    vi.doMock('./http', () => ({ postJson: postJsonMock }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue('token-123'),
+      getCurrentUserProfile: vi.fn().mockResolvedValue({
+        id: 'u1',
+        email: 'user@test.com',
+        fullName: 'Test User',
+      }),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue([]),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: false },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./weatherService', () => ({
+      fetchAggregatedWeather: vi.fn(),
+    }));
+    vi.doMock('./digestService', () => ({
+      fetchDigestSignals: vi.fn().mockResolvedValue([]),
+    }));
+    vi.doMock('./taskService', () => ({
+      fetchUpcomingTasks: vi.fn().mockResolvedValue([]),
+    }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('hello');
+
+    expect(reply).toBe('Backend first');
+    expect(postJsonMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+  });
+
+  it('shows settings summary when asked', async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue(['Ljubljana', 'London']),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue({ origin: 'Ljubljana', destination: 'Kranj' }),
+      getDigestSchedule: vi.fn().mockResolvedValue([
+        { id: '1', name: 'Morning Digest', subtitle: '', icon: '☀️', time: '08:30 AM', enabled: true },
+      ]),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: true },
+        outlook: { connected: false },
+        slack: { connected: true },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue('token-123'),
+      getCurrentUserProfile: vi.fn().mockResolvedValue(null),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./weatherService', () => ({ fetchAggregatedWeather: vi.fn() }));
+    vi.doMock('./digestService', () => ({ fetchDigestSignals: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('./taskService', () => ({ fetchUpcomingTasks: vi.fn().mockResolvedValue([]) }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('show my settings');
+
+    expect(reply).toContain('Current settings:');
+    expect(reply).toContain('Temperature unit: Celsius');
+    expect(reply).toContain('Commute route: Ljubljana -> Kranj');
+    expect(reply).toContain('Connected integrations: gmail, slack');
+  });
+
+  it('updates temperature unit through allowlisted settings command', async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    const setTemperatureUnitMock = vi.fn().mockResolvedValue(undefined);
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue([]),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      setTemperatureUnit: setTemperatureUnitMock,
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: false },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue('token-123'),
+      getCurrentUserProfile: vi.fn().mockResolvedValue(null),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./weatherService', () => ({ fetchAggregatedWeather: vi.fn() }));
+    vi.doMock('./digestService', () => ({ fetchDigestSignals: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('./taskService', () => ({ fetchUpcomingTasks: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'C' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'F', body: 'B', icon: 'i' }),
+    }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Market total',
+        change: '+1.0%',
+        stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+      }),
+    }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('Set temperature to fahrenheit');
+
+    expect(reply).toBe('Done. Temperature unit is now Fahrenheit.');
+    expect(setTemperatureUnitMock).toHaveBeenCalledWith('F');
+  });
+
+  it('returns allowlisted digest news directly', async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue(null),
+      getCurrentUserProfile: vi.fn().mockResolvedValue(null),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue([]),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: false },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./digestService', () => ({
+      fetchDigestSignals: vi.fn().mockResolvedValue([
+        { id: 'n1', title: 'Headline 1', description: 'Desc 1', icon: '📰' },
+      ]),
+      fetchRecommendations: vi.fn().mockResolvedValue([]),
+      fetchSocialPulse: vi.fn().mockResolvedValue({
+        twitter: { text: 't', author: '@t', time: 'now' },
+        linkedin: { text: 'l', author: '@l', time: 'now' },
+      }),
+    }));
+    vi.doMock('./taskService', () => ({ fetchUpcomingTasks: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('./weatherService', () => ({ fetchAggregatedWeather: vi.fn() }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'C' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'F', body: 'B', icon: 'i' }),
+    }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Market total',
+        change: '+1.0%',
+        stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+      }),
+    }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('show news');
+
+    expect(reply).toContain('News:');
+    expect(reply).toContain('Headline 1');
+  });
+
+  it('returns allowlisted random fact directly', async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue(null),
+      getCurrentUserProfile: vi.fn().mockResolvedValue(null),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+    }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue([]),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue([]),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: false },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./digestService', () => ({
+      fetchDigestSignals: vi.fn().mockResolvedValue([]),
+      fetchRecommendations: vi.fn().mockResolvedValue([]),
+      fetchSocialPulse: vi.fn().mockResolvedValue({
+        twitter: { text: 't', author: '@t', time: 'now' },
+        linkedin: { text: 'l', author: '@l', time: 'now' },
+      }),
+    }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'C' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'Cosmic', body: 'Stardust', icon: 'i' }),
+    }));
+    vi.doMock('./taskService', () => ({ fetchUpcomingTasks: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('./weatherService', () => ({ fetchAggregatedWeather: vi.fn() }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Market total',
+        change: '+1.0%',
+        stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+      }),
+    }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('show facts');
+
+    expect(reply).toContain('Cosmic');
+    expect(reply).toContain('Stardust');
   });
 
   it('returns deterministic local fallback when model and backend fail', async () => {
@@ -67,6 +508,7 @@ describe('chatService.sendBriMessage', () => {
 
     const postJsonMock = vi.fn().mockRejectedValue(new Error('backend down'));
     vi.doMock('./http', () => ({ postJson: postJsonMock }));
+    mockContextDependencies();
     vi.spyOn(Math, 'random').mockReturnValue(0);
 
     const { sendBriMessage } = await import('./chatService');
@@ -80,6 +522,7 @@ describe('chatService.sendBriMessage', () => {
   it('returns guidance for an empty message', async () => {
     global.fetch = vi.fn() as unknown as typeof fetch;
     vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    mockContextDependencies();
 
     const { sendBriMessage } = await import('./chatService');
     const reply = await sendBriMessage('   ');
@@ -106,6 +549,7 @@ describe('chatService.aggregateWeatherWithBri', () => {
     });
     global.fetch = fetchMock as unknown as typeof fetch;
     vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    mockContextDependencies();
 
     const { aggregateWeatherWithBri } = await import('./chatService');
     const result = await aggregateWeatherWithBri('Ljubljana', [
@@ -128,6 +572,7 @@ describe('chatService.aggregateWeatherWithBri', () => {
     });
     global.fetch = fetchMock as unknown as typeof fetch;
     vi.doMock('./http', () => ({ postJson: vi.fn() }));
+    mockContextDependencies();
 
     const { aggregateWeatherWithBri } = await import('./chatService');
     const result = await aggregateWeatherWithBri('London', [

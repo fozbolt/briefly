@@ -13,6 +13,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from 'expo-speech-recognition';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { mockUser } from '../../data/mockData';
 import { sendBriMessage, type ChatTurn } from '../../services/chatService';
@@ -108,6 +112,8 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   const [activeConversationId, setActiveConversationId] = useState<string>('');
   const [messageText, setMessageText] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [speechAvailable, setSpeechAvailable] = useState<boolean>(false);
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeConversationId),
@@ -115,6 +121,25 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   );
   const messages = activeConversation?.messages ?? [INITIAL_MESSAGE];
   const suggestions = useMemo(() => buildSuggestions(messages), [messages]);
+
+  useSpeechRecognitionEvent('start', () => {
+    setIsListening(true);
+  });
+
+  useSpeechRecognitionEvent('end', () => {
+    setIsListening(false);
+  });
+
+  useSpeechRecognitionEvent('result', (event: any) => {
+    const transcript = event?.results?.[0]?.transcript;
+    if (typeof transcript === 'string' && transcript.trim().length > 0) {
+      setMessageText(transcript.trim());
+    }
+  });
+
+  useSpeechRecognitionEvent('error', () => {
+    setIsListening(false);
+  });
 
   const persistStore = async (nextConversations: BriConversation[], nextActiveId: string) => {
     await saveBriConversationStore({
@@ -134,6 +159,31 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     load();
     return () => {
       mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const checkAvailability = async () => {
+      try {
+        const available = ExpoSpeechRecognitionModule.isRecognitionAvailable();
+        if (mounted) {
+          setSpeechAvailable(Boolean(available));
+        }
+      } catch {
+        if (mounted) {
+          setSpeechAvailable(false);
+        }
+      }
+    };
+    checkAvailability();
+    return () => {
+      mounted = false;
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch {
+        // noop
+      }
     };
   }, []);
 
@@ -269,6 +319,50 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       }));
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const toggleVoiceInput = async () => {
+    if (isSending) {
+      return;
+    }
+
+    if (!speechAvailable) {
+      Alert.alert(
+        'Voice unavailable',
+        'Speech recognition is not available in this runtime. Use a development build to enable voice input.'
+      );
+      return;
+    }
+
+    if (isListening) {
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch {
+        setIsListening(false);
+      }
+      return;
+    }
+
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Please allow microphone and speech recognition to use voice input.');
+        return;
+      }
+
+      ExpoSpeechRecognitionModule.start({
+        lang: 'en-US',
+        interimResults: true,
+        maxAlternatives: 1,
+        continuous: false,
+      });
+    } catch {
+      Alert.alert(
+        'Voice unavailable',
+        'Unable to start speech recognition on this device/runtime.'
+      );
+      setIsListening(false);
     }
   };
 
@@ -409,6 +503,13 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
               multiline={false}
               editable={!isSending}
             />
+            <TouchableOpacity
+              style={[styles.micButton, isListening && styles.micButtonActive]}
+              onPress={toggleVoiceInput}
+              disabled={isSending}
+            >
+              <Ionicons name={isListening ? 'mic' : 'mic-outline'} size={18} color={isListening ? colors.white : colors.primary} />
+            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.sendButton, isSending && styles.sendButtonDisabled]}
               onPress={() => sendMessage(messageText)}
@@ -640,6 +741,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: spacing.sm,
+  },
+  micButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: spacing.sm,
+    backgroundColor: colors.white,
+  },
+  micButtonActive: {
+    backgroundColor: colors.primary,
   },
   sendButtonDisabled: {
     opacity: 0.6,

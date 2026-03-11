@@ -38,6 +38,7 @@ export interface SessionUser {
   id: string;
   email: string;
   fullName?: string;
+  token?: string;
 }
 
 export interface AuthResult {
@@ -317,8 +318,12 @@ async function registerLocal(payload: RegisterPayload): Promise<AuthResult> {
   };
 
   await writeUsers([...users, user]);
-  await persistSession(toSessionUser(user));
-  return toAuthResult(toSessionUser(user));
+  const authResult = toAuthResult(toSessionUser(user));
+  await persistSession({
+    ...toSessionUser(user),
+    token: authResult.token,
+  });
+  return authResult;
 }
 
 async function loginLocal(payload: LoginPayload): Promise<AuthResult> {
@@ -350,8 +355,12 @@ async function loginLocal(payload: LoginPayload): Promise<AuthResult> {
   }
 
   const sessionUser = toSessionUser(user);
-  await persistSession(sessionUser);
-  return toAuthResult(sessionUser);
+  const authResult = toAuthResult(sessionUser);
+  await persistSession({
+    ...sessionUser,
+    token: authResult.token,
+  });
+  return authResult;
 }
 
 export async function registerWithEmail(payload: RegisterPayload): Promise<AuthResult> {
@@ -398,6 +407,7 @@ export async function registerWithEmail(payload: RegisterPayload): Promise<AuthR
           id: normalized.userId,
           email: normalized.email,
           fullName: normalized.fullName,
+          token: normalized.token,
         });
         return normalized;
       }
@@ -447,6 +457,7 @@ export async function loginWithEmail(payload: LoginPayload): Promise<AuthResult>
         id: normalized.userId,
         email: normalized.email,
         fullName: normalized.fullName,
+        token: normalized.token,
       });
       return normalized;
     } catch (error) {
@@ -513,8 +524,12 @@ async function loginOAuthLocal(provider: OAuthProvider): Promise<AuthResult> {
   }
 
   const sessionUser = toSessionUser(user);
-  await persistSession(sessionUser);
-  return toAuthResult(sessionUser);
+  const authResult = toAuthResult(sessionUser);
+  await persistSession({
+    ...sessionUser,
+    token: authResult.token,
+  });
+  return authResult;
 }
 
 export async function loginWithOAuth(provider: OAuthProvider): Promise<AuthResult> {
@@ -589,10 +604,21 @@ export async function getCurrentUserProfile(): Promise<SessionUser | null> {
     if (!parsed?.id || !parsed?.email) {
       return null;
     }
-    return parsed;
+    const token = typeof parsed.token === 'string' && parsed.token.length > 0 ? parsed.token : undefined;
+    return {
+      id: parsed.id,
+      email: parsed.email,
+      fullName: parsed.fullName,
+      token,
+    };
   } catch {
     return null;
   }
+}
+
+export async function getCurrentAuthToken(): Promise<string | null> {
+  const profile = await getCurrentUserProfile();
+  return profile?.token ?? null;
 }
 
 export function getPreferredDisplayName(user: SessionUser | null): string {
