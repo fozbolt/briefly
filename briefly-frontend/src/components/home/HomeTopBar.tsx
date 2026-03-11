@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 
 interface HomeTopBarProps {
@@ -15,8 +15,8 @@ export const HomeTopBar: React.FC<HomeTopBarProps> = ({
   return (
     <View style={styles.topBar}>
       <View style={styles.topBarLeft}>
-        <View style={styles.logoIcon}>
-          <Ionicons name="book" size={18} color={colors.white} />
+        <View style={styles.logoBadge}>
+          <MaterialIcons name="menu-book" size={20} color="#4A6741" />
         </View>
         <Text style={styles.logoText}>Briefly</Text>
       </View>
@@ -47,17 +47,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  logoIcon: {
-    width: 32,
-    height: 32,
+  logoBadge: {
+    width: 34,
+    height: 34,
     borderRadius: borderRadius.sm,
-    backgroundColor: colors.primary,
+    backgroundColor: '#F3F7F1',
+    borderWidth: 1,
+    borderColor: '#C9D5C1',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.sm,
   },
   logoText: {
-    ...typography.headingS,
+    ...typography.headingM,
+    fontWeight: '700',
     color: colors.textPrimary,
   },
   topBarRight: {

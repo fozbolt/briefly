@@ -9,6 +9,7 @@ const serviceMocks = vi.hoisted(() => ({
   fetchConnectedEmails: vi.fn(),
   fetchUnreadMessages: vi.fn(),
   fetchUpcomingTasks: vi.fn(),
+  fetchMorningBriefingData: vi.fn(),
 }));
 
 vi.mock('./digestService', () => ({
@@ -32,6 +33,10 @@ vi.mock('./integrationService', () => ({
 
 vi.mock('./taskService', () => ({
   fetchUpcomingTasks: serviceMocks.fetchUpcomingTasks,
+}));
+
+vi.mock('./morningBriefingService', () => ({
+  fetchMorningBriefingData: serviceMocks.fetchMorningBriefingData,
 }));
 
 import { buildListenDigest } from './listenService';
@@ -96,6 +101,13 @@ describe('listenService.buildListenDigest', () => {
         done: false,
       },
     ]);
+    serviceMocks.fetchMorningBriefingData.mockResolvedValue({
+      heading: 'Ready for your day?',
+      body: 'You have 2 calendar items today. Light traffic on your commute.',
+      primaryChipLabel: '2 events today',
+      secondaryChipLabel: '24m • Light',
+      secondaryChipAction: null,
+    });
   });
 
   it('builds a narration script containing all major home digest sections', async () => {

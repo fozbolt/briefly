@@ -93,10 +93,10 @@ export const mockSocialSettings = {
 };
 
 export const mockWeather = {
-  temp: 72,
-  unit: 'F',
+  temp: 22,
+  unit: 'C',
   condition: 'Partly Cloudy',
-  description: 'Perfect for an evening commute. High of 78°.',
+  description: 'Perfect for an evening commute. High of 26°.',
   icon: '⛅',
 };
 

@@ -7,11 +7,21 @@ import { Card, Chip } from '../common';
 interface MorningBriefingWidgetProps {
   onToggleSave?: () => void;
   saved?: boolean;
+  heading?: string;
+  body?: string;
+  primaryChipLabel?: string;
+  secondaryChipLabel?: string;
+  onSecondaryChipPress?: () => void;
 }
 
 export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
   onToggleSave,
   saved = false,
+  heading = 'Ready for your day?',
+  body = 'You have 3 meetings and 5 tasks pending. Traffic is light on your commute to the office.',
+  primaryChipLabel = 'Good visibility',
+  secondaryChipLabel = 'No commute',
+  onSecondaryChipPress,
 }) => {
   const today = new Date().toLocaleDateString('en-US', {
     month: 'short',
@@ -38,13 +48,16 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
       </View>
       <Card>
         <Text style={styles.statusLabel}>STATUS REPORT</Text>
-        <Text style={styles.briefingHeading}>Ready for your day?</Text>
-        <Text style={styles.briefingBody}>
-          You have 3 meetings and 5 tasks pending. Traffic is light on your commute to the office.
-        </Text>
+        <Text style={styles.briefingHeading}>{heading}</Text>
+        <Text style={styles.briefingBody}>{body}</Text>
         <View style={styles.chipRow}>
-          <Chip label="Good visibility" />
-          <Chip label="No commute" />
+          <Chip label={primaryChipLabel} />
+          <Chip
+            label={secondaryChipLabel}
+            onPress={onSecondaryChipPress}
+            selected={Boolean(onSecondaryChipPress)}
+            color={onSecondaryChipPress ? colors.primary : undefined}
+          />
         </View>
       </Card>
     </View>

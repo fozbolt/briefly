@@ -21,6 +21,7 @@ const serviceMocks = vi.hoisted(() => ({
   fetchConnectedEmails: vi.fn(),
   fetchUnreadMessages: vi.fn(),
   fetchUpcomingTasks: vi.fn(),
+  fetchMorningBriefingData: vi.fn(),
 }));
 
 vi.mock('../services/digestService', () => ({
@@ -44,6 +45,10 @@ vi.mock('../services/integrationService', () => ({
 
 vi.mock('../services/taskService', () => ({
   fetchUpcomingTasks: serviceMocks.fetchUpcomingTasks,
+}));
+
+vi.mock('../services/morningBriefingService', () => ({
+  fetchMorningBriefingData: serviceMocks.fetchMorningBriefingData,
 }));
 
 import { buildListenDigest } from '../services/listenService';
@@ -118,6 +123,13 @@ describe('e2e auth + narration flow', () => {
         done: false,
       },
     ]);
+    serviceMocks.fetchMorningBriefingData.mockResolvedValue({
+      heading: 'Ready for your day?',
+      body: 'You have 1 calendar item today. Light traffic on your commute.',
+      primaryChipLabel: '1 event today',
+      secondaryChipLabel: '18m • Light',
+      secondaryChipAction: null,
+    });
   });
 
   afterEach(() => {

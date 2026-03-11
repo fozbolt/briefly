@@ -16,14 +16,32 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
   onToggleSave,
   saved = false,
 }) => {
+  const handleOpenSource = () => {
+    if (!book.sourceUrl) {
+      return;
+    }
+    void Linking.openURL(book.sourceUrl);
+  };
+
   return (
     <View style={styles.section}>
       <SectionHeader title="Knowledge & Learning" />
-      <Card>
+      <TouchableOpacity
+        activeOpacity={book.sourceUrl ? 0.85 : 1}
+        onPress={handleOpenSource}
+        disabled={!book.sourceUrl}
+      >
+        <Card>
         <View style={styles.headerRow}>
           <Text style={styles.bookRecLabel}>BOOK REC</Text>
           {onToggleSave && (
-            <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
+            <TouchableOpacity
+              onPress={(event) => {
+                event.stopPropagation();
+                onToggleSave();
+              }}
+              style={styles.saveButton}
+            >
               <Ionicons
                 name={saved ? 'heart' : 'heart-outline'}
                 size={18}
@@ -42,13 +60,8 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
             <Text style={styles.bookReadTime}>{book.readTime}</Text>
           </View>
         </View>
-        {book.sourceUrl && (
-          <TouchableOpacity onPress={() => Linking.openURL(book.sourceUrl ?? '')} style={styles.linkButton}>
-            <Text style={styles.linkText}>Open source</Text>
-            <Ionicons name="open-outline" size={14} color={colors.primary} />
-          </TouchableOpacity>
-        )}
-      </Card>
+        </Card>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -94,17 +107,5 @@ const styles = StyleSheet.create({
   bookReadTime: {
     ...typography.bodyS,
     color: colors.textSecondary,
-  },
-  linkButton: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  linkText: {
-    ...typography.bodyS,
-    color: colors.primary,
-    fontWeight: '600',
-    marginRight: spacing.xs,
   },
 });

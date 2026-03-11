@@ -20,11 +20,18 @@ import {
 
 interface NotificationScheduleScreenProps {
   navigation: any;
+  route?: {
+    params?: {
+      context?: 'setup' | 'app';
+    };
+  };
 }
 
 export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProps> = ({
   navigation,
+  route,
 }) => {
+  const isSetupFlow = route?.params?.context === 'setup';
   const [digests, setDigests] = useState<DigestScheduleItem[]>(
     mockDigestSchedule.map((item) => ({ ...item }))
   );
@@ -56,7 +63,11 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
   };
 
   const handleNext = () => {
-    navigation.navigate('FeedPreferences');
+    if (isSetupFlow) {
+      navigation.navigate('FeedPreferences');
+      return;
+    }
+    navigation.goBack();
   };
 
   const handleBack = () => {
@@ -102,13 +113,14 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Progress Section */}
-        <ProgressBar
-          step={1}
-          totalSteps={3}
-          label="STEP 1 OF 3"
-          showPercentage
-        />
+        {isSetupFlow && (
+          <ProgressBar
+            step={1}
+            totalSteps={3}
+            label="STEP 1 OF 3"
+            showPercentage
+          />
+        )}
 
         {/* Heading */}
         <Text style={styles.heading}>Choose your digest times</Text>
@@ -169,7 +181,11 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
         </View>
 
         {/* Next Button */}
-        <Button title="Next" onPress={handleNext} variant="primary" />
+        <Button
+          title={isSetupFlow ? 'Next' : 'Save Schedule'}
+          onPress={handleNext}
+          variant="primary"
+        />
       </ScrollView>
     </SafeAreaView>
   );

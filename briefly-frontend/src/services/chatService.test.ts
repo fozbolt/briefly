@@ -88,3 +88,52 @@ describe('chatService.sendBriMessage', () => {
   });
 });
 
+describe('chatService.aggregateWeatherWithBri', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.restoreAllMocks();
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it('parses strict JSON weather aggregate from free model', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => '{"averageTempC": 19.3, "condition": "Partly Cloudy"}',
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+
+    const { aggregateWeatherWithBri } = await import('./chatService');
+    const result = await aggregateWeatherWithBri('Ljubljana', [
+      { source: 'open-meteo', tempC: 18, condition: 'Rain' },
+      { source: 'wttr.in', tempC: 20, condition: 'Partly Cloudy' },
+      { source: 'met.no', tempC: 20, condition: 'Partly Cloudy' },
+    ]);
+
+    expect(result).toEqual({
+      averageTempC: 19.3,
+      condition: 'Partly Cloudy',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null for invalid model output', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => 'not-json',
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    vi.doMock('./http', () => ({ postJson: vi.fn() }));
+
+    const { aggregateWeatherWithBri } = await import('./chatService');
+    const result = await aggregateWeatherWithBri('London', [
+      { source: 'open-meteo', tempC: 12, condition: 'Cloudy' },
+    ]);
+
+    expect(result).toBeNull();
+  });
+});

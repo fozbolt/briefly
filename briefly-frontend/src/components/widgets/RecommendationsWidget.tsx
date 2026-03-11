@@ -16,6 +16,13 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   onToggleSaveItem,
   isItemSaved,
 }) => {
+  const handleOpenRecommendation = (url?: string) => {
+    if (!url) {
+      return;
+    }
+    void Linking.openURL(url);
+  };
+
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
@@ -25,32 +32,39 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
         </View>
       </View>
       {recommendations.map((rec) => (
-        <Card key={rec.id} style={styles.recCard}>
-          <View style={styles.recTopRow}>
-            <View style={styles.recInterestTag}>
-              <Text style={styles.recInterestTagText}>{rec.interest}</Text>
+        <TouchableOpacity
+          key={rec.id}
+          activeOpacity={rec.url ? 0.85 : 1}
+          onPress={() => handleOpenRecommendation(rec.url)}
+          disabled={!rec.url}
+        >
+          <Card style={styles.recCard}>
+            <View style={styles.recTopRow}>
+              <View style={styles.recInterestTag}>
+                <Text style={styles.recInterestTagText}>{rec.interest}</Text>
+              </View>
+              {onToggleSaveItem && (
+                <TouchableOpacity
+                  onPress={(event) => {
+                    event.stopPropagation();
+                    onToggleSaveItem(rec);
+                  }}
+                  style={styles.saveButton}
+                >
+                  <Ionicons
+                    name={isItemSaved?.(rec) ? 'heart' : 'heart-outline'}
+                    size={18}
+                    color={isItemSaved?.(rec) ? '#EF4444' : colors.textMuted}
+                  />
+                </TouchableOpacity>
+              )}
             </View>
-            {onToggleSaveItem && (
-              <TouchableOpacity onPress={() => onToggleSaveItem(rec)} style={styles.saveButton}>
-                <Ionicons
-                  name={isItemSaved?.(rec) ? 'heart' : 'heart-outline'}
-                  size={18}
-                  color={isItemSaved?.(rec) ? '#EF4444' : colors.textMuted}
-                />
-              </TouchableOpacity>
-            )}
-          </View>
-          <Text style={styles.recTitle}>{rec.title}</Text>
-          <Text style={styles.recSubtitle} numberOfLines={2}>
-            {rec.subtitle}
-          </Text>
-          {rec.url && (
-            <TouchableOpacity onPress={() => Linking.openURL(rec.url ?? '')} style={styles.linkButton}>
-              <Text style={styles.linkText}>Open article</Text>
-              <Ionicons name="open-outline" size={14} color={colors.primary} />
-            </TouchableOpacity>
-          )}
-        </Card>
+            <Text style={styles.recTitle}>{rec.title}</Text>
+            <Text style={styles.recSubtitle} numberOfLines={2}>
+              {rec.subtitle}
+            </Text>
+          </Card>
+        </TouchableOpacity>
       ))}
     </View>
   );
@@ -118,17 +132,5 @@ const styles = StyleSheet.create({
     ...typography.bodyM,
     color: colors.textSecondary,
     lineHeight: 20,
-  },
-  linkButton: {
-    marginTop: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  linkText: {
-    ...typography.bodyS,
-    color: colors.primary,
-    fontWeight: '600',
-    marginRight: spacing.xs,
   },
 });

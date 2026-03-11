@@ -8,6 +8,7 @@ import { fetchMarketSnapshot } from './marketService';
 import { fetchAggregatedWeather } from './weatherService';
 import { fetchConnectedEmails, fetchUnreadMessages } from './integrationService';
 import { fetchUpcomingTasks } from './taskService';
+import { fetchMorningBriefingData } from './morningBriefingService';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -83,7 +84,17 @@ async function buildClientSideNarration(
   locations: string[],
 ): Promise<ListenDigestPayload> {
   const now = new Date();
-  const [weatherCards, signals, market, socialPulse, recommendations, tasks, emails, unreadMessages] = await Promise.all([
+  const [
+    weatherCards,
+    signals,
+    market,
+    socialPulse,
+    recommendations,
+    tasks,
+    emails,
+    unreadMessages,
+    morningBriefing,
+  ] = await Promise.all([
     Promise.all(locations.map((location) => fetchAggregatedWeather(location))),
     fetchDigestSignals('Digest'),
     fetchMarketSnapshot(),
@@ -92,6 +103,7 @@ async function buildClientSideNarration(
     fetchUpcomingTasks(),
     fetchConnectedEmails(),
     fetchUnreadMessages(),
+    fetchMorningBriefingData(),
   ]);
 
   const greeting = `${getGreetingLabel(now)}, ${userName}. Today is ${getDateLabel(now)}.`;
@@ -102,8 +114,7 @@ async function buildClientSideNarration(
     )
     .join(' ');
 
-  const briefingText =
-    'Morning briefing. Ready for your day. You have 3 meetings and 5 tasks pending. Traffic is light on your commute.';
+  const briefingText = `Morning briefing. ${morningBriefing.heading}. ${morningBriefing.body}`;
 
   const tasksText = (tasks.length > 0 ? tasks : [{ title: 'No pending tasks', subtitle: 'Task feeds are syncing' }])
     .map((task) => `${task.title}. ${task.subtitle}.`)

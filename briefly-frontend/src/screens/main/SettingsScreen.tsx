@@ -5,11 +5,24 @@ import { Ionicons } from '@expo/vector-icons';
 import { CommonActions } from '@react-navigation/native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { logout, getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
-import { getTemperatureUnit, setTemperatureUnit, type TemperatureUnit } from '../../services/preferencesService';
+import {
+  clearCommuteRoute,
+  getCommuteRoute,
+  getTemperatureUnit,
+  setCommuteRoute,
+  setTemperatureUnit,
+  type CommuteRoute,
+  type TemperatureUnit,
+} from '../../services/preferencesService';
 import { enablePriceAlerts } from '../../services/notificationService';
 
 interface SettingsScreenProps {
   navigation: any;
+  route?: {
+    params?: {
+      openCommuteRoute?: boolean;
+    };
+  };
 }
 
 type SettingsAction =
@@ -19,6 +32,7 @@ type SettingsAction =
   | 'categories'
   | 'feed-density'
   | 'temperature-unit'
+  | 'commute-route'
   | 'notification-schedule'
   | 'widget-layout'
   | 'email-providers'
@@ -49,14 +63,18 @@ interface SettingsSection {
   rows: SettingsRow[];
 }
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, route }) => {
   const [theme, setTheme] = useState<'System' | 'Light' | 'Dark'>('System');
   const [language, setLanguage] = useState<'English' | 'German' | 'Spanish'>('English');
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [widgetModalVisible, setWidgetModalVisible] = useState(false);
+  const [commuteModalVisible, setCommuteModalVisible] = useState(false);
   const [profileName, setProfileName] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
-  const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('F');
+  const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('C');
+  const [commuteRoute, setCommuteRouteState] = useState<CommuteRoute | null>(null);
+  const [commuteOriginInput, setCommuteOriginInput] = useState('');
+  const [commuteDestinationInput, setCommuteDestinationInput] = useState('');
 
   const [widgetToggles, setWidgetToggles] = useState({
     morningBriefing: true,
@@ -77,9 +95,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
 
       const unit = await getTemperatureUnit();
       setTemperatureUnitState(unit);
+      const routePreference = await getCommuteRoute();
+      setCommuteRouteState(routePreference);
     };
     loadProfile();
   }, []);
+
+  const openCommuteRouteModal = () => {
+    setCommuteOriginInput(commuteRoute?.origin ?? '');
+    setCommuteDestinationInput(commuteRoute?.destination ?? '');
+    setCommuteModalVisible(true);
+  };
+
+  useEffect(() => {
+    if (route?.params?.openCommuteRoute) {
+      openCommuteRouteModal();
+      navigation?.setParams?.({ openCommuteRoute: undefined });
+    }
+    // route param acts as one-shot modal trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.params?.openCommuteRoute]);
+
+  const commuteRouteLabel = commuteRoute
+    ? `${commuteRoute.origin} → ${commuteRoute.destination}`
+    : 'Not set';
 
   const sections: SettingsSection[] = useMemo(
     () => [
@@ -96,7 +135,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
         rows: [
           { icon: 'grid-outline', label: 'Categories & Topics', action: 'categories', hasChevron: true },
           { icon: 'options-outline', label: 'Feed Density', action: 'feed-density', hasChevron: true },
-          { icon: 'thermometer-outline', label: 'Temperature Unit', action: 'temperature-unit', value: temperatureUnit },
+          {
+            icon: 'thermometer-outline',
+            label: 'Temperature Unit',
+            action: 'temperature-unit',
+            value: temperatureUnit === 'C' ? 'Celsius' : 'Fahrenheit',
+          },
+          {
+            icon: 'car-outline',
+            label: 'Commute Route',
+            action: 'commute-route',
+            value: commuteRouteLabel,
+            hasChevron: true,
+          },
           { icon: 'notifications-outline', label: 'Notification Schedule', action: 'notification-schedule', hasChevron: true },
           { icon: 'paper-plane-outline', label: 'Test Notification', action: 'test-notification', hasChevron: true },
           { icon: 'apps-outline', label: 'Widget Layout', action: 'widget-layout', hasChevron: true },
@@ -130,7 +181,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
         ],
       },
     ],
-    [language, temperatureUnit, theme]
+    [commuteRouteLabel, language, temperatureUnit, theme]
   );
 
   const cycleTheme = () => {
@@ -168,8 +219,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
         setTemperatureUnitState(nextUnit);
         return;
       }
+      case 'commute-route':
+        openCommuteRouteModal();
+        return;
       case 'notification-schedule':
-        navigation.navigate('NotificationSchedule');
+        navigation.navigate('NotificationSchedule', { context: 'app' });
         return;
       case 'test-notification': {
         const enabled = await enablePriceAlerts();
@@ -225,6 +279,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
       default:
         return;
     }
+  };
+
+  const handleSaveCommuteRoute = async () => {
+    const origin = commuteOriginInput.trim();
+    const destination = commuteDestinationInput.trim();
+    if (!origin || !destination) {
+      Alert.alert('Route required', 'Enter both origin and destination.');
+      return;
+    }
+
+    const nextRoute = { origin, destination };
+    await setCommuteRoute(nextRoute);
+    setCommuteRouteState(nextRoute);
+    setCommuteModalVisible(false);
+  };
+
+  const handleClearCommuteRoute = async () => {
+    await clearCommuteRoute();
+    setCommuteRouteState(null);
+    setCommuteOriginInput('');
+    setCommuteDestinationInput('');
+    setCommuteModalVisible(false);
   };
 
   const handleSignOut = async () => {
@@ -387,6 +463,43 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) =>
           </View>
         </View>
       </Modal>
+
+      <Modal visible={commuteModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Commute Route</Text>
+              <TouchableOpacity onPress={() => setCommuteModalVisible(false)}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={styles.inputLabel}>Origin</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={commuteOriginInput}
+                onChangeText={setCommuteOriginInput}
+                placeholder="Home, office, or city"
+                placeholderTextColor={colors.textMuted}
+              />
+              <Text style={styles.inputLabel}>Destination</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={commuteDestinationInput}
+                onChangeText={setCommuteDestinationInput}
+                placeholder="Destination address"
+                placeholderTextColor={colors.textMuted}
+              />
+              <TouchableOpacity style={styles.modalSaveButton} onPress={handleSaveCommuteRoute}>
+                <Text style={styles.modalSaveText}>Save Route</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalClearButton} onPress={handleClearCommuteRoute}>
+                <Text style={styles.modalClearText}>Clear Route</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -470,6 +583,8 @@ const styles = StyleSheet.create({
     ...typography.bodyM,
     color: colors.textMuted,
     marginRight: spacing.xs,
+    maxWidth: 170,
+    textAlign: 'right',
   },
   signOutButton: {
     flexDirection: 'row',
@@ -544,6 +659,19 @@ const styles = StyleSheet.create({
     ...typography.bodyL,
     fontWeight: '600',
     color: colors.white,
+  },
+  modalClearButton: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginTop: spacing.sm,
+  },
+  modalClearText: {
+    ...typography.bodyM,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   widgetHint: {
     ...typography.bodyM,

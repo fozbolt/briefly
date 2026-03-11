@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
 import { focusSections } from '../../data/onboardingData';
+import {
+  getFocusAreaSelections,
+  setFocusAreaSelections,
+} from '../../services/preferencesService';
 
 interface PersonalizeGrowthScreenProps {
   navigation: any;
@@ -28,6 +32,23 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
 
   const activeArea = allAreas.find((area) => area.id === activeAreaId) ?? null;
 
+  useEffect(() => {
+    let mounted = true;
+    const loadSelections = async () => {
+      const selections = await getFocusAreaSelections();
+      if (!mounted) {
+        return;
+      }
+      setSelectedAreaIds(selections.selectedAreaIds);
+      setSelectedSubcategoryIds(selections.selectedSubcategoryIds);
+      setActiveAreaId(selections.selectedAreaIds[0] ?? null);
+    };
+    loadSelections();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const handleAreaToggle = (id: string) => {
     setSelectedAreaIds((prev) =>
       prev.includes(id) ? prev.filter((areaId) => areaId !== id) : [...prev, id]
@@ -41,7 +62,11 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
     );
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    await setFocusAreaSelections({
+      selectedAreaIds,
+      selectedSubcategoryIds,
+    });
     navigation.navigate('Registration');
   };
 
@@ -274,4 +299,3 @@ const styles = StyleSheet.create({
 });
 
 export default PersonalizeGrowthScreen;
-

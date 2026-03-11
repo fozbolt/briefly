@@ -1,5 +1,9 @@
 import { fetchJson } from './http';
 import type { TemperatureUnit } from './preferencesService';
+import {
+  aggregateWeatherWithBri,
+  type BriWeatherObservation,
+} from './chatService';
 
 interface Coordinates {
   latitude: number;
@@ -39,6 +43,24 @@ interface MetNoResponse {
   };
 }
 
+interface SevenTimerCivillightResponse {
+  dataseries?: Array<{
+    weather?: string;
+    temp2m?: {
+      max?: number;
+      min?: number;
+    };
+  }>;
+}
+
+interface BrightSkyResponse {
+  weather?: {
+    temperature?: number;
+    condition?: string;
+    cloud_cover?: number;
+  };
+}
+
 export interface WeatherCardData {
   location: string;
   temp: number;
@@ -48,6 +70,16 @@ export interface WeatherCardData {
   icon: string;
   sourceCount: number;
 }
+
+export const WEATHER_SOURCE_CATALOG = [
+  'Open-Meteo (best match)',
+  'Open-Meteo (GFS)',
+  'Open-Meteo (ECMWF)',
+  'wttr.in',
+  'MET Norway (met.no)',
+  '7Timer',
+  'Bright Sky',
+] as const;
 
 const LOCATION_COORDS: Record<string, Coordinates> = {
   Ljubljana: { latitude: 46.0569, longitude: 14.5058 },
@@ -99,16 +131,57 @@ function toTargetUnit(celsius: number, unit: TemperatureUnit): number {
   return toF(celsius);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function metNoSymbolToCondition(symbol?: string): string {
   const value = (symbol ?? '').toLowerCase();
   if (value.includes('thunder')) return 'Thunderstorm';
   if (value.includes('snow')) return 'Snow';
   if (value.includes('rain') || value.includes('sleet') || value.includes('drizzle')) return 'Rain';
   if (value.includes('fog')) return 'Fog';
-  if (value.includes('cloudy')) return 'Cloudy';
   if (value.includes('partly')) return 'Partly Cloudy';
+  if (value.includes('cloudy')) return 'Cloudy';
   if (value.includes('clear') || value.includes('fair')) return 'Clear';
   return 'Variable';
+}
+
+function sevenTimerCodeToCondition(code?: string): string {
+  const value = (code ?? '').toLowerCase();
+  if (value.includes('thunder')) return 'Thunderstorm';
+  if (value.includes('snow')) return 'Snow';
+  if (value.includes('rain') || value.includes('shower')) return 'Rain';
+  if (value.includes('fog')) return 'Fog';
+  if (value.includes('pcloudy')) return 'Partly Cloudy';
+  if (value.includes('mcloudy') || value.includes('cloudy') || value.includes('overcast')) return 'Cloudy';
+  if (value.includes('clear') || value.includes('sunny')) return 'Clear';
+  return 'Variable';
+}
+
+function brightSkyConditionToLabel(condition?: string, cloudCover?: number): string {
+  const value = (condition ?? '').toLowerCase();
+  if (value.includes('thunder')) return 'Thunderstorm';
+  if (value.includes('snow')) return 'Snow';
+  if (value.includes('rain') || value.includes('shower')) return 'Rain';
+  if (value.includes('fog') || value.includes('mist') || value.includes('haze')) return 'Fog';
+  if (value.includes('cloud')) return 'Cloudy';
+  if (value.includes('clear') || value.includes('sun')) return 'Clear';
+  if (value.includes('dry')) {
+    if (isFiniteNumber(cloudCover)) {
+      if (cloudCover >= 75) return 'Cloudy';
+      if (cloudCover >= 30) return 'Partly Cloudy';
+      return 'Clear';
+    }
+    return 'Variable';
+  }
+  return isFiniteNumber(cloudCover)
+    ? cloudCover >= 75
+      ? 'Cloudy'
+      : cloudCover >= 30
+        ? 'Partly Cloudy'
+        : 'Clear'
+    : 'Variable';
 }
 
 function pickIcon(condition: string): string {
@@ -129,47 +202,134 @@ function getCoordinates(location: string): Coordinates {
   return LOCATION_COORDS[normalizeLocationKey(location)] ?? LOCATION_COORDS.London;
 }
 
-export async function fetchAggregatedWeather(
-  location: string,
-  preferredUnit: TemperatureUnit = 'F'
-): Promise<WeatherCardData> {
-  const coordinates = getCoordinates(location);
-  const temperaturesC: number[] = [];
-  const conditions: string[] = [];
+function normalizeConditionLabel(input: string): string {
+  const value = input.trim().toLowerCase();
+  if (!value) return 'Variable';
+  if (value.includes('thunder')) return 'Thunderstorm';
+  if (value.includes('snow') || value.includes('blizzard')) return 'Snow';
+  if (
+    value.includes('rain') ||
+    value.includes('drizzle') ||
+    value.includes('shower')
+  ) {
+    return 'Rain';
+  }
+  if (value.includes('fog') || value.includes('mist') || value.includes('haze')) {
+    return 'Fog';
+  }
+  if (
+    value.includes('partly') ||
+    value.includes('partialy') ||
+    value.includes('partly cloudy') ||
+    value.includes('claudy')
+  ) {
+    return 'Partly Cloudy';
+  }
+  if (value.includes('cloud')) return 'Cloudy';
+  if (value.includes('clear') || value.includes('fair') || value.includes('sunny')) {
+    return 'Clear';
+  }
+  return 'Variable';
+}
 
-  try {
-    const openMeteo = await fetchJson<OpenMeteoResponse>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${coordinates.latitude}&longitude=${coordinates.longitude}&current=temperature_2m,weather_code&temperature_unit=celsius`
-    );
-    const c = openMeteo.current?.temperature_2m;
-    if (typeof c === 'number') {
-      temperaturesC.push(c);
-    }
-    const weatherCode = openMeteo.current?.weather_code;
-    if (typeof weatherCode === 'number') {
-      conditions.push(WEATHER_CODE_TO_TEXT[weatherCode] ?? 'Variable');
-    }
-  } catch {
-    // Keep fallback data flow.
+function fallbackAverageTempC(temperaturesC: number[]): number {
+  if (temperaturesC.length === 0) {
+    return 22;
+  }
+  return temperaturesC.reduce((total, value) => total + value, 0) / temperaturesC.length;
+}
+
+function fallbackConsensusCondition(conditions: string[]): string {
+  const normalized = conditions
+    .map((value) => normalizeConditionLabel(value))
+    .filter((value) => value.length > 0);
+
+  if (normalized.length === 0) {
+    return 'Partly Cloudy';
   }
 
+  const scores = new Map<string, { count: number; firstSeenAt: number }>();
+  normalized.forEach((condition, index) => {
+    const current = scores.get(condition);
+    if (current) {
+      current.count += 1;
+      return;
+    }
+    scores.set(condition, { count: 1, firstSeenAt: index });
+  });
+
+  const best = Array.from(scores.entries()).sort((a, b) => {
+    const countDelta = b[1].count - a[1].count;
+    if (countDelta !== 0) {
+      return countDelta;
+    }
+    return a[1].firstSeenAt - b[1].firstSeenAt;
+  })[0];
+
+  return best ? best[0] : 'Partly Cloudy';
+}
+
+function hasUsefulObservation(observation: BriWeatherObservation): boolean {
+  return isFiniteNumber(observation.tempC) || typeof observation.condition === 'string';
+}
+
+async function fetchOpenMeteoObservation(
+  coordinates: Coordinates,
+  source: string,
+  model?: string
+): Promise<BriWeatherObservation | null> {
+  try {
+    const params = new URLSearchParams({
+      latitude: String(coordinates.latitude),
+      longitude: String(coordinates.longitude),
+      current: 'temperature_2m,weather_code',
+      temperature_unit: 'celsius',
+    });
+    if (model) {
+      params.set('models', model);
+    }
+    const openMeteo = await fetchJson<OpenMeteoResponse>(
+      `https://api.open-meteo.com/v1/forecast?${params.toString()}`
+    );
+    const temp = openMeteo.current?.temperature_2m;
+    const weatherCode = openMeteo.current?.weather_code;
+    const condition =
+      typeof weatherCode === 'number'
+        ? WEATHER_CODE_TO_TEXT[weatherCode] ?? 'Variable'
+        : undefined;
+    const observation: BriWeatherObservation = {
+      source,
+      tempC: isFiniteNumber(temp) ? temp : undefined,
+      condition,
+    };
+    return hasUsefulObservation(observation) ? observation : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWttrObservation(location: string): Promise<BriWeatherObservation | null> {
   try {
     const wttr = await fetchJson<WttrResponse>(
       `https://wttr.in/${encodeURIComponent(location)}?format=j1`
     );
     const first = wttr.current_condition?.[0];
     const tempC = Number(first?.temp_C ?? NaN);
-    if (!Number.isNaN(tempC)) {
-      temperaturesC.push(tempC);
-    }
-    const wttrCondition = first?.weatherDesc?.[0]?.value;
-    if (wttrCondition) {
-      conditions.push(wttrCondition);
-    }
+    const condition = first?.weatherDesc?.[0]?.value;
+    const observation: BriWeatherObservation = {
+      source: 'wttr.in',
+      tempC: Number.isNaN(tempC) ? undefined : tempC,
+      condition,
+    };
+    return hasUsefulObservation(observation) ? observation : null;
   } catch {
-    // Keep fallback data flow.
+    return null;
   }
+}
 
+async function fetchMetNoObservation(
+  coordinates: Coordinates
+): Promise<BriWeatherObservation | null> {
   try {
     const metNo = await fetchJson<MetNoResponse>(
       `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${coordinates.latitude}&lon=${coordinates.longitude}`,
@@ -181,30 +341,122 @@ export async function fetchAggregatedWeather(
     );
     const first = metNo.properties?.timeseries?.[0];
     const temp = first?.data?.instant?.details?.air_temperature;
-    if (typeof temp === 'number') {
-      temperaturesC.push(temp);
-    }
     const symbol = first?.data?.next_1_hours?.summary?.symbol_code;
-    if (symbol) {
-      conditions.push(metNoSymbolToCondition(symbol));
-    }
+    const observation: BriWeatherObservation = {
+      source: 'met.no',
+      tempC: isFiniteNumber(temp) ? temp : undefined,
+      condition: symbol ? metNoSymbolToCondition(symbol) : undefined,
+    };
+    return hasUsefulObservation(observation) ? observation : null;
   } catch {
-    // Keep fallback data flow.
+    return null;
   }
+}
 
-  const avgTempC = temperaturesC.length
-    ? temperaturesC.reduce((a, b) => a + b, 0) / temperaturesC.length
-    : 22;
+async function fetchSevenTimerObservation(
+  coordinates: Coordinates
+): Promise<BriWeatherObservation | null> {
+  try {
+    const sevenTimer = await fetchJson<SevenTimerCivillightResponse>(
+      `https://www.7timer.info/bin/civillight.php?lon=${coordinates.longitude}&lat=${coordinates.latitude}&unit=metric&output=json&tzshift=0`
+    );
+    const first = sevenTimer.dataseries?.[0];
+    const max = first?.temp2m?.max;
+    const min = first?.temp2m?.min;
+    const values = [max, min].filter(
+      (value): value is number => isFiniteNumber(value) && value > -200
+    );
+    const tempC =
+      values.length > 0
+        ? values.reduce((total, value) => total + value, 0) / values.length
+        : undefined;
+    const observation: BriWeatherObservation = {
+      source: '7timer',
+      tempC,
+      condition: sevenTimerCodeToCondition(first?.weather),
+    };
+    return hasUsefulObservation(observation) ? observation : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBrightSkyObservation(
+  coordinates: Coordinates
+): Promise<BriWeatherObservation | null> {
+  try {
+    const brightSky = await fetchJson<BrightSkyResponse>(
+      `https://api.brightsky.dev/current_weather?lat=${coordinates.latitude}&lon=${coordinates.longitude}`
+    );
+    const weather = brightSky.weather;
+    const observation: BriWeatherObservation = {
+      source: 'brightsky',
+      tempC: isFiniteNumber(weather?.temperature) ? weather.temperature : undefined,
+      condition: brightSkyConditionToLabel(weather?.condition, weather?.cloud_cover),
+    };
+    return hasUsefulObservation(observation) ? observation : null;
+  } catch {
+    return null;
+  }
+}
+
+async function collectWeatherObservations(
+  location: string,
+  coordinates: Coordinates
+): Promise<BriWeatherObservation[]> {
+  const results = await Promise.allSettled([
+    fetchOpenMeteoObservation(coordinates, 'open-meteo'),
+    fetchOpenMeteoObservation(coordinates, 'open-meteo-gfs', 'gfs_seamless'),
+    fetchOpenMeteoObservation(coordinates, 'open-meteo-ecmwf', 'ecmwf_ifs04'),
+    fetchWttrObservation(location),
+    fetchMetNoObservation(coordinates),
+    fetchSevenTimerObservation(coordinates),
+    fetchBrightSkyObservation(coordinates),
+  ]);
+
+  return results
+    .filter(
+      (result): result is PromiseFulfilledResult<BriWeatherObservation | null> =>
+        result.status === 'fulfilled'
+    )
+    .map((result) => result.value)
+    .filter((observation): observation is BriWeatherObservation => Boolean(observation));
+}
+
+export async function fetchAggregatedWeather(
+  location: string,
+  preferredUnit: TemperatureUnit = 'C'
+): Promise<WeatherCardData> {
+  const coordinates = getCoordinates(location);
+  const observations = await collectWeatherObservations(location, coordinates);
+
+  const temperaturesC = observations
+    .map((item) => item.tempC)
+    .filter((value): value is number => isFiniteNumber(value));
+  const conditions = observations
+    .map((item) => item.condition)
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+  const fallbackTempC = fallbackAverageTempC(temperaturesC);
+  const fallbackCondition = fallbackConsensusCondition(conditions);
+
+  const briAggregation = await aggregateWeatherWithBri(location, observations);
+  const avgTempC = briAggregation?.averageTempC ?? fallbackTempC;
+  const safeCondition = normalizeConditionLabel(
+    briAggregation?.condition ?? fallbackCondition
+  );
   const safeTemp = Math.round(toTargetUnit(avgTempC, preferredUnit));
-  const safeCondition = conditions[0] ?? 'Partly Cloudy';
-  const sourceCount = Math.max(1, temperaturesC.length);
+  const sourceCount = Math.max(1, observations.length);
+  const usedBri = Boolean(briAggregation);
 
   return {
     location,
     temp: safeTemp,
     unit: preferredUnit,
     condition: safeCondition,
-    description: `Averaged from ${sourceCount} source${sourceCount === 1 ? '' : 's'}.`,
+    description: `${usedBri ? 'Bri-averaged' : 'Averaged'} from ${sourceCount} source${
+      sourceCount === 1 ? '' : 's'
+    }.`,
     icon: pickIcon(safeCondition),
     sourceCount,
   };

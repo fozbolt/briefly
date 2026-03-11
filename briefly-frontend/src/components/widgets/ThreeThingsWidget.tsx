@@ -18,39 +18,52 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
 }) => {
   const isUnavailableItem = (item: Signal): boolean =>
     item.title.trim().toLowerCase() === 'live feeds are currently unavailable';
+  const handleOpenItem = (item: Signal) => {
+    if (!item.url) {
+      return;
+    }
+    void Linking.openURL(item.url);
+  };
 
   return (
     <View style={styles.section}>
       <SectionHeader title="3 things you must know today" />
       {items.map((item) => (
-        <Card key={item.id} style={styles.signalCard}>
-          <View style={styles.signalRow}>
-            <Text style={styles.signalIcon}>{item.icon}</Text>
-            <View style={styles.signalInfo}>
-              <View style={styles.titleRow}>
-                <Text style={styles.signalTitle}>{item.title}</Text>
-                {onToggleSaveItem && !isUnavailableItem(item) && (
-                  <TouchableOpacity onPress={() => onToggleSaveItem(item)} style={styles.saveButton}>
-                    <Ionicons
-                      name={isItemSaved?.(item) ? 'heart' : 'heart-outline'}
-                      size={18}
-                      color={isItemSaved?.(item) ? '#EF4444' : colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                )}
+        <TouchableOpacity
+          key={item.id}
+          activeOpacity={item.url ? 0.85 : 1}
+          onPress={() => handleOpenItem(item)}
+          disabled={!item.url}
+        >
+          <Card style={styles.signalCard}>
+            <View style={styles.signalRow}>
+              <Text style={styles.signalIcon}>{item.icon}</Text>
+              <View style={styles.signalInfo}>
+                <View style={styles.titleRow}>
+                  <Text style={styles.signalTitle}>{item.title}</Text>
+                  {onToggleSaveItem && !isUnavailableItem(item) && (
+                    <TouchableOpacity
+                      onPress={(event) => {
+                        event.stopPropagation();
+                        onToggleSaveItem(item);
+                      }}
+                      style={styles.saveButton}
+                    >
+                      <Ionicons
+                        name={isItemSaved?.(item) ? 'heart' : 'heart-outline'}
+                        size={18}
+                        color={isItemSaved?.(item) ? '#EF4444' : colors.textMuted}
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <Text style={styles.signalDesc} numberOfLines={2}>
+                  {item.description}
+                </Text>
               </View>
-              <Text style={styles.signalDesc} numberOfLines={2}>
-                {item.description}
-              </Text>
-              {item.url && (
-                <TouchableOpacity onPress={() => Linking.openURL(item.url ?? '')} style={styles.linkButton}>
-                  <Text style={styles.linkText}>Read source</Text>
-                  <Ionicons name="open-outline" size={14} color={colors.primary} />
-                </TouchableOpacity>
-              )}
             </View>
-          </View>
-        </Card>
+          </Card>
+        </TouchableOpacity>
       ))}
     </View>
   );
@@ -96,17 +109,5 @@ const styles = StyleSheet.create({
     ...typography.bodyM,
     color: colors.textSecondary,
     lineHeight: 20,
-  },
-  linkButton: {
-    marginTop: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  linkText: {
-    ...typography.bodyS,
-    color: colors.primary,
-    fontWeight: '600',
-    marginRight: spacing.xs,
   },
 });

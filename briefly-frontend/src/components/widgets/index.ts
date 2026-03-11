@@ -9,3 +9,6 @@ export { CareerProductivityWidget } from './CareerProductivityWidget';
 export { SocialPulseWidget } from './SocialPulseWidget';
 export { UnreadMessagesWidget } from './UnreadMessagesWidget';
 export { RecommendationsWidget } from './RecommendationsWidget';
+export { PersonalizedNewsSectionsWidget } from './PersonalizedNewsSectionsWidget';
+export { DailyWisdomWidget } from './DailyWisdomWidget';
+export { RandomFactWidget } from './RandomFactWidget';

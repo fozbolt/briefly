@@ -12,7 +12,7 @@ export type RootStackParamList = {
 
   // Post-registration setup
   PostRegistrationSetup: undefined;
-  NotificationSchedule: undefined;
+  NotificationSchedule: { context?: 'setup' | 'app' } | undefined;
   FeedPreferences: undefined;
   UtilitySocial: undefined;
   GoogleOAuth: undefined;
@@ -20,7 +20,7 @@ export type RootStackParamList = {
 
   // Main app
   MainTabs: undefined;
-  Settings: undefined;
+  Settings: { openCommuteRoute?: boolean } | undefined;
   ArticleDetail: { id: string };
 };
 
@@ -41,7 +41,7 @@ export type OnboardingStackParamList = {
 };
 
 export type SetupStackParamList = {
-  NotificationSchedule: undefined;
+  NotificationSchedule: { context?: 'setup' | 'app' } | undefined;
   FeedPreferences: undefined;
   UtilitySocial: undefined;
   GoogleOAuth: undefined;

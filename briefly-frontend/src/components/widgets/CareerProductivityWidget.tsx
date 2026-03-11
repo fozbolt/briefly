@@ -16,16 +16,34 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
   onToggleSave,
   saved = false,
 }) => {
+  const handleOpenSource = () => {
+    if (!tip.sourceUrl) {
+      return;
+    }
+    void Linking.openURL(tip.sourceUrl);
+  };
+
   return (
     <View style={styles.section}>
       <SectionHeader title="Career & Productivity" />
-      <Card>
+      <TouchableOpacity
+        activeOpacity={tip.sourceUrl ? 0.85 : 1}
+        onPress={handleOpenSource}
+        disabled={!tip.sourceUrl}
+      >
+        <Card>
         <View style={styles.topRow}>
           <View style={styles.proTipBadge}>
             <Text style={styles.proTipBadgeText}>{tip.tag}</Text>
           </View>
           {onToggleSave && (
-            <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
+            <TouchableOpacity
+              onPress={(event) => {
+                event.stopPropagation();
+                onToggleSave();
+              }}
+              style={styles.saveButton}
+            >
               <Ionicons
                 name={saved ? 'heart' : 'heart-outline'}
                 size={18}
@@ -36,13 +54,8 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
         </View>
         <Text style={styles.careerTitle}>{tip.title}</Text>
         <Text style={styles.careerReadTime}>{tip.readTime}</Text>
-        {tip.sourceUrl && (
-          <TouchableOpacity onPress={() => Linking.openURL(tip.sourceUrl ?? '')} style={styles.linkButton}>
-            <Text style={styles.linkText}>Open source</Text>
-            <Ionicons name="open-outline" size={14} color={colors.primary} />
-          </TouchableOpacity>
-        )}
-      </Card>
+        </Card>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -83,17 +96,5 @@ const styles = StyleSheet.create({
   careerReadTime: {
     ...typography.bodyS,
     color: colors.textSecondary,
-  },
-  linkButton: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-  },
-  linkText: {
-    ...typography.bodyS,
-    color: colors.primary,
-    fontWeight: '600',
-    marginRight: spacing.xs,
   },
 });

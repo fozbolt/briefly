@@ -86,7 +86,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
       setIsLoading(true);
       try {
         await registerWithEmail({ fullName, email, password });
-        navigation.navigate('NotificationSchedule');
+        navigation.navigate('NotificationSchedule', { context: 'setup' });
       } catch (error) {
         if (error instanceof AuthServiceError && error.code === 'ACCOUNT_EXISTS') {
           setEmailError('Account already exists, please login.');
@@ -163,7 +163,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
     setIsLoading(true);
     try {
       await loginWithOAuth('google');
-      navigation.navigate('NotificationSchedule');
+      navigation.navigate('NotificationSchedule', { context: 'setup' });
     } catch {
       Alert.alert('Google sign-up failed', 'Unable to continue with Google.');
     } finally {
@@ -175,7 +175,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
     setIsLoading(true);
     try {
       await loginWithOAuth('apple');
-      navigation.navigate('NotificationSchedule');
+      navigation.navigate('NotificationSchedule', { context: 'setup' });
     } catch {
       Alert.alert('Apple sign-up failed', 'Unable to continue with Apple.');
     } finally {

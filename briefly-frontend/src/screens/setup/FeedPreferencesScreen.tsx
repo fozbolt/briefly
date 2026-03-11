@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,11 @@ import {
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { Button, Card, Header, ProgressBar } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
-import { mockFeedCategories } from '../../data/mockData';
+import {
+  getNewsCategoryPreferences,
+  setNewsCategoryPreferences,
+  type NewsCategoryPreference,
+} from '../../services/preferencesService';
 
 interface CategoryItem {
   id: string;
@@ -31,10 +35,37 @@ interface FeedPreferencesScreenProps {
 export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   navigation,
 }) => {
-  const [categories, setCategories] = useState<CategoryItem[]>(
-    mockFeedCategories.map((item) => ({ ...item }))
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadPreferences = async () => {
+      const saved = await getNewsCategoryPreferences();
+      if (!mounted) {
+        return;
+      }
+      setCategories(
+        saved.map((item) => ({
+          id: item.id,
+          name: item.name,
+          subtitle: item.subtitle,
+          icon: item.icon,
+          value: item.quantity,
+          max: item.max,
+          image: item.image,
+        }))
+      );
+    };
+    loadPreferences();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const totalUpdates = useMemo(
+    () => categories.reduce((total, category) => total + category.value, 0),
+    [categories]
   );
-  const [totalUpdates, setTotalUpdates] = useState(12);
 
   const handleSliderChange = (id: string, newValue: number) => {
     setCategories((prev) =>
@@ -47,14 +78,49 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   };
 
   const handleIncrementTotal = () => {
-    setTotalUpdates((prev) => Math.min(50, prev + 1));
+    setCategories((prev) => {
+      const index = prev.findIndex((item) => item.value < item.max);
+      if (index === -1) {
+        return prev;
+      }
+      return prev.map((item, itemIndex) =>
+        itemIndex === index
+          ? { ...item, value: Math.min(item.max, item.value + 1) }
+          : item
+      );
+    });
   };
 
   const handleDecrementTotal = () => {
-    setTotalUpdates((prev) => Math.max(1, prev - 1));
+    setCategories((prev) => {
+      const index = prev.findIndex((item) => item.value > 0);
+      if (index === -1) {
+        return prev;
+      }
+      return prev.map((item, itemIndex) =>
+        itemIndex === index
+          ? { ...item, value: Math.max(0, item.value - 1) }
+          : item
+      );
+    });
   };
 
-  const handleNext = () => {
+  const persistCategories = async () => {
+    const payload: NewsCategoryPreference[] = categories.map((item) => ({
+      id: item.id,
+      name: item.name,
+      subtitle: item.subtitle,
+      icon: item.icon,
+      image: item.image,
+      quantity: item.value,
+      max: item.max,
+      sourceSubreddits: [],
+    }));
+    await setNewsCategoryPreferences(payload);
+  };
+
+  const handleNext = async () => {
+    await persistCategories();
     navigation.navigate('UtilitySocial');
   };
 
@@ -62,8 +128,9 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
     navigation.goBack();
   };
 
-  const handleSave = () => {
-    handleNext();
+  const handleSave = async () => {
+    await persistCategories();
+    navigation.navigate('UtilitySocial');
   };
 
   const getSliderLabel = (value: number, max: number): string => {
