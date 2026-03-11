@@ -25,7 +25,7 @@ interface MarketPortfolioScreenProps {
   navigation: any;
 }
 
-const INITIAL_SELECTED = ['BTC-USD'];
+const INITIAL_SELECTED: string[] = [];
 
 export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');

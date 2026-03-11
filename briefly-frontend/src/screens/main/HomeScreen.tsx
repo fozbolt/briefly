@@ -24,6 +24,9 @@ import {
   CareerProductivityWidget,
   SocialPulseWidget,
   RecommendationsWidget,
+  PersonalizedNewsSectionsWidget,
+  DailyWisdomWidget,
+  RandomFactWidget,
 } from '../../components/widgets';
 import { mockBook, mockCareerTip, mockDigestTabs } from '../../data/mockData';
 import { fetchMarketSnapshot } from '../../services/marketService';
@@ -38,19 +41,43 @@ import { fetchConnectedEmails, fetchUnreadMessages } from '../../services/integr
 import {
   buildDigestScheduleSummary,
   getDigestSchedule,
+  getFocusAreaSelections,
   getSelectedPortfolioSymbols,
   getTemperatureUnit,
   getWeatherLocations,
   setWeatherLocations,
   type TemperatureUnit,
 } from '../../services/preferencesService';
+import {
+  buildAvailableLocationOptions,
+  canAddLocation,
+  isLocationSelected,
+  sanitizeLocationInput,
+} from '../../services/weatherLocationPickerService';
 import { fetchUpcomingTasks } from '../../services/taskService';
+import {
+  fetchMorningBriefingData,
+  type MorningBriefingData,
+} from '../../services/morningBriefingService';
+import {
+  fetchPersonalizedNewsSections,
+  type PersonalizedNewsSection,
+} from '../../services/personalizedNewsService';
+import {
+  fetchDailyWisdom,
+  fetchRandomFact,
+  type RandomFactItem,
+  type WisdomQuote,
+} from '../../services/wisdomFactService';
+import { fetchFocusDrivenContent } from '../../services/learningService';
 import {
   getSavedItems,
   toggleSavedItem,
   type SavedDigestItem,
 } from '../../services/savedItemsService';
 import type {
+  Book,
+  CareerTip,
   Email,
   Portfolio,
   Recommendation,
@@ -79,12 +106,13 @@ const LOCATION_POOL = [
   'San Francisco',
   'Madrid',
 ];
+const MAX_WEATHER_LOCATIONS = 5;
 
 const FALLBACK_WEATHER: Weather[] = [
   {
     location: 'Ljubljana',
-    temp: 72,
-    unit: 'F',
+    temp: 22,
+    unit: 'C',
     condition: 'Partly Cloudy',
     description: 'Averaged from 2 sources.',
     icon: '⛅',
@@ -124,6 +152,27 @@ const FALLBACK_TASKS: Task[] = [
   },
 ];
 
+const FALLBACK_MORNING_BRIEFING: MorningBriefingData = {
+  heading: 'Ready for your day?',
+  body: 'No upcoming calendar events found. Add your commute route in Settings to get live traffic checks.',
+  primaryChipLabel: 'No events',
+  secondaryChipLabel: 'Add route',
+  secondaryChipAction: 'configure-route',
+};
+
+const FALLBACK_WISDOM: WisdomQuote = {
+  quote:
+    'Very little is needed to make a happy life; it is all within yourself, in your way of thinking.',
+  author: 'Marcus Aurelius',
+  category: 'Stoicism',
+};
+
+const FALLBACK_FACT: RandomFactItem = {
+  title: 'Cosmic Recyclers',
+  body: 'Every atom in your body was once inside a star that exploded. We are literally made of stardust.',
+  icon: 'bulb-outline',
+};
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [displayName, setDisplayName] = useState('there');
   const [selectedTab, setSelectedTab] = useState<'Digest' | 'News' | 'Finance' | 'Social apps'>('Digest');
@@ -135,10 +184,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [unreadMessages, setUnreadMessages] = useState<UnreadMessage[]>([]);
   const [tasks, setTasks] = useState<Task[]>(FALLBACK_TASKS);
   const [weatherLocations, setWeatherLocationsState] = useState<string[]>(['Ljubljana', 'London']);
-  const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('F');
-  const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>(['BTC-USD']);
+  const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('C');
+  const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
+  const [focusAreaNames, setFocusAreaNames] = useState<string[]>([]);
   const [scheduleSummary, setScheduleSummary] = useState('Updates daily at 08:30 AM');
   const [weatherCards, setWeatherCards] = useState<Weather[]>(FALLBACK_WEATHER);
+  const [morningBriefing, setMorningBriefing] =
+    useState<MorningBriefingData>(FALLBACK_MORNING_BRIEFING);
+  const [personalizedNewsSections, setPersonalizedNewsSections] =
+    useState<PersonalizedNewsSection[]>([]);
+  const [wisdom, setWisdom] = useState<WisdomQuote>(FALLBACK_WISDOM);
+  const [randomFact, setRandomFact] = useState<RandomFactItem>(FALLBACK_FACT);
+  const [learningBook, setLearningBook] = useState<Book>(mockBook);
+  const [careerTip, setCareerTip] = useState<CareerTip>(mockCareerTip);
   const [savedItemIds, setSavedItemIds] = useState<string[]>([]);
   const [locationPickerVisible, setLocationPickerVisible] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
@@ -146,11 +204,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const availableLocations = useMemo(() => {
-    const query = locationQuery.trim().toLowerCase();
-    return LOCATION_POOL
-      .filter((location) => !weatherLocations.includes(location))
-      .filter((location) => (query ? location.toLowerCase().includes(query) : true));
+    return buildAvailableLocationOptions(LOCATION_POOL, weatherLocations, locationQuery);
   }, [locationQuery, weatherLocations]);
+
+  const normalizedLocationQuery = useMemo(
+    () => sanitizeLocationInput(locationQuery),
+    [locationQuery]
+  );
+  const queryAlreadySelected = useMemo(
+    () => isLocationSelected(weatherLocations, normalizedLocationQuery),
+    [weatherLocations, normalizedLocationQuery]
+  );
+  const canAddTypedLocation = useMemo(
+    () => canAddLocation(weatherLocations, normalizedLocationQuery, MAX_WEATHER_LOCATIONS),
+    [weatherLocations, normalizedLocationQuery]
+  );
 
   const reloadSavedIds = async () => {
     const saved = await getSavedItems();
@@ -158,23 +226,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   };
 
   const loadPreferences = async () => {
-    const [unit, locations, symbols, schedule] = await Promise.all([
+    const [unit, locations, symbols, schedule, focusAreas] = await Promise.all([
       getTemperatureUnit(),
       getWeatherLocations(),
       getSelectedPortfolioSymbols(),
       getDigestSchedule(),
+      getFocusAreaSelections(),
     ]);
     setTemperatureUnitState(unit);
     setWeatherLocationsState(locations);
     setSelectedPortfolioSymbols(symbols);
     setScheduleSummary(buildDigestScheduleSummary(schedule));
+    setFocusAreaNames(focusAreas.selectedAreaIds);
   };
 
   const loadDigestData = async (tab: 'Digest' | 'News' | 'Finance' | 'Social apps') => {
     setIsRefreshing(true);
     setLoadError(null);
     try {
-      const [marketData, signalData, socialData, recommendationData, weatherData, emailData, unreadData, taskData] =
+      const [
+        marketData,
+        signalData,
+        socialData,
+        recommendationData,
+        weatherData,
+        emailData,
+        unreadData,
+        taskData,
+        briefingData,
+        personalizedSectionsData,
+        wisdomData,
+        factData,
+        focusDrivenContent,
+      ] =
         await Promise.all([
           fetchMarketSnapshot(selectedPortfolioSymbols),
           fetchDigestSignals(tab),
@@ -186,6 +270,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           fetchConnectedEmails(),
           fetchUnreadMessages(),
           fetchUpcomingTasks(),
+          fetchMorningBriefingData(),
+          fetchPersonalizedNewsSections(),
+          fetchDailyWisdom(),
+          fetchRandomFact(),
+          fetchFocusDrivenContent(),
         ]);
 
       setPortfolio(marketData);
@@ -207,6 +296,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       setEmails(emailData);
       setUnreadMessages(unreadData);
       setTasks(taskData.length > 0 ? taskData : FALLBACK_TASKS);
+      setMorningBriefing(briefingData);
+      setPersonalizedNewsSections(personalizedSectionsData);
+      setWisdom(wisdomData);
+      setRandomFact(factData);
+      setLearningBook(focusDrivenContent.book);
+      setCareerTip(focusDrivenContent.careerTip);
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load digest data. Tap to retry.');
     } finally {
@@ -222,21 +317,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const isSaved = (id: string): boolean => savedItemIds.includes(id);
 
   const handleAddLocation = () => {
-    if (weatherLocations.length >= 5) {
+    if (weatherLocations.length >= MAX_WEATHER_LOCATIONS) {
       return;
     }
     setLocationPickerVisible(true);
   };
 
-  const handleSelectLocation = async (location: string) => {
-    if (weatherLocations.includes(location) || weatherLocations.length >= 5) {
+  const addWeatherLocation = async (location: string) => {
+    const sanitized = sanitizeLocationInput(location);
+    if (!canAddLocation(weatherLocations, sanitized, MAX_WEATHER_LOCATIONS)) {
       return;
     }
-    const next = [...weatherLocations, location];
+    const next = [...weatherLocations, sanitized];
     setWeatherLocationsState(next);
     await setWeatherLocations(next);
     setLocationQuery('');
     setLocationPickerVisible(false);
+  };
+
+  const handleSelectLocation = async (location: string) => {
+    await addWeatherLocation(location);
+  };
+
+  const handleConfirmTypedLocation = async () => {
+    await addWeatherLocation(normalizedLocationQuery);
   };
 
   const handleRemoveLocation = async (location: string) => {
@@ -279,14 +383,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTab, weatherLocations, temperatureUnit, selectedPortfolioSymbols]);
 
+  const hasFinanceInterest = selectedPortfolioSymbols.length > 0;
+
   const showNews = selectedTab === 'Digest' || selectedTab === 'News';
-  const showFinance = selectedTab === 'Digest' || selectedTab === 'Finance';
+  const showFinance = (selectedTab === 'Digest' || selectedTab === 'Finance') && hasFinanceInterest;
+  const showFinanceEmpty = (selectedTab === 'Digest' || selectedTab === 'Finance') && !hasFinanceInterest;
   const showSocial = selectedTab === 'Digest' || selectedTab === 'Social apps';
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <HomeTopBar
-        onNotifications={() => navigation?.navigate?.('NotificationSchedule')}
+        onNotifications={() => navigation?.navigate?.('NotificationSchedule', { context: 'app' })}
         onSettings={() => navigation?.navigate?.('Settings')}
       />
 
@@ -317,12 +424,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           <>
             <DailyPulseWidget
               weatherCards={weatherCards}
-              canAddLocation={weatherLocations.length < 5}
+              canAddLocation={weatherLocations.length < MAX_WEATHER_LOCATIONS}
               onAddLocation={handleAddLocation}
               onRefresh={() => loadDigestData(selectedTab)}
               refreshing={isRefreshing}
             />
-            <MorningBriefingWidget />
+            <MorningBriefingWidget
+              heading={morningBriefing.heading}
+              body={morningBriefing.body}
+              primaryChipLabel={morningBriefing.primaryChipLabel}
+              secondaryChipLabel={morningBriefing.secondaryChipLabel}
+              onSecondaryChipPress={
+                morningBriefing.secondaryChipAction === 'configure-route'
+                  ? () => navigation?.navigate?.('Settings', { openCommuteRoute: true })
+                  : undefined
+              }
+            />
             <ThreeThingsWidget
               items={signals}
               onToggleSaveItem={(item) =>
@@ -337,6 +454,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               }
               isItemSaved={(item) => isSaved(`signal:${item.id}`)}
             />
+            <PersonalizedNewsSectionsWidget sections={personalizedNewsSections} />
+            <DailyWisdomWidget wisdom={wisdom} />
+            <RandomFactWidget fact={randomFact} />
           </>
         )}
 
@@ -404,35 +524,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               saved={isSaved('finance:portfolio')}
             />
             <KnowledgeLearningWidget
-              book={mockBook}
+              book={learningBook}
               onToggleSave={() =>
                 handleToggleSaved({
                   id: 'knowledge:book',
                   type: 'BOOK',
-                  title: mockBook.title,
-                  subtitle: mockBook.readTime,
-                  image: mockBook.image,
+                  title: learningBook.title,
+                  subtitle: learningBook.readTime,
+                  image: learningBook.image,
                   color: '#F59E0B',
-                  link: mockBook.sourceUrl,
+                  link: learningBook.sourceUrl,
                 })
               }
               saved={isSaved('knowledge:book')}
             />
             <CareerProductivityWidget
-              tip={mockCareerTip}
+              tip={careerTip}
               onToggleSave={() =>
                 handleToggleSaved({
                   id: 'career:tip',
                   type: 'CAREER',
-                  title: mockCareerTip.title,
-                  subtitle: mockCareerTip.readTime,
+                  title: careerTip.title,
+                  subtitle: careerTip.readTime,
                   color: '#2563EB',
-                  link: mockCareerTip.sourceUrl,
+                  link: careerTip.sourceUrl,
                 })
               }
               saved={isSaved('career:tip')}
             />
           </>
+        )}
+
+        {showFinanceEmpty && selectedTab === 'Finance' && (
+          <View style={styles.emptySection}>
+            <Ionicons name="briefcase-outline" size={32} color={colors.textMuted} />
+            <Text style={styles.emptySectionText}>
+              No financial assets selected. Add assets in Settings to see market data here.
+            </Text>
+          </View>
         )}
 
         {showNews && (
@@ -488,7 +617,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 placeholderTextColor={colors.textMuted}
                 value={locationQuery}
                 onChangeText={setLocationQuery}
+                onSubmitEditing={handleConfirmTypedLocation}
+                returnKeyType="done"
+                autoCapitalize="words"
               />
+              <TouchableOpacity
+                style={[styles.searchAddButton, !canAddTypedLocation && styles.searchAddButtonDisabled]}
+                onPress={handleConfirmTypedLocation}
+                disabled={!canAddTypedLocation}
+              >
+                <Text
+                  style={[
+                    styles.searchAddButtonText,
+                    !canAddTypedLocation && styles.searchAddButtonTextDisabled,
+                  ]}
+                >
+                  Add
+                </Text>
+              </TouchableOpacity>
             </View>
 
             <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
@@ -502,7 +648,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
                 </TouchableOpacity>
               ))}
-              {availableLocations.length === 0 && (
+              {availableLocations.length === 0 && canAddTypedLocation && normalizedLocationQuery.length > 0 && (
+                <TouchableOpacity style={styles.locationItem} onPress={handleConfirmTypedLocation}>
+                  <Text style={styles.locationItemText}>Add "{normalizedLocationQuery}"</Text>
+                  <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+                </TouchableOpacity>
+              )}
+              {availableLocations.length === 0 && !canAddTypedLocation && normalizedLocationQuery.length > 0 && (
+                <Text style={styles.emptyLocationText}>
+                  {queryAlreadySelected
+                    ? 'Location already added.'
+                    : weatherLocations.length >= MAX_WEATHER_LOCATIONS
+                      ? 'Maximum of 5 locations reached.'
+                      : 'No matching locations found.'}
+                </Text>
+              )}
+              {availableLocations.length === 0 && normalizedLocationQuery.length === 0 && (
                 <Text style={styles.emptyLocationText}>No more locations available.</Text>
               )}
             </ScrollView>
@@ -523,6 +684,17 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: spacing['5xl'],
+  },
+  emptySection: {
+    alignItems: 'center' as const,
+    paddingVertical: spacing['3xl'],
+    paddingHorizontal: spacing.xl,
+  },
+  emptySectionText: {
+    ...typography.bodyM,
+    color: colors.textMuted,
+    textAlign: 'center' as const,
+    marginTop: spacing.md,
   },
   footer: {
     paddingHorizontal: spacing.lg,
@@ -616,6 +788,24 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     paddingVertical: spacing.sm,
     marginLeft: spacing.sm,
+  },
+  searchAddButton: {
+    marginLeft: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary,
+  },
+  searchAddButtonDisabled: {
+    backgroundColor: colors.border,
+  },
+  searchAddButtonText: {
+    ...typography.bodyS,
+    color: colors.white,
+    fontWeight: '700',
+  },
+  searchAddButtonTextDisabled: {
+    color: colors.textMuted,
   },
   modalList: {
     flex: 1,

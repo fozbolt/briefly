@@ -5,6 +5,27 @@ const PREFERENCES_KEY = 'briefly.preferences.v1';
 
 export type TemperatureUnit = 'F' | 'C';
 
+export interface CommuteRoute {
+  origin: string;
+  destination: string;
+}
+
+export interface NewsCategoryPreference {
+  id: string;
+  name: string;
+  subtitle: string;
+  icon: string;
+  image: string;
+  quantity: number;
+  max: number;
+  sourceSubreddits: string[];
+}
+
+export interface FocusAreaSelections {
+  selectedAreaIds: string[];
+  selectedSubcategoryIds: string[];
+}
+
 export interface DigestScheduleItem {
   id: string;
   name: string;
@@ -17,14 +38,56 @@ export interface DigestScheduleItem {
 export interface UserPreferences {
   temperatureUnit: TemperatureUnit;
   weatherLocations: string[];
+  commuteRoute: CommuteRoute | null;
+  newsCategoryPreferences: NewsCategoryPreference[];
+  focusAreaSelections: FocusAreaSelections;
   selectedPortfolioSymbols: string[];
   digestSchedule: DigestScheduleItem[];
 }
 
+const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
+  {
+    id: 'geopolitics',
+    name: 'Geopolitics',
+    subtitle: 'Diplomacy, policy, and regional shifts',
+    icon: 'globe-outline',
+    image: 'https://images.unsplash.com/photo-1521292270410-a8c4d716d518?w=200&h=200&fit=crop',
+    quantity: 3,
+    max: 5,
+    sourceSubreddits: ['geopolitics', 'worldnews'],
+  },
+  {
+    id: 'technology',
+    name: 'Technology',
+    subtitle: 'AI, engineering, and product innovation',
+    icon: 'hardware-chip-outline',
+    image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=200&h=200&fit=crop',
+    quantity: 2,
+    max: 5,
+    sourceSubreddits: ['technology'],
+  },
+  {
+    id: 'science',
+    name: 'Science',
+    subtitle: 'Research breakthroughs and discoveries',
+    icon: 'flask-outline',
+    image: 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=200&h=200&fit=crop',
+    quantity: 1,
+    max: 5,
+    sourceSubreddits: ['science'],
+  },
+];
+
 const DEFAULT_PREFERENCES: UserPreferences = {
-  temperatureUnit: 'F',
+  temperatureUnit: 'C',
   weatherLocations: ['Ljubljana', 'London'],
-  selectedPortfolioSymbols: ['BTC-USD'],
+  commuteRoute: null,
+  newsCategoryPreferences: DEFAULT_NEWS_CATEGORY_PREFERENCES.map((item) => ({ ...item })),
+  focusAreaSelections: {
+    selectedAreaIds: [],
+    selectedSubcategoryIds: [],
+  },
+  selectedPortfolioSymbols: [],
   digestSchedule: mockDigestSchedule.map((item) => ({ ...item })),
 };
 
@@ -53,7 +116,7 @@ function normalizeSymbols(raw: unknown): string[] {
     .filter((item, index, list) => list.indexOf(item) === index)
     .slice(0, 20);
 
-  return unique.length > 0 ? unique : [...DEFAULT_PREFERENCES.selectedPortfolioSymbols];
+  return unique;
 }
 
 function normalizeSchedule(raw: unknown): DigestScheduleItem[] {
@@ -93,7 +156,84 @@ function normalizeSchedule(raw: unknown): DigestScheduleItem[] {
 }
 
 function normalizeTemperatureUnit(raw: unknown): TemperatureUnit {
-  return raw === 'C' ? 'C' : 'F';
+  return raw === 'F' ? 'F' : 'C';
+}
+
+function normalizeIdArray(raw: unknown, maxCount: number): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .filter((item, index, list) => list.indexOf(item) === index)
+    .slice(0, maxCount);
+}
+
+function normalizeFocusAreaSelections(raw: unknown): FocusAreaSelections {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      selectedAreaIds: [],
+      selectedSubcategoryIds: [],
+    };
+  }
+  const candidate = raw as Partial<FocusAreaSelections>;
+  return {
+    selectedAreaIds: normalizeIdArray(candidate.selectedAreaIds, 20),
+    selectedSubcategoryIds: normalizeIdArray(candidate.selectedSubcategoryIds, 40),
+  };
+}
+
+function normalizeNewsCategoryPreferences(raw: unknown): NewsCategoryPreference[] {
+  const defaults = DEFAULT_NEWS_CATEGORY_PREFERENCES.map((item) => ({ ...item }));
+  if (!Array.isArray(raw)) {
+    return defaults;
+  }
+
+  const parsed = new Map<string, number>();
+  raw.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      return;
+    }
+    const candidate = entry as Partial<NewsCategoryPreference>;
+    if (typeof candidate.id !== 'string') {
+      return;
+    }
+    const matchingDefault = DEFAULT_NEWS_CATEGORY_PREFERENCES.find((item) => item.id === candidate.id);
+    if (!matchingDefault) {
+      return;
+    }
+    const rawQuantity = Number(candidate.quantity);
+    if (Number.isNaN(rawQuantity)) {
+      return;
+    }
+    parsed.set(
+      matchingDefault.id,
+      Math.max(0, Math.min(matchingDefault.max, Math.round(rawQuantity)))
+    );
+  });
+
+  return defaults.map((item) => ({
+    ...item,
+    quantity: parsed.has(item.id) ? (parsed.get(item.id) as number) : item.quantity,
+  }));
+}
+
+function normalizeCommuteRoute(raw: unknown): CommuteRoute | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const candidate = raw as Partial<CommuteRoute>;
+  const origin = typeof candidate.origin === 'string' ? candidate.origin.trim() : '';
+  const destination = typeof candidate.destination === 'string' ? candidate.destination.trim() : '';
+  if (!origin || !destination) {
+    return null;
+  }
+  return {
+    origin,
+    destination,
+  };
 }
 
 function normalizePreferences(raw: unknown): UserPreferences {
@@ -105,6 +245,9 @@ function normalizePreferences(raw: unknown): UserPreferences {
   return {
     temperatureUnit: normalizeTemperatureUnit(parsed.temperatureUnit),
     weatherLocations: normalizeLocations(parsed.weatherLocations),
+    commuteRoute: normalizeCommuteRoute(parsed.commuteRoute),
+    newsCategoryPreferences: normalizeNewsCategoryPreferences(parsed.newsCategoryPreferences),
+    focusAreaSelections: normalizeFocusAreaSelections(parsed.focusAreaSelections),
     selectedPortfolioSymbols: normalizeSymbols(parsed.selectedPortfolioSymbols),
     digestSchedule: normalizeSchedule(parsed.digestSchedule),
   };
@@ -159,6 +302,41 @@ export async function getWeatherLocations(): Promise<string[]> {
 
 export async function setWeatherLocations(locations: string[]): Promise<UserPreferences> {
   return updateUserPreferences({ weatherLocations: locations });
+}
+
+export async function getCommuteRoute(): Promise<CommuteRoute | null> {
+  const preferences = await getUserPreferences();
+  return preferences.commuteRoute;
+}
+
+export async function setCommuteRoute(route: CommuteRoute | null): Promise<UserPreferences> {
+  return updateUserPreferences({ commuteRoute: normalizeCommuteRoute(route) });
+}
+
+export async function clearCommuteRoute(): Promise<UserPreferences> {
+  return updateUserPreferences({ commuteRoute: null });
+}
+
+export async function getNewsCategoryPreferences(): Promise<NewsCategoryPreference[]> {
+  const preferences = await getUserPreferences();
+  return preferences.newsCategoryPreferences;
+}
+
+export async function setNewsCategoryPreferences(
+  categories: NewsCategoryPreference[]
+): Promise<UserPreferences> {
+  return updateUserPreferences({ newsCategoryPreferences: categories });
+}
+
+export async function getFocusAreaSelections(): Promise<FocusAreaSelections> {
+  const preferences = await getUserPreferences();
+  return preferences.focusAreaSelections;
+}
+
+export async function setFocusAreaSelections(
+  selections: FocusAreaSelections
+): Promise<UserPreferences> {
+  return updateUserPreferences({ focusAreaSelections: selections });
 }
 
 export async function getSelectedPortfolioSymbols(): Promise<string[]> {

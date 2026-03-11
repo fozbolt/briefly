@@ -12,6 +12,7 @@ import { colors, typography, spacing } from '../../theme';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
 import { mockInterests } from '../../data/mockData';
 import { interestRefinements } from '../../data/onboardingData';
+import { setFocusAreaSelections } from '../../services/preferencesService';
 
 interface InterestsDiscoveryScreenProps {
   navigation: any;
@@ -50,7 +51,13 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     );
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    const selectedAreaIds: string[] = selectedInterest ? [selectedInterest.name] : [];
+    const selectedSubcategoryIds: string[] = [
+      ...(selectedBranchId ? [selectedBranchId] : []),
+      ...selectedLeafIds,
+    ];
+    await setFocusAreaSelections({ selectedAreaIds, selectedSubcategoryIds });
     navigation.navigate('Integrations');
   };
 

@@ -458,42 +458,33 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                   <Text style={styles.connectedAccount}>Connected as {accountLabel}</Text>
                 ) : null}
               </View>
-              <View style={styles.buttonColumn}>
-                <TouchableOpacity
-                  style={styles.setupButton}
-                  onPress={() => item.provider && openSetupModal(item.provider, item.id)}
-                  disabled={!item.provider}
-                >
-                  <Text style={styles.setupButtonText}>Setup</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.connectButton,
-                    connected && styles.connectedButton,
-                  ]}
-                  disabled={isBusy}
-                  onPress={() => {
-                    if (item.provider) {
-                      handleProviderConnect(item.id, item.provider, connected);
-                      return;
-                    }
-                    if (phoneIntegrationId) {
-                      handlePhoneConnect(phoneIntegrationId, connected);
-                      return;
-                    }
-                    handleConnectWithChecks(item.id, item.connectionType);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  {isBusy ? (
-                    <Text style={styles.connectText}>Working...</Text>
-                  ) : connected ? (
-                    <Text style={styles.connectedText}>Disconnect</Text>
-                  ) : (
-                    <Text style={styles.connectText}>Authorize</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={[
+                  styles.connectButton,
+                  connected && styles.connectedButton,
+                ]}
+                disabled={isBusy}
+                onPress={() => {
+                  if (item.provider) {
+                    handleProviderConnect(item.id, item.provider, connected);
+                    return;
+                  }
+                  if (phoneIntegrationId) {
+                    handlePhoneConnect(phoneIntegrationId, connected);
+                    return;
+                  }
+                  handleConnectWithChecks(item.id, item.connectionType);
+                }}
+                activeOpacity={0.7}
+              >
+                {isBusy ? (
+                  <Text style={styles.connectText}>Working...</Text>
+                ) : connected ? (
+                  <Text style={styles.connectedText}>Disconnect</Text>
+                ) : (
+                  <Text style={styles.connectText}>Authorize</Text>
+                )}
+              </TouchableOpacity>
             </View>
           );
         })}
@@ -698,27 +689,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primary,
     marginTop: 4,
-  },
-  buttonColumn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 116,
-  },
-  setupButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundAlt,
-    marginBottom: spacing.xs,
-    minWidth: 106,
-    alignItems: 'center',
-  },
-  setupButtonText: {
-    ...typography.bodyS,
-    color: colors.textSecondary,
-    fontWeight: '600',
   },
   connectButton: {
     paddingHorizontal: spacing.md,
