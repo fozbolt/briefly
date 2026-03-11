@@ -107,7 +107,7 @@ function normalizeSymbols(symbols: string[]): string[] {
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 
 const FALLBACK_SNAPSHOT: MarketSnapshot = {
-  total: '$42,850.40',
+  total: 'Your assets averaged +0.00% today',
   change: '+0.00%',
   stocks: [
     { name: 'S&P 500', change: '+0.00%', positive: true },
@@ -153,9 +153,11 @@ async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
     return Number.isNaN(parsed) ? acc : acc + parsed;
   }, 0);
 
+  const avgChange = rows.length ? totalChange / rows.length : 0;
+
   return {
-    total: '$42,850.40',
-    change: `${totalChange >= 0 ? '+' : ''}${(rows.length ? totalChange / rows.length : 0).toFixed(2)}%`,
+    total: `Your assets averaged ${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(2)}% today`,
+    change: `${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(2)}%`,
     stocks: rows.slice(0, 6),
   };
 }
