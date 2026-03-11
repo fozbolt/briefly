@@ -101,41 +101,65 @@ function normalizeSymbols(symbols: string[]): string[] {
   return cleaned.slice(0, 6);
 }
 
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+
+const FALLBACK_SNAPSHOT: MarketSnapshot = {
+  total: '$42,850.40',
+  change: '+0.00%',
+  stocks: [
+    { name: 'S&P 500', change: '+0.00%', positive: true },
+    { name: 'NASDAQ', change: '+0.00%', positive: true },
+    { name: 'BTC/USD', change: '+0.00%', positive: true },
+  ],
+};
+
+async function fetchViaBackend(symbols: string[]): Promise<MarketSnapshot> {
+  const params = symbols.length > 0 ? `?symbols=${symbols.join(',')}` : '';
+  return fetchJson<MarketSnapshot>(`${API_BASE_URL}/finance/portfolio${params}`);
+}
+
+async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
+  const data = await fetchJson<YahooQuoteResponse>(
+    `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(',')}`
+  );
+
+  const rows = (data.quoteResponse?.result ?? []).map((item) => {
+    const pct = item.regularMarketChangePercent ?? 0;
+    return {
+      name: item.shortName ?? item.symbol ?? 'Market',
+      change: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`,
+      positive: pct >= 0,
+    };
+  });
+
+  const totalChange = rows.reduce((acc, row) => {
+    const parsed = Number(row.change.replace('%', ''));
+    return Number.isNaN(parsed) ? acc : acc + parsed;
+  }, 0);
+
+  return {
+    total: '$42,850.40',
+    change: `${totalChange >= 0 ? '+' : ''}${(rows.length ? totalChange / rows.length : 0).toFixed(2)}%`,
+    stocks: rows.slice(0, 6),
+  };
+}
+
 export async function fetchMarketSnapshot(symbols: string[] = ['^GSPC', '^IXIC', 'BTC-USD']): Promise<MarketSnapshot> {
   const targetSymbols = normalizeSymbols(symbols);
+
+  // Prefer backend (no CORS issues) when available
+  if (API_BASE_URL) {
+    try {
+      return await fetchViaBackend(targetSymbols);
+    } catch {
+      // Backend unavailable — try Yahoo directly as fallback
+    }
+  }
+
+  // Direct Yahoo Finance (works on native, may fail on web due to CORS)
   try {
-    const data = await fetchJson<YahooQuoteResponse>(
-      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${targetSymbols.join(',')}`
-    );
-
-    const rows = (data.quoteResponse?.result ?? []).map((item) => {
-      const pct = item.regularMarketChangePercent ?? 0;
-      return {
-        name: item.shortName ?? item.symbol ?? 'Market',
-        change: `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`,
-        positive: pct >= 0,
-      };
-    });
-
-    const totalChange = rows.reduce((acc, row) => {
-      const parsed = Number(row.change.replace('%', ''));
-      return Number.isNaN(parsed) ? acc : acc + parsed;
-    }, 0);
-
-    return {
-      total: '$42,850.40',
-      change: `${totalChange >= 0 ? '+' : ''}${(rows.length ? totalChange / rows.length : 0).toFixed(2)}%`,
-      stocks: rows.slice(0, 6),
-    };
+    return await fetchViaYahoo(targetSymbols);
   } catch {
-    return {
-      total: '$42,850.40',
-      change: '+0.00%',
-      stocks: [
-        { name: 'S&P 500', change: '+0.00%', positive: true },
-        { name: 'NASDAQ', change: '+0.00%', positive: true },
-        { name: 'BTC/USD', change: '+0.00%', positive: true },
-      ],
-    };
+    return FALLBACK_SNAPSHOT;
   }
 }
