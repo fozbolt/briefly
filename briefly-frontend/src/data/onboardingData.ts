@@ -628,8 +628,8 @@ export const integrationOptions: IntegrationOption[] = [
   },
   {
     id: 'messenger',
-    title: 'Facebook Messenger',
-    description: 'Add unread Messenger conversations to the digest social inbox.',
+    title: 'Facebook Page Messenger',
+    description: 'Add unread conversations from a connected Facebook Page Messenger inbox.',
     emoji: '🟦',
     color: '#0084FF',
     categories: ['all', 'social'],

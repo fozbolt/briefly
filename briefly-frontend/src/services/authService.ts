@@ -296,6 +296,12 @@ async function writeUsers(users: StoredUser[]): Promise<void> {
 
 async function persistSession(user: SessionUser): Promise<void> {
   await storageSetItem(SESSION_KEY, JSON.stringify(user));
+  try {
+    const notificationService = await import('./notificationService');
+    await notificationService.syncPriceAlertsWithBackend();
+  } catch {
+    // Keep auth resilient if notification sync is unavailable.
+  }
 }
 
 async function registerLocal(payload: RegisterPayload): Promise<AuthResult> {
@@ -621,6 +627,39 @@ export async function getCurrentAuthToken(): Promise<string | null> {
   return profile?.token ?? null;
 }
 
+export async function updateCurrentUserProfile(
+  patch: { fullName?: string }
+): Promise<SessionUser | null> {
+  const current = await getCurrentUserProfile();
+  if (!current) {
+    return null;
+  }
+
+  const nextFullName =
+    typeof patch.fullName === 'string' && patch.fullName.trim().length > 0
+      ? patch.fullName.trim()
+      : current.fullName;
+
+  const nextSession: SessionUser = {
+    ...current,
+    fullName: nextFullName,
+  };
+  await persistSession(nextSession);
+
+  const users = await readUsers();
+  const normalizedCurrentEmail = normalizeEmail(current.email);
+  const nextUsers = users.map((user) =>
+    normalizeEmail(user.email) === normalizedCurrentEmail
+      ? { ...user, fullName: nextFullName ?? user.fullName }
+      : user
+  );
+  if (nextUsers.length !== users.length || nextUsers.some((item, index) => item !== users[index])) {
+    await writeUsers(nextUsers);
+  }
+
+  return nextSession;
+}
+
 export function getPreferredDisplayName(user: SessionUser | null): string {
   if (!user) {
     return 'there';
@@ -661,10 +700,29 @@ async function clearSensitiveAppDataOnLogout(): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  await Promise.all([
-    storageRemoveItem(SESSION_KEY),
-    clearSensitiveAppDataOnLogout(),
-  ]);
+  try {
+    const notificationService = await import('./notificationService');
+    await notificationService.unregisterPriceAlertsForLogout();
+  } catch {
+    // Keep logout path resilient if notification cleanup fails.
+  }
+
+  await storageRemoveItem(SESSION_KEY);
+  await clearSensitiveAppDataOnLogout();
+}
+
+export async function deleteCurrentAccount(): Promise<void> {
+  const current = await getCurrentUserProfile();
+  if (!current) {
+    await logout();
+    return;
+  }
+
+  const normalizedEmail = normalizeEmail(current.email);
+  const users = await readUsers();
+  const nextUsers = users.filter((user) => normalizeEmail(user.email) !== normalizedEmail);
+  await writeUsers(nextUsers);
+  await logout();
 }
 
 export async function clearLocalAuthDataForTests(): Promise<void> {

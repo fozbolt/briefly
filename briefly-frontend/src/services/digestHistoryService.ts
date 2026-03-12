@@ -8,6 +8,8 @@ const DIGEST_HISTORY_KEY = 'briefly.digest.history.v1';
 const RETENTION_DAYS = 30;
 const FREE_LLM_MODEL = process.env.EXPO_PUBLIC_FREE_LLM_MODEL ?? 'openai-fast';
 const FREE_LLM_BASE = process.env.EXPO_PUBLIC_FREE_LLM_BASE ?? 'https://text.pollinations.ai';
+const RECOMMENDATION_FETCH_TIMEOUT_MS = 4500;
+const RECOMMENDATION_LLM_TIMEOUT_MS = 4000;
 
 type DigestEventType = 'snapshot' | 'open' | 'click' | 'save';
 
@@ -30,6 +32,7 @@ export interface RecommendationCandidate {
   title: string;
   subtitle: string;
   interest: string;
+  categoryId?: string;
   url?: string;
 }
 
@@ -170,10 +173,10 @@ function heuristicRecommend(
     return { candidate, score };
   });
 
-  const selected = scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map((item) => item.candidate);
+  const selected = pickDiversifiedCandidates(
+    scored.sort((a, b) => b.score - a.score).map((item) => item.candidate),
+    3
+  );
 
   return selected.map((item, index) => ({
     id: item.id,
@@ -224,13 +227,83 @@ function parseModelRecommendations(text: string, candidates: RecommendationCandi
     if (mapped.length === 0) {
       return null;
     }
-    return mapped
+    const ranked = mapped
       .sort((a, b) => a.rank - b.rank)
       .slice(0, 3)
       .map(({ rank: _rank, ...rest }) => rest);
+    return ensureRecommendationDiversity(ranked, candidates);
   } catch {
     return null;
   }
+}
+
+function pickDiversifiedCandidates(
+  orderedCandidates: RecommendationCandidate[],
+  limit: number
+): RecommendationCandidate[] {
+  const picked: RecommendationCandidate[] = [];
+  const usedCategories = new Set<string>();
+
+  orderedCandidates.forEach((candidate) => {
+    if (picked.length >= limit) {
+      return;
+    }
+    const categoryKey = candidate.categoryId ?? candidate.interest;
+    if (usedCategories.has(categoryKey)) {
+      return;
+    }
+    usedCategories.add(categoryKey);
+    picked.push(candidate);
+  });
+
+  orderedCandidates.forEach((candidate) => {
+    if (picked.length >= limit) {
+      return;
+    }
+    if (picked.some((item) => item.id === candidate.id)) {
+      return;
+    }
+    picked.push(candidate);
+  });
+
+  return picked.slice(0, limit);
+}
+
+function ensureRecommendationDiversity(
+  recommendations: Recommendation[],
+  candidates: RecommendationCandidate[]
+): Recommendation[] {
+  if (recommendations.length <= 1) {
+    return recommendations;
+  }
+
+  const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
+  const availableCategoryCount = new Set(
+    candidates.map((candidate) => candidate.categoryId ?? candidate.interest)
+  ).size;
+  if (availableCategoryCount <= 1) {
+    return recommendations;
+  }
+
+  const current = recommendations
+    .map((recommendation) => candidateById.get(recommendation.id))
+    .filter((item): item is RecommendationCandidate => Boolean(item));
+  const remaining = candidates.filter(
+    (candidate) => !current.some((item) => item.id === candidate.id)
+  );
+  const diversified = pickDiversifiedCandidates([...current, ...remaining], recommendations.length);
+
+  if (diversified.length === recommendations.length) {
+    return diversified.map((candidate) => ({
+      id: candidate.id,
+      title: candidate.title,
+      subtitle: candidate.subtitle,
+      interest: candidate.interest,
+      url: candidate.url,
+    }));
+  }
+
+  return recommendations;
 }
 
 async function generateWithBri(
@@ -252,15 +325,21 @@ async function generateWithBri(
   ].join('\n');
 
   try {
-    const response = await fetch(
-      `${FREE_LLM_BASE}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(FREE_LLM_MODEL)}`,
-      { method: 'GET', headers: { Accept: 'text/plain' } }
-    );
-    if (!response.ok) {
-      return null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), RECOMMENDATION_LLM_TIMEOUT_MS);
+    try {
+      const response = await fetch(
+        `${FREE_LLM_BASE}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(FREE_LLM_MODEL)}`,
+        { method: 'GET', headers: { Accept: 'text/plain' }, signal: controller.signal }
+      );
+      if (!response.ok) {
+        return null;
+      }
+      const text = await response.text();
+      return parseModelRecommendations(text, candidates);
+    } finally {
+      clearTimeout(timeout);
     }
-    const text = await response.text();
-    return parseModelRecommendations(text, candidates);
   } catch {
     return null;
   }
@@ -283,28 +362,34 @@ async function inferCategoriesWithBri(
   ].join('\n');
 
   try {
-    const response = await fetch(
-      `${FREE_LLM_BASE}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(FREE_LLM_MODEL)}`,
-      { method: 'GET', headers: { Accept: 'text/plain' } }
-    );
-    if (!response.ok) {
-      return null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), RECOMMENDATION_LLM_TIMEOUT_MS);
+    try {
+      const response = await fetch(
+        `${FREE_LLM_BASE}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(FREE_LLM_MODEL)}`,
+        { method: 'GET', headers: { Accept: 'text/plain' }, signal: controller.signal }
+      );
+      if (!response.ok) {
+        return null;
+      }
+      const text = await response.text();
+      const start = text.indexOf('{');
+      const end = text.lastIndexOf('}');
+      if (start === -1 || end === -1 || end <= start) {
+        return null;
+      }
+      const parsed = JSON.parse(text.slice(start, end + 1)) as { categoryIds?: unknown };
+      if (!Array.isArray(parsed.categoryIds)) {
+        return null;
+      }
+      const allowed = new Set(availableCategories.map((c) => c.id));
+      const picked = parsed.categoryIds
+        .filter((id): id is string => typeof id === 'string' && allowed.has(id))
+        .slice(0, 6);
+      return picked.length > 0 ? picked : null;
+    } finally {
+      clearTimeout(timeout);
     }
-    const text = await response.text();
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start === -1 || end === -1 || end <= start) {
-      return null;
-    }
-    const parsed = JSON.parse(text.slice(start, end + 1)) as { categoryIds?: unknown };
-    if (!Array.isArray(parsed.categoryIds)) {
-      return null;
-    }
-    const allowed = new Set(availableCategories.map((c) => c.id));
-    const picked = parsed.categoryIds
-      .filter((id): id is string => typeof id === 'string' && allowed.has(id))
-      .slice(0, 6);
-    return picked.length > 0 ? picked : null;
   } catch {
     return null;
   }
@@ -336,7 +421,10 @@ function inferCategoriesHeuristic(
   if (sorted.length > 0) {
     return sorted;
   }
-  return availableCategories.slice(0, 3).map((item) => item.id);
+  return [...availableCategories]
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 4)
+    .map((item) => item.id);
 }
 
 async function fetchCandidatesForCategories(
@@ -344,12 +432,19 @@ async function fetchCandidatesForCategories(
 ): Promise<RecommendationCandidate[]> {
   const jobs = categories.map(async (category) => {
     const subreddits = category.sourceSubreddits.slice(0, 2);
-    const subreddit = subreddits[0] || 'worldnews';
     try {
-      const listing = await fetchJson<RedditListing>(
-        `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/top.json?limit=15&t=day`
+      const listings = await Promise.all(
+        (subreddits.length > 0 ? subreddits : ['worldnews']).map((subreddit) =>
+          fetchJson<RedditListing>(
+            `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/top.json?limit=15&t=day`,
+            undefined,
+            RECOMMENDATION_FETCH_TIMEOUT_MS
+          ).catch(() => ({ data: { children: [] } }))
+        )
       );
-      return (listing.data?.children ?? [])
+
+      return listings
+        .flatMap((listing) => listing.data?.children ?? [])
         .map((entry) => entry.data)
         .filter((data): data is NonNullable<typeof data> => Boolean(data?.id && data?.title))
         .slice(0, Math.max(6, category.quantity * 4))
@@ -357,7 +452,10 @@ async function fetchCandidatesForCategories(
           id: `cat:${category.id}:${item.id ?? index}`,
           title: item.title ?? 'News',
           subtitle: (item.selftext ?? 'Open to read full article.').slice(0, 120),
-          interest: category.name.toUpperCase().slice(0, 24),
+          interest: item.subreddit
+            ? `${category.name.toUpperCase().slice(0, 16)} · ${item.subreddit.toUpperCase().slice(0, 12)}`
+            : category.name.toUpperCase().slice(0, 24),
+          categoryId: category.id,
           url: item.permalink ? `https://www.reddit.com${item.permalink}` : undefined,
         }));
     } catch {
@@ -394,13 +492,14 @@ export async function generateRecommendedForUserByCategory(
   availableCategories: NewsCategoryPreference[],
   fallbackRecommendations: Recommendation[],
 ): Promise<Recommendation[]> {
-  if (availableCategories.length === 0) {
+  const activeCategories = availableCategories.filter((item) => item.quantity > 0);
+  if (activeCategories.length === 0) {
     return fallbackRecommendations.slice(0, 3);
   }
   const history = await getDigestHistory(userKey);
-  const inferred = (await inferCategoriesWithBri(history, availableCategories)) ??
-    inferCategoriesHeuristic(history, availableCategories);
-  const selectedCategories = availableCategories.filter((item) => inferred.includes(item.id));
+  const inferred = (await inferCategoriesWithBri(history, activeCategories)) ??
+    inferCategoriesHeuristic(history, activeCategories);
+  const selectedCategories = activeCategories.filter((item) => inferred.includes(item.id));
   const candidates = await fetchCandidatesForCategories(selectedCategories);
   if (candidates.length === 0) {
     return generateRecommendedForUser(userKey, [], fallbackRecommendations);

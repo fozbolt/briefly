@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { HomeTopBar, GreetingSection, DigestTabBar } from '../../components/home';
 import {
@@ -28,7 +29,6 @@ import {
   DailyWisdomWidget,
   RandomFactWidget,
 } from '../../components/widgets';
-import { mockBook, mockCareerTip, mockDigestTabs } from '../../data/mockData';
 import { fetchMarketSnapshot } from '../../services/marketService';
 import {
   fetchDigestSignals,
@@ -47,7 +47,14 @@ import {
   getSelectedPortfolioSymbols,
   getTemperatureUnit,
   getWeatherLocations,
+  getWidgetLayoutPreferences,
+  getWidgetOrderPreferences,
   setWeatherLocations,
+  type FocusAreaSelections,
+  type NewsCategoryPreference,
+  type QuoteFactPreferences,
+  type WidgetPreferenceKey,
+  type WidgetLayoutPreferences,
   type TemperatureUnit,
 } from '../../services/preferencesService';
 import {
@@ -66,8 +73,8 @@ import {
   type PersonalizedNewsSection,
 } from '../../services/personalizedNewsService';
 import {
-  fetchDailyWisdom,
-  fetchRandomFact,
+  fetchDailyWisdomList,
+  fetchRandomFactList,
   type RandomFactItem,
   type WisdomQuote,
 } from '../../services/wisdomFactService';
@@ -82,6 +89,7 @@ import {
   recordDigestSnapshot,
   trackDigestEvent,
 } from '../../services/digestHistoryService';
+import { useAppPalette } from '../../theme/useAppPalette';
 import type {
   Book,
   CareerTip,
@@ -114,18 +122,10 @@ const LOCATION_POOL = [
   'Madrid',
 ];
 const MAX_WEATHER_LOCATIONS = 5;
+const DIGEST_TABS = ['Digest', 'News', 'Finance', 'Social apps'] as const;
+type DigestTab = (typeof DIGEST_TABS)[number];
 
-const FALLBACK_WEATHER: Weather[] = [
-  {
-    location: 'Ljubljana',
-    temp: 22,
-    unit: 'C',
-    condition: 'Partly Cloudy',
-    description: 'Averaged from 2 sources.',
-    icon: '⛅',
-    sourceCount: 2,
-  },
-];
+const FALLBACK_WEATHER: Weather[] = [];
 
 const FALLBACK_PORTFOLIO: Portfolio = {
   total: '$42,850.40',
@@ -180,10 +180,226 @@ const FALLBACK_FACT: RandomFactItem = {
   icon: 'bulb-outline',
 };
 
+const FALLBACK_BOOK: Book = {
+  title: 'Atomic Habits',
+  readTime: '12 min read summary',
+  image:
+    'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=200&h=280&fit=crop',
+};
+
+const FALLBACK_CAREER_TIP: CareerTip = {
+  title: 'Design your day around one high-value task',
+  readTime: '3 min read',
+  tag: 'PRO TIP',
+};
+
+const DEFAULT_WIDGET_LAYOUT: WidgetLayoutPreferences = {
+  morningBriefing: true,
+  dailyPulse: true,
+  threeThings: true,
+  personalizedNews: true,
+  emailDigest: true,
+  upcomingTasks: true,
+  unreadMessages: true,
+  socialPulse: true,
+  financeOverview: true,
+  knowledgeLearning: true,
+  careerProductivity: true,
+  recommendations: true,
+  quoteOfDay: true,
+  dailyFact: true,
+};
+const DEFAULT_WIDGET_ORDER: WidgetPreferenceKey[] = [
+  'dailyPulse',
+  'morningBriefing',
+  'threeThings',
+  'personalizedNews',
+  'quoteOfDay',
+  'dailyFact',
+  'upcomingTasks',
+  'emailDigest',
+  'unreadMessages',
+  'socialPulse',
+  'financeOverview',
+  'knowledgeLearning',
+  'careerProductivity',
+  'recommendations',
+];
+
+function estimateWordMinutes(value: string, wordsPerMinute = 180): number {
+  const wordCount = value.trim().split(/\s+/).filter(Boolean).length;
+  if (wordCount === 0) {
+    return 0;
+  }
+  return Math.max(1, Math.ceil(wordCount / wordsPerMinute));
+}
+
+function estimateDigestReadTime(input: {
+  showNews: boolean;
+  showSocial: boolean;
+  showFinance: boolean;
+  widgetLayout: WidgetLayoutPreferences;
+  weatherCards: Weather[];
+  morningBriefing: MorningBriefingData;
+  signals: Signal[];
+  personalizedNewsSections: PersonalizedNewsSection[];
+  wisdomItems: WisdomQuote[];
+  randomFacts: RandomFactItem[];
+  showWisdomWidget: boolean;
+  showFactWidget: boolean;
+  tasks: Task[];
+  emails: Email[];
+  unreadMessages: UnreadMessage[];
+  socialPulse: SocialPulse;
+  recommendations: Recommendation[];
+  learningBook: Book;
+  careerTip: CareerTip;
+}): number {
+  let total = 0;
+
+  if (input.showNews) {
+    if (input.widgetLayout.dailyPulse && input.weatherCards.length > 0) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.weatherCards
+            .map(
+              (weather) =>
+                `${weather.location ?? ''} ${weather.condition} ${weather.description}`
+            )
+            .join(' '),
+          220
+        )
+      );
+    }
+    if (input.widgetLayout.morningBriefing) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          `${input.morningBriefing.heading} ${input.morningBriefing.body} ${input.morningBriefing.primaryChipLabel} ${input.morningBriefing.secondaryChipLabel}`,
+          220
+        )
+      );
+    }
+    if (input.widgetLayout.threeThings) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.signals.map((item) => `${item.title} ${item.description}`).join(' '),
+          180
+        )
+      );
+    }
+    if (input.widgetLayout.personalizedNews) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.personalizedNewsSections
+            .map((section) =>
+              section.items.map((item) => `${section.title} ${item.title} ${item.summary}`).join(' ')
+            )
+            .join(' '),
+          190
+        )
+      );
+    }
+    if (input.widgetLayout.quoteOfDay && input.showWisdomWidget) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.wisdomItems.map((item) => `${item.quote} ${item.author} ${item.category}`).join(' '),
+          170
+        )
+      );
+    }
+    if (input.widgetLayout.dailyFact && input.showFactWidget) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.randomFacts.map((item) => `${item.title} ${item.body}`).join(' '),
+          180
+        )
+      );
+    }
+    if (input.widgetLayout.recommendations) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.recommendations.map((item) => `${item.title} ${item.subtitle}`).join(' '),
+          190
+        )
+      );
+    }
+  }
+
+  if (input.showSocial) {
+    if (input.widgetLayout.upcomingTasks) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.tasks.map((item) => `${item.title} ${item.subtitle} ${item.time}`).join(' '),
+          220
+        )
+      );
+    }
+    if (input.widgetLayout.emailDigest) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.emails.map((item) => `${item.title} ${item.sender} ${item.preview}`).join(' '),
+          220
+        )
+      );
+    }
+    if (input.widgetLayout.unreadMessages) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          input.unreadMessages
+            .map((item) => `${item.platform} ${item.sender} ${item.preview}`)
+            .join(' '),
+          220
+        )
+      );
+    }
+    if (input.widgetLayout.socialPulse) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(
+          `${input.socialPulse.twitter.text} ${input.socialPulse.linkedin.text}`,
+          220
+        )
+      );
+    }
+  }
+
+  if (input.showFinance) {
+    if (input.widgetLayout.financeOverview) {
+      total += 1;
+    }
+    if (input.widgetLayout.knowledgeLearning) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(`${input.learningBook.title} ${input.learningBook.readTime}`, 220)
+      );
+    }
+    if (input.widgetLayout.careerProductivity) {
+      total += Math.max(
+        1,
+        estimateWordMinutes(`${input.careerTip.title} ${input.careerTip.readTime}`, 220)
+      );
+    }
+  }
+
+  return Math.max(1, total);
+}
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
+  const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
   const [historyUserKey, setHistoryUserKey] = useState('guest');
-  const [selectedTab, setSelectedTab] = useState<'Digest' | 'News' | 'Finance' | 'Social apps'>('Digest');
+  const [selectedTab, setSelectedTab] = useState<DigestTab>('Digest');
   const [portfolio, setPortfolio] = useState<Portfolio>(FALLBACK_PORTFOLIO);
   const [signals, setSignals] = useState<Signal[]>([]);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
@@ -191,27 +407,43 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [emails, setEmails] = useState<Email[]>([]);
   const [unreadMessages, setUnreadMessages] = useState<UnreadMessage[]>([]);
   const [tasks, setTasks] = useState<Task[]>(FALLBACK_TASKS);
-  const [weatherLocations, setWeatherLocationsState] = useState<string[]>(['Ljubljana', 'London']);
+  const [weatherLocations, setWeatherLocationsState] = useState<string[]>([]);
   const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('C');
   const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
-  const [focusAreaNames, setFocusAreaNames] = useState<string[]>([]);
+  const [newsCategoryPreferences, setNewsCategoryPreferencesState] = useState<NewsCategoryPreference[]>([]);
+  const [focusAreaSelections, setFocusAreaSelectionsState] = useState<FocusAreaSelections>({
+    selectedAreaIds: [],
+    selectedSubcategoryIds: [],
+  });
+  const [quoteFactPreferences, setQuoteFactPreferencesState] = useState<QuoteFactPreferences>({
+    quoteCategories: [],
+    factCategories: [],
+    quotesPerDay: 1,
+    factsPerDay: 1,
+  });
   const [scheduleSummary, setScheduleSummary] = useState('Updates daily at 08:30 AM');
   const [weatherCards, setWeatherCards] = useState<Weather[]>(FALLBACK_WEATHER);
   const [morningBriefing, setMorningBriefing] =
     useState<MorningBriefingData>(FALLBACK_MORNING_BRIEFING);
   const [personalizedNewsSections, setPersonalizedNewsSections] =
     useState<PersonalizedNewsSection[]>([]);
-  const [wisdom, setWisdom] = useState<WisdomQuote>(FALLBACK_WISDOM);
-  const [randomFact, setRandomFact] = useState<RandomFactItem>(FALLBACK_FACT);
+  const [wisdomItems, setWisdomItems] = useState<WisdomQuote[]>([FALLBACK_WISDOM]);
+  const [randomFacts, setRandomFacts] = useState<RandomFactItem[]>([FALLBACK_FACT]);
   const [showWisdomWidget, setShowWisdomWidget] = useState(true);
   const [showFactWidget, setShowFactWidget] = useState(true);
-  const [learningBook, setLearningBook] = useState<Book>(mockBook);
-  const [careerTip, setCareerTip] = useState<CareerTip>(mockCareerTip);
+  const [widgetLayout, setWidgetLayout] =
+    useState<WidgetLayoutPreferences>(DEFAULT_WIDGET_LAYOUT);
+  const [widgetOrder, setWidgetOrder] =
+    useState<WidgetPreferenceKey[]>(DEFAULT_WIDGET_ORDER);
+  const [learningBook, setLearningBook] = useState<Book>(FALLBACK_BOOK);
+  const [careerTip, setCareerTip] = useState<CareerTip>(FALLBACK_CAREER_TIP);
   const [savedItemIds, setSavedItemIds] = useState<string[]>([]);
   const [locationPickerVisible, setLocationPickerVisible] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [bootstrapReady, setBootstrapReady] = useState(false);
+  const refreshRequestId = useRef(0);
 
   const availableLocations = useMemo(() => {
     return buildAvailableLocationOptions(LOCATION_POOL, weatherLocations, locationQuery);
@@ -230,33 +462,74 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     [weatherLocations, normalizedLocationQuery]
   );
 
+  const newsPreferencesKey = useMemo(
+    () =>
+      JSON.stringify(
+        newsCategoryPreferences.map((item) => ({
+          id: item.id,
+          quantity: item.quantity,
+        }))
+      ),
+    [newsCategoryPreferences]
+  );
+
+  const quoteFactPreferencesKey = useMemo(
+    () =>
+      JSON.stringify({
+        quoteCategories: quoteFactPreferences.quoteCategories,
+        factCategories: quoteFactPreferences.factCategories,
+        quotesPerDay: quoteFactPreferences.quotesPerDay,
+        factsPerDay: quoteFactPreferences.factsPerDay,
+      }),
+    [quoteFactPreferences]
+  );
+
+  const focusAreaSelectionsKey = useMemo(
+    () => JSON.stringify(focusAreaSelections),
+    [focusAreaSelections]
+  );
+
   const reloadSavedIds = async () => {
     const saved = await getSavedItems();
     setSavedItemIds(saved.map((item) => item.id));
   };
 
   const loadPreferences = async () => {
-    const [unit, locations, symbols, schedule, focusAreas, quoteFact] = await Promise.all([
+    const [unit, locations, symbols, schedule, focusAreas, quoteFact, savedWidgetLayout, savedWidgetOrder, newsPreferences] = await Promise.all([
       getTemperatureUnit(),
       getWeatherLocations(),
       getSelectedPortfolioSymbols(),
       getDigestSchedule(),
       getFocusAreaSelections(),
       getQuoteFactPreferences(),
+      getWidgetLayoutPreferences(),
+      getWidgetOrderPreferences(),
+      getNewsCategoryPreferences(),
     ]);
     setTemperatureUnitState(unit);
     setWeatherLocationsState(locations);
     setSelectedPortfolioSymbols(symbols);
     setScheduleSummary(buildDigestScheduleSummary(schedule));
-    setFocusAreaNames(focusAreas.selectedAreaIds);
+    setFocusAreaSelectionsState(focusAreas);
+    setQuoteFactPreferencesState(quoteFact);
+    setNewsCategoryPreferencesState(newsPreferences);
     setShowWisdomWidget(quoteFact.quoteCategories.length > 0 && quoteFact.quotesPerDay > 0);
     setShowFactWidget(quoteFact.factCategories.length > 0 && quoteFact.factsPerDay > 0);
+    setWidgetLayout(savedWidgetLayout);
+    setWidgetOrder(savedWidgetOrder);
   };
 
-  const loadDigestData = async (tab: 'Digest' | 'News' | 'Finance' | 'Social apps') => {
+  const loadDigestData = async (tab: DigestTab, forceRefresh = false) => {
+    const requestId = refreshRequestId.current + 1;
+    refreshRequestId.current = requestId;
     setIsRefreshing(true);
     setLoadError(null);
     try {
+      const shouldLoadNews = tab === 'Digest' || tab === 'News';
+      const shouldLoadSocial = tab === 'Digest' || tab === 'Social apps';
+      const shouldLoadFinance =
+        (tab === 'Digest' || tab === 'Finance') && selectedPortfolioSymbols.length > 0;
+
       const [
         marketData,
         signalData,
@@ -271,69 +544,108 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         wisdomData,
         factData,
         focusDrivenContent,
-        newsCategoryPreferences,
       ] =
         await Promise.all([
-          fetchMarketSnapshot(selectedPortfolioSymbols),
-          fetchDigestSignals(tab),
-          fetchSocialPulse(),
-          fetchRecommendations(),
-          Promise.all(
-            weatherLocations.map((location) => fetchAggregatedWeather(location, temperatureUnit))
-          ),
-          fetchConnectedEmails(),
-          fetchUnreadMessages(),
-          fetchUpcomingTasks(),
-          fetchMorningBriefingData(),
-          fetchPersonalizedNewsSections(),
-          fetchDailyWisdom(),
-          fetchRandomFact(),
-          fetchFocusDrivenContent(),
-          getNewsCategoryPreferences(),
+          shouldLoadFinance
+            ? fetchMarketSnapshot(selectedPortfolioSymbols, forceRefresh)
+            : Promise.resolve(null),
+          shouldLoadNews ? fetchDigestSignals(tab) : Promise.resolve([]),
+          shouldLoadSocial ? fetchSocialPulse() : Promise.resolve(null),
+          shouldLoadNews ? fetchRecommendations() : Promise.resolve([]),
+          shouldLoadNews
+            ? Promise.all(
+                weatherLocations.map((location) =>
+                  fetchAggregatedWeather(location, temperatureUnit, forceRefresh)
+                )
+              )
+            : Promise.resolve([]),
+          shouldLoadSocial ? fetchConnectedEmails(10) : Promise.resolve([]),
+          shouldLoadSocial ? fetchUnreadMessages(10) : Promise.resolve([]),
+          shouldLoadSocial ? fetchUpcomingTasks(10) : Promise.resolve([]),
+          shouldLoadNews ? fetchMorningBriefingData() : Promise.resolve(null),
+          shouldLoadNews
+            ? fetchPersonalizedNewsSections(newsCategoryPreferences)
+            : Promise.resolve([]),
+          shouldLoadNews
+            ? fetchDailyWisdomList(
+                quoteFactPreferences.quotesPerDay,
+                quoteFactPreferences.quoteCategories
+              )
+            : Promise.resolve([]),
+          shouldLoadNews
+            ? fetchRandomFactList(
+                quoteFactPreferences.factsPerDay,
+                quoteFactPreferences.factCategories
+              )
+            : Promise.resolve([]),
+          shouldLoadFinance ? fetchFocusDrivenContent() : Promise.resolve(null),
         ]);
 
-      setPortfolio(marketData);
-      setSignals(
-        signalData.map((item) => ({
+      if (marketData) {
+        setPortfolio(marketData);
+      }
+
+      if (shouldLoadNews) {
+        const normalizedSignals = signalData.map((item) => ({
           id: item.id,
           title: item.title,
           description: item.description,
           icon: item.icon,
           url: item.url,
-        }))
-      );
-      setSocialPulse({
-        twitter: socialData.twitter,
-        linkedin: socialData.linkedin,
-      });
-      const smartRecommendations = await generateRecommendedForUserByCategory(
-        historyUserKey,
-        newsCategoryPreferences,
-        recommendationData,
-      );
-      setRecommendations(smartRecommendations);
-      setWeatherCards(weatherData);
-      setEmails(emailData);
-      setUnreadMessages(unreadData);
-      setTasks(taskData.length > 0 ? taskData : FALLBACK_TASKS);
-      setMorningBriefing(briefingData);
-      setPersonalizedNewsSections(personalizedSectionsData);
-      setWisdom(wisdomData);
-      setRandomFact(factData);
-      setLearningBook(focusDrivenContent.book);
-      setCareerTip(focusDrivenContent.careerTip);
-      await recordDigestSnapshot(historyUserKey, {
-        tab,
-        signals: signalData.map((item) => ({
-          id: item.id,
-          title: item.title,
-          description: item.description,
-          icon: item.icon,
-          url: item.url,
-        })),
-        personalizedSections: personalizedSectionsData,
-        recommendations: smartRecommendations,
-      });
+        }));
+
+        setSignals(normalizedSignals);
+        setRecommendations(recommendationData);
+        setWeatherCards(weatherData);
+        setMorningBriefing(briefingData ?? FALLBACK_MORNING_BRIEFING);
+        setPersonalizedNewsSections(personalizedSectionsData);
+        setWisdomItems(wisdomData.length > 0 ? wisdomData : [FALLBACK_WISDOM]);
+        setRandomFacts(factData.length > 0 ? factData : [FALLBACK_FACT]);
+
+        await recordDigestSnapshot(historyUserKey, {
+          tab,
+          signals: normalizedSignals,
+          personalizedSections: personalizedSectionsData,
+          recommendations: recommendationData,
+        });
+
+        void (async () => {
+          try {
+            const smartRecommendations = await generateRecommendedForUserByCategory(
+              historyUserKey,
+              newsCategoryPreferences,
+              recommendationData
+            );
+            if (refreshRequestId.current !== requestId) {
+              return;
+            }
+            setRecommendations(smartRecommendations);
+          } catch {
+            // recommendation refinement should not block primary feed rendering
+          }
+        })();
+      }
+
+      if (shouldLoadNews && weatherLocations.length === 0) {
+        setWeatherCards([]);
+      }
+
+      if (shouldLoadSocial) {
+        if (socialData) {
+          setSocialPulse({
+            twitter: socialData.twitter,
+            linkedin: socialData.linkedin,
+          });
+        }
+        setEmails(emailData);
+        setUnreadMessages(unreadData);
+        setTasks(taskData.length > 0 ? taskData : FALLBACK_TASKS);
+      }
+
+      if (shouldLoadFinance && focusDrivenContent) {
+        setLearningBook(focusDrivenContent.book);
+        setCareerTip(focusDrivenContent.careerTip);
+      }
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load digest data. Tap to retry.');
     } finally {
@@ -385,9 +697,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
   const handleRemoveLocation = async (location: string) => {
     const next = weatherLocations.filter((item) => item !== location);
-    if (next.length === 0) {
-      return;
-    }
     setWeatherLocationsState(next);
     await setWeatherLocations(next);
   };
@@ -395,11 +704,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   useEffect(() => {
     let mounted = true;
     const bootstrap = async () => {
-      await Promise.all([loadPreferences(), reloadSavedIds()]);
-      const user = await getCurrentUserProfile();
+      const [, , user] = await Promise.all([
+        loadPreferences(),
+        reloadSavedIds(),
+        getCurrentUserProfile(),
+      ]);
       if (mounted) {
         setDisplayName(getPreferredDisplayName(user));
         setHistoryUserKey(user?.id ?? 'guest');
+        setBootstrapReady(true);
       }
     };
     bootstrap();
@@ -410,8 +723,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('focus', () => {
-      loadPreferences();
-      reloadSavedIds();
+      void (async () => {
+        const [, , user] = await Promise.all([
+          loadPreferences(),
+          reloadSavedIds(),
+          getCurrentUserProfile(),
+        ]);
+        setDisplayName(getPreferredDisplayName(user));
+        setHistoryUserKey(user?.id ?? 'guest');
+      })();
     });
     return unsubscribe;
     // navigation listener intentionally set once for focus refresh.
@@ -419,10 +739,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   }, [navigation]);
 
   useEffect(() => {
+    if (!bootstrapReady) {
+      return;
+    }
     loadDigestData(selectedTab);
     // selectedTab, weather prefs and selected symbols intentionally drive refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTab, weatherLocations, temperatureUnit, selectedPortfolioSymbols]);
+  }, [
+    bootstrapReady,
+    historyUserKey,
+    selectedTab,
+    weatherLocations,
+    temperatureUnit,
+    selectedPortfolioSymbols,
+    newsPreferencesKey,
+    quoteFactPreferencesKey,
+    focusAreaSelectionsKey,
+  ]);
 
   const hasFinanceInterest = selectedPortfolioSymbols.length > 0;
 
@@ -430,224 +763,262 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const showFinance = (selectedTab === 'Digest' || selectedTab === 'Finance') && hasFinanceInterest;
   const showFinanceEmpty = (selectedTab === 'Digest' || selectedTab === 'Finance') && !hasFinanceInterest;
   const showSocial = selectedTab === 'Digest' || selectedTab === 'Social apps';
+  const digestTabs = useMemo(
+    () => [
+      { value: 'Digest' as DigestTab, label: t('home.tabDigest') },
+      { value: 'News' as DigestTab, label: t('home.tabNews') },
+      { value: 'Finance' as DigestTab, label: t('home.tabFinance') },
+      { value: 'Social apps' as DigestTab, label: t('home.tabSocial') },
+    ],
+    [t]
+  );
+  const readingTimeMinutes = useMemo(
+    () =>
+      estimateDigestReadTime({
+        showNews,
+        showSocial,
+        showFinance,
+        widgetLayout,
+        weatherCards,
+        morningBriefing,
+        signals,
+        personalizedNewsSections,
+        wisdomItems,
+        randomFacts,
+        showWisdomWidget,
+        showFactWidget,
+        tasks,
+        emails,
+        unreadMessages,
+        socialPulse,
+        recommendations,
+        learningBook,
+        careerTip,
+      }),
+    [
+      careerTip,
+      emails,
+      learningBook,
+      morningBriefing,
+      personalizedNewsSections,
+      randomFacts,
+      recommendations,
+      showFactWidget,
+      showFinance,
+      showNews,
+      showSocial,
+      showWisdomWidget,
+      signals,
+      socialPulse,
+      tasks,
+      unreadMessages,
+      weatherCards,
+      widgetLayout,
+      wisdomItems,
+    ]
+  );
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <HomeTopBar
-        onNotifications={() => navigation?.navigate?.('NotificationSchedule', { context: 'app' })}
-        onSettings={() => navigation?.navigate?.('Settings')}
-      />
+  const renderWidget = (widgetKey: WidgetPreferenceKey): React.ReactNode => {
+    if (!widgetLayout[widgetKey]) {
+      return null;
+    }
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <GreetingSection userName={displayName} />
-
-        <DigestTabBar
-          tabs={mockDigestTabs}
-          selectedTab={selectedTab}
-          onTabSelect={(tab) => setSelectedTab(tab as 'Digest' | 'News' | 'Finance' | 'Social apps')}
-        />
-
-        {loadError && (
-          <TouchableOpacity style={styles.errorBanner} onPress={() => loadDigestData(selectedTab)}>
-            <Ionicons name="alert-circle" size={18} color={colors.error} />
-            <Text style={styles.errorBannerText} numberOfLines={2}>
-              {loadError}
-            </Text>
-            <Text style={styles.errorRetryText}>Retry</Text>
-          </TouchableOpacity>
-        )}
-
-        {showNews && (
-          <>
-            <DailyPulseWidget
-              weatherCards={weatherCards}
-              canAddLocation={weatherLocations.length < MAX_WEATHER_LOCATIONS}
-              onAddLocation={handleAddLocation}
-              onRefresh={() => loadDigestData(selectedTab)}
-              refreshing={isRefreshing}
-            />
-            <MorningBriefingWidget
-              heading={morningBriefing.heading}
-              body={morningBriefing.body}
-              primaryChipLabel={morningBriefing.primaryChipLabel}
-              secondaryChipLabel={morningBriefing.secondaryChipLabel}
-              onSecondaryChipPress={
-                morningBriefing.secondaryChipAction === 'configure-route'
-                  ? () => navigation?.navigate?.('Settings', { openCommuteRoute: true })
-                  : undefined
-              }
-            />
-            <ThreeThingsWidget
-              items={signals}
-              onOpenItem={(item) => {
-                void trackDigestEvent(historyUserKey, {
-                  type: 'open',
-                  section: 'three-things',
-                  itemId: `signal:${item.id}`,
-                  title: item.title,
-                  topic: selectedTab.toLowerCase(),
-                  url: item.url,
-                });
-              }}
-              onToggleSaveItem={(item) =>
-                handleToggleSaved({
-                  id: `signal:${item.id}`,
-                  type: 'NEWS',
-                  title: item.title,
-                  subtitle: item.description,
-                  color: '#2563EB',
-                  link: item.url,
-                })
-              }
-              isItemSaved={(item) => isSaved(`signal:${item.id}`)}
-            />
-            <PersonalizedNewsSectionsWidget
-              sections={personalizedNewsSections}
-              onOpenItem={(sectionId, item) => {
-                void trackDigestEvent(historyUserKey, {
-                  type: 'open',
-                  section: `news-section:${sectionId}`,
-                  itemId: `section:${sectionId}:${item.id}`,
-                  title: item.title,
-                  topic: sectionId,
-                  url: item.url,
-                });
-              }}
-            />
-            {showWisdomWidget && <DailyWisdomWidget wisdom={wisdom} />}
-            {showFactWidget && <RandomFactWidget fact={randomFact} />}
-          </>
-        )}
-
-        {showSocial && (
-          <>
-            <UpcomingTasksWidget
-              tasks={tasks}
-              onViewAll={() => {}}
-            />
-            <EmailSummariesWidget
-              emails={emails}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'widget:email-summaries',
-                  type: 'EMAIL DIGEST',
-                  title: 'Smart Email Summaries',
-                  subtitle: emails[0]?.title ?? 'Inbox summaries',
-                  color: '#1D4ED8',
-                })
-              }
-              saved={isSaved('widget:email-summaries')}
-            />
-            <UnreadMessagesWidget
-              messages={unreadMessages}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'widget:unread-messages',
-                  type: 'SOCIAL',
-                  title: 'Unread Messages',
-                  subtitle: unreadMessages[0]?.preview ?? 'Unread messages summary',
-                  color: '#0EA5E9',
-                })
-              }
-              saved={isSaved('widget:unread-messages')}
-            />
-            <SocialPulseWidget
-              socialPulse={socialPulse}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'widget:social-pulse',
-                  type: 'SOCIAL',
-                  title: 'Social Pulse',
-                  subtitle: socialPulse.twitter.text,
-                  color: '#06B6D4',
-                })
-              }
-              saved={isSaved('widget:social-pulse')}
-            />
-          </>
-        )}
-
-        {showFinance && (
-          <>
-            <FinanceWidget
-              portfolio={portfolio}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'finance:portfolio',
-                  type: 'FINANCE',
-                  title: portfolio.total,
-                  subtitle: portfolio.stocks.map((stock) => `${stock.name} ${stock.change}`).join(' • '),
-                  color: '#0EA5E9',
-                })
-              }
-              saved={isSaved('finance:portfolio')}
-            />
-            <KnowledgeLearningWidget
-              book={learningBook}
-              onOpenSource={() => {
-                void trackDigestEvent(historyUserKey, {
-                  type: 'open',
-                  section: 'knowledge-learning',
-                  itemId: 'knowledge:book',
-                  title: learningBook.title,
-                  topic: 'knowledge',
-                  url: learningBook.sourceUrl,
-                });
-              }}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'knowledge:book',
-                  type: 'BOOK',
-                  title: learningBook.title,
-                  subtitle: learningBook.readTime,
-                  image: learningBook.image,
-                  color: '#F59E0B',
-                  link: learningBook.sourceUrl,
-                })
-              }
-              saved={isSaved('knowledge:book')}
-            />
-            <CareerProductivityWidget
-              tip={careerTip}
-              onOpenSource={() => {
-                void trackDigestEvent(historyUserKey, {
-                  type: 'open',
-                  section: 'career-productivity',
-                  itemId: 'career:tip',
-                  title: careerTip.title,
-                  topic: 'career',
-                  url: careerTip.sourceUrl,
-                });
-              }}
-              onToggleSave={() =>
-                handleToggleSaved({
-                  id: 'career:tip',
-                  type: 'CAREER',
-                  title: careerTip.title,
-                  subtitle: careerTip.readTime,
-                  color: '#2563EB',
-                  link: careerTip.sourceUrl,
-                })
-              }
-              saved={isSaved('career:tip')}
-            />
-          </>
-        )}
-
-        {showFinanceEmpty && selectedTab === 'Finance' && (
-          <View style={styles.emptySection}>
-            <Ionicons name="briefcase-outline" size={32} color={colors.textMuted} />
-            <Text style={styles.emptySectionText}>
-              No financial assets selected. Add assets in Settings to see market data here.
-            </Text>
-          </View>
-        )}
-
-        {showNews && (
+    switch (widgetKey) {
+      case 'dailyPulse':
+        return showNews ? (
+          <DailyPulseWidget
+            weatherCards={weatherCards}
+            canAddLocation={weatherLocations.length < MAX_WEATHER_LOCATIONS}
+            onAddLocation={handleAddLocation}
+            onRefresh={() => loadDigestData(selectedTab, true)}
+            refreshing={isRefreshing}
+          />
+        ) : null;
+      case 'morningBriefing':
+        return showNews ? (
+          <MorningBriefingWidget
+            heading={morningBriefing.heading}
+            body={morningBriefing.body}
+            primaryChipLabel={morningBriefing.primaryChipLabel}
+            secondaryChipLabel={morningBriefing.secondaryChipLabel}
+            onSecondaryChipPress={
+              morningBriefing.secondaryChipAction === 'configure-route'
+                ? () => navigation?.navigate?.('Settings', { openCommuteRoute: true })
+                : undefined
+            }
+          />
+        ) : null;
+      case 'threeThings':
+        return showNews ? (
+          <ThreeThingsWidget
+            items={signals}
+            onOpenItem={(item) => {
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: 'three-things',
+                itemId: `signal:${item.id}`,
+                title: item.title,
+                topic: selectedTab.toLowerCase(),
+                url: item.url,
+              });
+            }}
+            onToggleSaveItem={(item) =>
+              handleToggleSaved({
+                id: `signal:${item.id}`,
+                type: 'NEWS',
+                title: item.title,
+                subtitle: item.description,
+                color: '#2563EB',
+                link: item.url,
+              })
+            }
+            isItemSaved={(item) => isSaved(`signal:${item.id}`)}
+          />
+        ) : null;
+      case 'personalizedNews':
+        return showNews ? (
+          <PersonalizedNewsSectionsWidget
+            sections={personalizedNewsSections}
+            onOpenItem={(sectionId, item) => {
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: `news-section:${sectionId}`,
+                itemId: `section:${sectionId}:${item.id}`,
+                title: item.title,
+                topic: sectionId,
+                url: item.url,
+              });
+            }}
+          />
+        ) : null;
+      case 'quoteOfDay':
+        return showNews && showWisdomWidget ? (
+          <DailyWisdomWidget
+            wisdomItems={wisdomItems}
+            onToggleSaveItem={(wisdom, index) =>
+              handleToggleSaved({
+                id: `wisdom:${wisdom.author}:${index}`,
+                type: 'QUOTE',
+                title: wisdom.quote,
+                subtitle: wisdom.category,
+                author: wisdom.author,
+                color: '#2563EB',
+              })
+            }
+            isItemSaved={(wisdom, index) => isSaved(`wisdom:${wisdom.author}:${index}`)}
+          />
+        ) : null;
+      case 'dailyFact':
+        return showNews && showFactWidget ? (
+          <RandomFactWidget
+            facts={randomFacts}
+            onToggleSaveItem={(fact, index) =>
+              handleToggleSaved({
+                id: `fact:${fact.title}:${index}`,
+                type: 'FACT',
+                title: fact.title,
+                subtitle: fact.body,
+                color: '#0EA5E9',
+              })
+            }
+            isItemSaved={(fact, index) => isSaved(`fact:${fact.title}:${index}`)}
+          />
+        ) : null;
+      case 'upcomingTasks':
+        return showSocial ? <UpcomingTasksWidget tasks={tasks} /> : null;
+      case 'emailDigest':
+        return showSocial ? <EmailSummariesWidget emails={emails} /> : null;
+      case 'unreadMessages':
+        return showSocial ? <UnreadMessagesWidget messages={unreadMessages} /> : null;
+      case 'socialPulse':
+        return showSocial ? (
+          <SocialPulseWidget
+            socialPulse={socialPulse}
+            onToggleSave={() =>
+              handleToggleSaved({
+                id: 'widget:social-pulse',
+                type: 'SOCIAL',
+                title: 'Social Pulse',
+                subtitle: socialPulse.twitter.text,
+                color: '#06B6D4',
+              })
+            }
+            saved={isSaved('widget:social-pulse')}
+          />
+        ) : null;
+      case 'financeOverview':
+        return showFinance ? (
+          <FinanceWidget
+            portfolio={portfolio}
+            onToggleSave={() =>
+              handleToggleSaved({
+                id: 'finance:portfolio',
+                type: 'FINANCE',
+                title: portfolio.total,
+                subtitle: portfolio.stocks.map((stock) => `${stock.name} ${stock.change}`).join(' • '),
+                color: '#0EA5E9',
+              })
+            }
+            saved={isSaved('finance:portfolio')}
+          />
+        ) : null;
+      case 'knowledgeLearning':
+        return showFinance ? (
+          <KnowledgeLearningWidget
+            book={learningBook}
+            onOpenSource={() => {
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: 'knowledge-learning',
+                itemId: 'knowledge:book',
+                title: learningBook.title,
+                topic: 'knowledge',
+                url: learningBook.sourceUrl,
+              });
+            }}
+            onToggleSave={() =>
+              handleToggleSaved({
+                id: 'knowledge:book',
+                type: 'BOOK',
+                title: learningBook.title,
+                subtitle: learningBook.readTime,
+                image: learningBook.image,
+                color: '#F59E0B',
+                link: learningBook.sourceUrl,
+              })
+            }
+            saved={isSaved('knowledge:book')}
+          />
+        ) : null;
+      case 'careerProductivity':
+        return showFinance ? (
+          <CareerProductivityWidget
+            tip={careerTip}
+            onOpenSource={() => {
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: 'career-productivity',
+                itemId: 'career:tip',
+                title: careerTip.title,
+                topic: 'career',
+                url: careerTip.sourceUrl,
+              });
+            }}
+            onToggleSave={() =>
+              handleToggleSaved({
+                id: 'career:tip',
+                type: 'CAREER',
+                title: careerTip.title,
+                subtitle: careerTip.readTime,
+                color: '#2563EB',
+                link: careerTip.sourceUrl,
+              })
+            }
+            saved={isSaved('career:tip')}
+          />
+        ) : null;
+      case 'recommendations':
+        return showNews ? (
           <RecommendationsWidget
             recommendations={recommendations}
             onOpenItem={(item) => {
@@ -672,20 +1043,80 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             }
             isItemSaved={(item) => isSaved(`recommendation:${item.id}`)}
           />
+        ) : null;
+      default:
+        return null;
+    }
+  };
+
+  const orderedWidgets = widgetOrder
+    .map((widgetKey) => ({ widgetKey, node: renderWidget(widgetKey) }))
+    .filter((entry) => Boolean(entry.node));
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <HomeTopBar
+        onNotifications={() => navigation?.navigate?.('NotificationSchedule', { context: 'app' })}
+        onSettings={() => navigation?.navigate?.('Settings')}
+      />
+
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <GreetingSection userName={displayName} readingTimeMinutes={readingTimeMinutes} />
+
+        <DigestTabBar
+          tabs={digestTabs.map((tab) => tab.label)}
+          selectedTab={digestTabs.find((tab) => tab.value === selectedTab)?.label ?? selectedTab}
+          onTabSelect={(label) => {
+            const matched = digestTabs.find((tab) => tab.label === label);
+            setSelectedTab(matched?.value ?? 'Digest');
+          }}
+        />
+
+        {loadError && (
+          <TouchableOpacity
+            style={[
+              styles.errorBanner,
+              { backgroundColor: isDark ? '#3F1D24' : '#FEF2F2', borderColor: isDark ? '#7F1D1D' : '#FECACA' },
+            ]}
+            onPress={() => loadDigestData(selectedTab, true)}
+          >
+            <Ionicons name="alert-circle" size={18} color={colors.error} />
+            <Text style={[styles.errorBannerText, { color: isDark ? '#FECACA' : colors.error }]} numberOfLines={2}>
+              {loadError}
+            </Text>
+            <Text style={styles.errorRetryText}>Retry</Text>
+          </TouchableOpacity>
+        )}
+
+        {orderedWidgets.map((entry) => (
+          <React.Fragment key={entry.widgetKey}>{entry.node}</React.Fragment>
+        ))}
+
+        {showFinanceEmpty && selectedTab === 'Finance' && (
+          <View style={styles.emptySection}>
+            <Ionicons name="briefcase-outline" size={32} color={colors.textMuted} />
+            <Text style={styles.emptySectionText}>
+              No financial assets selected. Add assets in Settings to see market data here.
+            </Text>
+          </View>
         )}
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>{scheduleSummary}</Text>
+          <Text style={[styles.footerText, { color: palette.textMuted }]}>{scheduleSummary}</Text>
         </View>
       </ScrollView>
 
       <Modal visible={locationPickerVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
+          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Weather Locations</Text>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('home.weatherLocations')}</Text>
               <TouchableOpacity onPress={() => setLocationPickerVisible(false)}>
-                <Ionicons name="close" size={22} color={colors.textPrimary} />
+                <Ionicons name="close" size={22} color={palette.textPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -697,17 +1128,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   onPress={() => handleRemoveLocation(location)}
                 >
                   <Text style={styles.selectedChipText}>{location}</Text>
-                  <Ionicons name="close-circle" size={14} color={colors.textMuted} />
+                  <Ionicons name="close-circle" size={14} color={palette.textMuted} />
                 </TouchableOpacity>
               ))}
             </View>
 
-            <View style={styles.searchRow}>
-              <Ionicons name="search" size={16} color={colors.textMuted} />
+            <View style={[styles.searchRow, { borderColor: palette.border }]}>
+              <Ionicons name="search" size={16} color={palette.textMuted} />
               <TextInput
-                style={styles.searchInput}
-                placeholder="Search city"
-                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: palette.textPrimary }]}
+                placeholder={t('home.searchCity')}
+                placeholderTextColor={palette.textMuted}
                 value={locationQuery}
                 onChangeText={setLocationQuery}
                 onSubmitEditing={handleConfirmTypedLocation}
@@ -725,7 +1156,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                     !canAddTypedLocation && styles.searchAddButtonTextDisabled,
                   ]}
                 >
-                  Add
+                  {t('home.add')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -737,27 +1168,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                   style={styles.locationItem}
                   onPress={() => handleSelectLocation(location)}
                 >
-                  <Text style={styles.locationItemText}>{location}</Text>
+                  <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>{location}</Text>
                   <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
                 </TouchableOpacity>
               ))}
               {availableLocations.length === 0 && canAddTypedLocation && normalizedLocationQuery.length > 0 && (
                 <TouchableOpacity style={styles.locationItem} onPress={handleConfirmTypedLocation}>
-                  <Text style={styles.locationItemText}>Add "{normalizedLocationQuery}"</Text>
+                  <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>
+                    {t('home.add')} "{normalizedLocationQuery}"
+                  </Text>
                   <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
                 </TouchableOpacity>
               )}
               {availableLocations.length === 0 && !canAddTypedLocation && normalizedLocationQuery.length > 0 && (
-                <Text style={styles.emptyLocationText}>
+                <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
                   {queryAlreadySelected
-                    ? 'Location already added.'
+                    ? t('home.locationAlreadyAdded')
                     : weatherLocations.length >= MAX_WEATHER_LOCATIONS
-                      ? 'Maximum of 5 locations reached.'
-                      : 'No matching locations found.'}
+                      ? t('home.maxLocationsReached')
+                      : t('home.noMatchingLocations')}
                 </Text>
               )}
               {availableLocations.length === 0 && normalizedLocationQuery.length === 0 && (
-                <Text style={styles.emptyLocationText}>No more locations available.</Text>
+                <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
+                  {t('home.noMoreLocations')}
+                </Text>
               )}
             </ScrollView>
           </View>

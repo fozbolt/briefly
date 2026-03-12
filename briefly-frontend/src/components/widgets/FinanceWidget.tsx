@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Portfolio } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface FinanceWidgetProps {
   portfolio: Portfolio;
@@ -16,6 +17,14 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
   onToggleSave,
   saved = false,
 }) => {
+  const { palette } = useAppPalette();
+  const totalColor =
+    portfolio.change.startsWith('-')
+      ? colors.error
+      : portfolio.change.startsWith('+')
+        ? colors.success
+        : colors.textPrimary;
+
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
@@ -31,15 +40,19 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
         )}
       </View>
       <Card>
-        <Text style={styles.portfolioLabel}>TRACKED ASSETS</Text>
-        <Text style={styles.portfolioTotal}>{portfolio.total}</Text>
-        <View style={styles.stockDivider} />
+        <Text style={[styles.portfolioLabel, { color: palette.textMuted }]}>TRACKED ASSETS</Text>
+        <Text style={[styles.portfolioTotal, { color: totalColor }]}>{portfolio.total}</Text>
+        <View style={[styles.stockDivider, { backgroundColor: palette.divider }]} />
         {portfolio.stocks.map((stock, index) => (
           <View
             key={stock.name}
-            style={[styles.stockRow, index < portfolio.stocks.length - 1 && styles.stockBorder]}
+            style={[
+              styles.stockRow,
+              index < portfolio.stocks.length - 1 && styles.stockBorder,
+              index < portfolio.stocks.length - 1 ? { borderBottomColor: palette.divider } : null,
+            ]}
           >
-            <Text style={styles.stockName}>{stock.name}</Text>
+            <Text style={[styles.stockName, { color: palette.textPrimary }]}>{stock.name}</Text>
             <Text
               style={[
                 styles.stockChange,

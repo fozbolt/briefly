@@ -8,8 +8,10 @@ import {
   TouchableOpacity,
   StatusBar,
   Image,
+  LayoutChangeEvent,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Card, Header, ProgressBar } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -28,16 +30,26 @@ interface CategoryItem {
   value: number;
   max: number;
   image: string;
+  sourceSubreddits: string[];
 }
 
 interface FeedPreferencesScreenProps {
   navigation: any;
+  route?: {
+    params?: {
+      source?: 'settings' | 'setup';
+    };
+  };
 }
 
 export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   navigation,
+  route,
 }) => {
+  const { isDark, palette } = useAppPalette();
+  const openedFromSettings = route?.params?.source === 'settings';
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [sliderWidths, setSliderWidths] = useState<Record<string, number>>({});
   const [quotesPerDay, setQuotesPerDay] = useState(1);
   const [factsPerDay, setFactsPerDay] = useState(1);
   const [hasQuoteCategories, setHasQuoteCategories] = useState(false);
@@ -62,6 +74,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           value: item.quantity,
           max: item.max,
           image: item.image,
+          sourceSubreddits: item.sourceSubreddits,
         }))
       );
       setQuotesPerDay(quoteFact.quotesPerDay);
@@ -90,14 +103,52 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
     );
   };
 
+  const handleSliderTrackLayout = (id: string, event: LayoutChangeEvent) => {
+    const nextWidth = event.nativeEvent.layout.width;
+    setSliderWidths((prev) =>
+      prev[id] === nextWidth ? prev : { ...prev, [id]: nextWidth }
+    );
+  };
+
+  const handleSliderTrackPress = (
+    id: string,
+    max: number,
+    locationX: number
+  ) => {
+    const width = sliderWidths[id] ?? 0;
+    if (width <= 0) {
+      return;
+    }
+
+    const ratio = Math.max(0, Math.min(1, locationX / width));
+    if (ratio <= 1 / 3) {
+      handleSliderChange(id, 0);
+      return;
+    }
+    if (ratio <= 2 / 3) {
+      handleSliderChange(id, Math.round(max / 2));
+      return;
+    }
+    handleSliderChange(id, max);
+  };
+
   const handleIncrementTotal = () => {
     setCategories((prev) => {
-      const index = prev.findIndex((item) => item.value < item.max);
-      if (index === -1) {
+      const candidates = [...prev]
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.value < item.max)
+        .sort((left, right) => {
+          if (left.item.value !== right.item.value) {
+            return left.item.value - right.item.value;
+          }
+          return right.item.max - left.item.max;
+        });
+      const target = candidates[0];
+      if (!target) {
         return prev;
       }
       return prev.map((item, itemIndex) =>
-        itemIndex === index
+        itemIndex === target.index
           ? { ...item, value: Math.min(item.max, item.value + 1) }
           : item
       );
@@ -106,12 +157,21 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
   const handleDecrementTotal = () => {
     setCategories((prev) => {
-      const index = prev.findIndex((item) => item.value > 0);
-      if (index === -1) {
+      const candidates = [...prev]
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.value > 0)
+        .sort((left, right) => {
+          if (left.item.value !== right.item.value) {
+            return right.item.value - left.item.value;
+          }
+          return left.index - right.index;
+        });
+      const target = candidates[0];
+      if (!target) {
         return prev;
       }
       return prev.map((item, itemIndex) =>
-        itemIndex === index
+        itemIndex === target.index
           ? { ...item, value: Math.max(0, item.value - 1) }
           : item
       );
@@ -127,7 +187,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
       image: item.image,
       quantity: item.value,
       max: item.max,
-      sourceSubreddits: [],
+      sourceSubreddits: item.sourceSubreddits,
     }));
     await Promise.all([
       setNewsCategoryPreferences(payload),
@@ -141,6 +201,10 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
   const handleNext = async () => {
     await persistCategories();
+    if (openedFromSettings) {
+      navigation.goBack();
+      return;
+    }
     navigation.navigate('UtilitySocial');
   };
 
@@ -150,6 +214,10 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
   const handleSave = async () => {
     await persistCategories();
+    if (openedFromSettings) {
+      navigation.goBack();
+      return;
+    }
     navigation.navigate('UtilitySocial');
   };
 
@@ -161,8 +229,11 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.background }]}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.surface}
+      />
       <Header
         title="Feed Preferences"
         onBack={handleBack}
@@ -174,21 +245,27 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Progress Section */}
-        <ProgressBar
-          step={2}
-          totalSteps={3}
-          label="PERSONALIZATION PROGRESS"
-        />
+        {!openedFromSettings && (
+          <ProgressBar
+            step={2}
+            totalSteps={3}
+            label="PERSONALIZATION PROGRESS"
+          />
+        )}
 
         {/* Labels */}
-        <View style={styles.personalizationBadge}>
+        <View
+          style={[
+            styles.personalizationBadge,
+            { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+          ]}
+        >
           <Text style={styles.personalizationText}>PERSONALIZATION</Text>
         </View>
 
         {/* Heading */}
-        <Text style={styles.heading}>Tailor your daily digest</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Tailor your daily digest</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Adjust the frequency of content from your favorite categories to match
           your reading habits.
         </Text>
@@ -203,36 +280,67 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                   style={styles.categoryImage}
                 />
                 <View style={styles.categoryInfo}>
-                  <Text style={styles.categoryName}>{category.name}</Text>
-                  <Text style={styles.categorySubtitle}>
+                  <Text style={[styles.categoryName, { color: palette.textPrimary }]}>{category.name}</Text>
+                  <Text style={[styles.categorySubtitle, { color: palette.textSecondary }]}>
                     {category.subtitle}
                   </Text>
                 </View>
-                <View style={styles.categoryBadge}>
-                  <Text style={styles.categoryBadgeText}>{category.value}</Text>
+                <View style={styles.categoryControls}>
+                  <TouchableOpacity
+                    style={[
+                      styles.categoryAdjustButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
+                    onPress={() => handleSliderChange(category.id, category.value - 1)}
+                  >
+                    <Ionicons name="remove" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                  <View style={styles.categoryBadge}>
+                    <Text style={styles.categoryBadgeText}>{category.value}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.categoryAdjustButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
+                    onPress={() => handleSliderChange(category.id, category.value + 1)}
+                  >
+                    <Ionicons name="add" size={16} color={colors.primary} />
+                  </TouchableOpacity>
                 </View>
               </View>
 
               {/* Slider */}
               <View style={styles.sliderContainer}>
-                <View style={styles.sliderTrack}>
-                  <View
-                    style={[
-                      styles.sliderFill,
-                      { width: `${(category.value / category.max) * 100}%` },
-                    ]}
-                  />
-                  <TouchableOpacity
-                    style={[
-                      styles.sliderThumb,
-                      {
-                        left: `${(category.value / category.max) * 100}%`,
-                      },
-                    ]}
-                    onPress={() => {}}
-                    activeOpacity={0.8}
-                  />
-                </View>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onLayout={(event) => handleSliderTrackLayout(category.id, event)}
+                  onPress={(event) =>
+                    handleSliderTrackPress(
+                      category.id,
+                      category.max,
+                      event.nativeEvent.locationX
+                    )
+                  }
+                  >
+                  <View style={[styles.sliderTrack, { backgroundColor: palette.surfaceAlt }]}>
+                    <View
+                      style={[
+                        styles.sliderFill,
+                        { width: `${(category.value / category.max) * 100}%` },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.sliderThumb,
+                        { backgroundColor: palette.surface },
+                        {
+                          left: `${(category.value / category.max) * 100}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                </TouchableOpacity>
                 <View style={styles.sliderLabels}>
                   <TouchableOpacity
                     onPress={() => handleSliderChange(category.id, 0)}
@@ -240,6 +348,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                     <Text
                       style={[
                         styles.sliderLabel,
+                        { color: palette.textMuted },
                         category.value / category.max <= 0.3 &&
                           styles.sliderLabelActive,
                       ]}
@@ -255,6 +364,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                     <Text
                       style={[
                         styles.sliderLabel,
+                        { color: palette.textMuted },
                         category.value / category.max > 0.3 &&
                           category.value / category.max <= 0.7 &&
                           styles.sliderLabelActive,
@@ -269,6 +379,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                     <Text
                       style={[
                         styles.sliderLabel,
+                        { color: palette.textMuted },
                         category.value / category.max > 0.7 &&
                           styles.sliderLabelActive,
                       ]}
@@ -285,17 +396,23 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
         {/* Total Updates Row */}
         <Card style={styles.totalCard}>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total updates per day</Text>
+            <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>News updates per day</Text>
             <View style={styles.totalControls}>
               <TouchableOpacity
-                style={styles.totalButton}
+                style={[
+                  styles.totalButton,
+                  { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                ]}
                 onPress={handleDecrementTotal}
               >
                 <Ionicons name="remove" size={20} color={colors.primary} />
               </TouchableOpacity>
               <Text style={styles.totalValue}>{totalUpdates}</Text>
               <TouchableOpacity
-                style={styles.totalButton}
+                style={[
+                  styles.totalButton,
+                  { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                ]}
                 onPress={handleIncrementTotal}
               >
                 <Ionicons name="add" size={20} color={colors.primary} />
@@ -305,26 +422,32 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
         </Card>
 
         {/* Note */}
-        <Text style={styles.note}>
-          This limits the total number of items appearing in your smart feed
-          every 24 hours.
+        <Text style={[styles.note, { color: palette.textSecondary }]}>
+          This is the combined total across your news categories. Quotes and
+          facts are configured separately below.
         </Text>
 
         {(hasQuoteCategories || hasFactCategories) && (
           <Card style={styles.totalCard}>
             {hasQuoteCategories && (
               <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Quotes per day</Text>
+                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>Quotes per day</Text>
                 <View style={styles.totalControls}>
                   <TouchableOpacity
-                    style={styles.totalButton}
+                    style={[
+                      styles.totalButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
                     onPress={() => setQuotesPerDay((prev) => Math.max(0, prev - 1))}
                   >
                     <Ionicons name="remove" size={20} color={colors.primary} />
                   </TouchableOpacity>
                   <Text style={styles.totalValue}>{quotesPerDay}</Text>
                   <TouchableOpacity
-                    style={styles.totalButton}
+                    style={[
+                      styles.totalButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
                     onPress={() => setQuotesPerDay((prev) => Math.min(10, prev + 1))}
                   >
                     <Ionicons name="add" size={20} color={colors.primary} />
@@ -334,17 +457,23 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
             )}
             {hasFactCategories && (
               <View style={[styles.totalRow, hasQuoteCategories && { marginTop: spacing.md }]}>
-                <Text style={styles.totalLabel}>Facts per day</Text>
+                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>Facts per day</Text>
                 <View style={styles.totalControls}>
                   <TouchableOpacity
-                    style={styles.totalButton}
+                    style={[
+                      styles.totalButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
                     onPress={() => setFactsPerDay((prev) => Math.max(0, prev - 1))}
                   >
                     <Ionicons name="remove" size={20} color={colors.primary} />
                   </TouchableOpacity>
                   <Text style={styles.totalValue}>{factsPerDay}</Text>
                   <TouchableOpacity
-                    style={styles.totalButton}
+                    style={[
+                      styles.totalButton,
+                      { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                    ]}
                     onPress={() => setFactsPerDay((prev) => Math.min(10, prev + 1))}
                   >
                     <Ionicons name="add" size={20} color={colors.primary} />
@@ -357,7 +486,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
         {/* Next Button */}
         <Button
-          title="Next Step  \u2192"
+          title={openedFromSettings ? 'Save changes' : 'Next Step  \u2192'}
           onPress={handleNext}
           variant="primary"
         />
@@ -441,6 +570,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  categoryControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryAdjustButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: spacing.xs,
   },
   categoryBadgeText: {
     ...typography.bodyM,

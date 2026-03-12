@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { loginWithOAuth } from '../../services/authService';
 
@@ -11,6 +12,7 @@ interface GoogleOAuthScreenProps {
 }
 
 export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleCancel = () => {
@@ -28,7 +30,7 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -36,41 +38,51 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
       >
         {/* Close Button */}
         <TouchableOpacity onPress={handleCancel} style={styles.closeButton}>
-          <Ionicons name="close" size={24} color={colors.textPrimary} />
+          <Ionicons name="close" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
 
         {/* Title */}
-        <Text style={styles.title}>Sign in with Google</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>Sign in with Google</Text>
 
         {/* Logo Area */}
         <View style={styles.logoContainer}>
-          <View style={styles.logoInner}>
+          <View
+            style={[
+              styles.logoInner,
+              { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+            ]}
+          >
             <Ionicons name="sparkles" size={28} color={colors.primary} />
-            <View style={styles.googleIconCircle}>
+            <View style={[styles.googleIconCircle, { backgroundColor: palette.surface }]}>
               <Text style={styles.googleG}>G</Text>
             </View>
           </View>
         </View>
 
         {/* Main Heading */}
-        <Text style={styles.heading}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>
           Briefly wants to access your Google Account
         </Text>
 
         {/* Email */}
-        <Text style={styles.emailText}>your-email@gmail.com</Text>
+        <Text style={[styles.emailText, { color: palette.textSecondary }]}>your-email@gmail.com</Text>
 
         {/* Permissions Section */}
-        <Text style={styles.permissionsHeading}>Briefly will be able to:</Text>
+        <Text style={[styles.permissionsHeading, { color: palette.textPrimary }]}>Briefly will be able to:</Text>
 
         {/* Permission Row 1 */}
         <View style={styles.permissionRow}>
-          <View style={styles.permissionIcon}>
+          <View
+            style={[
+              styles.permissionIcon,
+              { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+            ]}
+          >
             <Ionicons name="mail" size={20} color={colors.primary} />
           </View>
           <View style={styles.permissionContent}>
-            <Text style={styles.permissionTitle}>Read your emails</Text>
-            <Text style={styles.permissionSubtitle}>
+            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>Read your emails</Text>
+            <Text style={[styles.permissionSubtitle, { color: palette.textSecondary }]}>
               Allow Briefly to scan messages for summarization
             </Text>
           </View>
@@ -78,20 +90,30 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
 
         {/* Permission Row 2 */}
         <View style={styles.permissionRow}>
-          <View style={styles.permissionIcon}>
+          <View
+            style={[
+              styles.permissionIcon,
+              { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+            ]}
+          >
             <Ionicons name="calendar" size={20} color={colors.primary} />
           </View>
           <View style={styles.permissionContent}>
-            <Text style={styles.permissionTitle}>See your calendar events</Text>
-            <Text style={styles.permissionSubtitle}>
+            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>See your calendar events</Text>
+            <Text style={[styles.permissionSubtitle, { color: palette.textSecondary }]}>
               Sync meeting schedules to your dashboard
             </Text>
           </View>
         </View>
 
         {/* Legal Text */}
-        <View style={styles.legalContainer}>
-          <Text style={styles.legalText}>
+        <View
+          style={[
+            styles.legalContainer,
+            { backgroundColor: palette.surfaceAlt },
+          ]}
+        >
+          <Text style={[styles.legalText, { color: palette.textSecondary }]}>
             By clicking Allow, you authorize Briefly to use your data in accordance with their{' '}
             <Text style={styles.legalLink}>Terms of Service</Text>
             {' '}and{' '}
@@ -121,13 +143,13 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
         {/* Footer */}
         <View style={styles.footer}>
           <View style={styles.footerSecure}>
-            <Ionicons name="lock-closed" size={14} color={colors.textMuted} />
-            <Text style={styles.footerText}>Secure connection</Text>
+            <Ionicons name="lock-closed" size={14} color={palette.textMuted} />
+            <Text style={[styles.footerText, { color: palette.textMuted }]}>Secure connection</Text>
           </View>
           <View style={styles.footerLinks}>
-            <Text style={styles.footerLink}>Help</Text>
-            <Text style={styles.footerDot}>  ·  </Text>
-            <Text style={styles.footerLink}>Privacy</Text>
+            <Text style={[styles.footerLink, { color: palette.textMuted }]}>Help</Text>
+            <Text style={[styles.footerDot, { color: palette.textMuted }]}>  ·  </Text>
+            <Text style={[styles.footerLink, { color: palette.textMuted }]}>Privacy</Text>
           </View>
         </View>
       </ScrollView>

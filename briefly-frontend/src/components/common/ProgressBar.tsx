@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface ProgressBarProps {
   step: number;
@@ -15,17 +16,20 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   label,
   showPercentage = false,
 }) => {
+  const { palette } = useAppPalette();
   const progress = (step / totalSteps) * 100;
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.label}>{label || `Step ${step}: Visual Discovery`}</Text>
+        <Text style={[styles.label, { color: palette.textSecondary }]}>
+          {label || `Step ${step}: Visual Discovery`}
+        </Text>
         <Text style={styles.step}>
           {showPercentage ? `${Math.round(progress)}%` : `${step}/${totalSteps}`}
         </Text>
       </View>
-      <View style={styles.track}>
+      <View style={[styles.track, { backgroundColor: palette.surfaceAlt }]}>
         <View style={[styles.fill, { width: `${progress}%` }]} />
       </View>
     </View>

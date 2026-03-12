@@ -1,7 +1,6 @@
 import type { Task } from '../types';
 import { getCommuteRoute } from './preferencesService';
-import { fetchPhoneUpcomingTasks } from './phoneIntegrationService';
-import { fetchUpcomingTasks } from './taskService';
+import { fetchPhoneCalendarTasks } from './phoneIntegrationService';
 import { fetchCommuteTrafficSnapshot } from './trafficService';
 
 export interface MorningBriefingData {
@@ -23,31 +22,35 @@ function buildCalendarSummary(tasks: Task[]): { heading: string; sentence: strin
   if (tasks.length === 0) {
     return {
       heading: 'Plan your day',
-      sentence: 'No upcoming calendar events found. Connect your calendar to personalize this briefing.',
+      sentence: 'Your calendar is clear today.',
       chip: 'No events',
     };
   }
 
   const next = tasks[0];
   const nextTime = next.time ? ` at ${next.time}` : '';
+  const nextDateValue = next.dueAt ? new Date(next.dueAt) : new Date();
+  const nextDate = nextDateValue.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
   return {
     heading: 'Ready for your day?',
     sentence: `You have ${tasks.length} calendar item${
       tasks.length === 1 ? '' : 's'
-    } today. Next: ${next.title}${nextTime}.`,
+    } today. Next: ${next.title} on ${nextDate}${nextTime}.`,
     chip: formatCountLabel(tasks.length),
   };
 }
 
 export async function fetchMorningBriefingData(): Promise<MorningBriefingData> {
-  const [phoneTasks, fallbackTasks, commuteRoute] = await Promise.all([
-    fetchPhoneUpcomingTasks(5).catch(() => []),
-    fetchUpcomingTasks(5).catch(() => []),
+  const [calendarTasks, commuteRoute] = await Promise.all([
+    fetchPhoneCalendarTasks(5).catch(() => []),
     getCommuteRoute().catch(() => null),
   ]);
 
-  const tasks = (phoneTasks.length > 0 ? phoneTasks : fallbackTasks).slice(0, 5);
-  const calendar = buildCalendarSummary(tasks);
+  const calendar = buildCalendarSummary(calendarTasks.slice(0, 5));
   const traffic = await fetchCommuteTrafficSnapshot(commuteRoute).catch(() => ({
     routeLabel: '',
     summary: 'Traffic data is currently unavailable.',

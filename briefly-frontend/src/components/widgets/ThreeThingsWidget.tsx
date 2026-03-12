@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Signal } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface ThreeThingsWidgetProps {
   items: Signal[];
@@ -18,6 +19,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
   isItemSaved,
   onOpenItem,
 }) => {
+  const { palette } = useAppPalette();
   const isUnavailableItem = (item: Signal): boolean =>
     item.title.trim().toLowerCase() === 'live feeds are currently unavailable';
   const handleOpenItem = (item: Signal) => {
@@ -43,7 +45,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
               <Text style={styles.signalIcon}>{item.icon}</Text>
               <View style={styles.signalInfo}>
                 <View style={styles.titleRow}>
-                  <Text style={styles.signalTitle}>{item.title}</Text>
+                  <Text style={[styles.signalTitle, { color: palette.textPrimary }]}>{item.title}</Text>
                   {onToggleSaveItem && !isUnavailableItem(item) && (
                     <TouchableOpacity
                       onPress={(event) => {
@@ -60,7 +62,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
                     </TouchableOpacity>
                   )}
                 </View>
-                <Text style={styles.signalDesc} numberOfLines={2}>
+                <Text style={[styles.signalDesc, { color: palette.textSecondary }]} numberOfLines={2}>
                   {item.description}
                 </Text>
               </View>

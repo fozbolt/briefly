@@ -50,6 +50,7 @@
           "speechRecognitionPermission": "Allow Briefly to transcribe your voice for Bri chat."
         }
       ],
+      "expo-secure-store",
       "expo-web-browser",
       "expo-updates",
       "expo-localization"

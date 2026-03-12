@@ -1,6 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, View, StyleSheet, Animated } from 'react-native';
 import { colors } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface ToggleProps {
   value: boolean;
@@ -9,14 +10,20 @@ interface ToggleProps {
 }
 
 export const Toggle: React.FC<ToggleProps> = ({ value, onToggle, disabled = false }) => {
+  const { palette } = useAppPalette();
+
   return (
     <TouchableOpacity
-      style={[styles.track, value && styles.trackActive, disabled && styles.trackDisabled]}
+      style={[
+        styles.track,
+        { backgroundColor: value ? colors.primary : palette.border },
+        disabled && styles.trackDisabled,
+      ]}
       onPress={onToggle}
       disabled={disabled}
       activeOpacity={0.7}
     >
-      <View style={[styles.thumb, value && styles.thumbActive]} />
+      <View style={[styles.thumb, { backgroundColor: palette.surface }, value && styles.thumbActive]} />
     </TouchableOpacity>
   );
 };
@@ -29,9 +36,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
     padding: 2,
     justifyContent: 'center',
-  },
-  trackActive: {
-    backgroundColor: colors.primary,
   },
   trackDisabled: {
     opacity: 0.5,

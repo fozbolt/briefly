@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Image,
   TextInput,
   KeyboardAvoidingView,
   Platform,
@@ -13,24 +12,89 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+import * as Speech from 'expo-speech';
 import { colors, typography, spacing, borderRadius } from '../../theme';
-import { mockUser } from '../../data/mockData';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { sendBriMessage, type ChatTurn } from '../../services/chatService';
+import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { getLanguage } from '../../services/preferencesService';
 import {
   buildNewConversation,
+  createBriId,
   getBriConversationStore,
   saveBriConversationStore,
   type BriChatMessage,
   type BriConversation,
 } from '../../services/briConversationService';
+import { getUserInitials } from '../../utils/profile';
+import { normalizeTextForSpeech } from '../../utils/speechText';
 
 interface BriChatScreenProps {
   navigation: any;
 }
+
+type SpeechRecognitionPermissionResult = { granted?: boolean };
+type SpeechRecognitionStartOptions = {
+  lang?: string;
+  interimResults?: boolean;
+  maxAlternatives?: number;
+  continuous?: boolean;
+};
+type SpeechRecognitionModuleLike = {
+  isRecognitionAvailable: () => boolean;
+  requestPermissionsAsync: () => Promise<SpeechRecognitionPermissionResult>;
+  start: (options: SpeechRecognitionStartOptions) => void;
+  stop: () => void;
+};
+type UseSpeechEventLike = (eventName: string, handler: (event?: any) => void) => void;
+
+function loadSpeechRuntime(): {
+  module: SpeechRecognitionModuleLike | null;
+  useEvent: UseSpeechEventLike | null;
+} {
+  try {
+    const runtime = require('expo-speech-recognition') as {
+      ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLike;
+      useSpeechRecognitionEvent?: UseSpeechEventLike;
+    };
+    return {
+      module: runtime.ExpoSpeechRecognitionModule ?? null,
+      useEvent: runtime.useSpeechRecognitionEvent ?? null,
+    };
+  } catch {
+    return {
+      module: null,
+      useEvent: null,
+    };
+  }
+}
+
+const speechRuntime = loadSpeechRuntime();
+const SpeechRecognitionModule = speechRuntime.module;
+const useSpeechRecognitionEventSafe: UseSpeechEventLike =
+  speechRuntime.useEvent ?? (() => undefined);
+const VOICE_LOCALES: Record<string, string> = {
+  en: 'en-US',
+  hr: 'hr-HR',
+  de: 'de-DE',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  it: 'it-IT',
+  sl: 'sl-SI',
+  pt: 'pt-PT',
+  nl: 'nl-NL',
+  pl: 'pl-PL',
+  cs: 'cs-CZ',
+  sv: 'sv-SE',
+  da: 'da-DK',
+  fi: 'fi-FI',
+  tr: 'tr-TR',
+  ar: 'ar-SA',
+  hi: 'hi-IN',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  zh: 'zh-CN',
+};
 
 const INITIAL_MESSAGE: BriChatMessage = {
   id: 'm1',
@@ -108,12 +172,20 @@ function deriveConversationTitle(messages: BriChatMessage[]): string {
 }
 
 export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
+  const { isDark, palette } = useAppPalette();
   const [conversations, setConversations] = useState<BriConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
+  const [userInitials, setUserInitials] = useState('BR');
   const [messageText, setMessageText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState<boolean>(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [storeReady, setStoreReady] = useState(false);
+  const conversationsRef = useRef<BriConversation[]>([]);
+  const activeConversationIdRef = useRef('');
+  const preferredVoiceRef = useRef<string | undefined>(undefined);
+  const speechLanguageRef = useRef<string>('en-US');
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeConversationId),
@@ -122,22 +194,22 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   const messages = activeConversation?.messages ?? [INITIAL_MESSAGE];
   const suggestions = useMemo(() => buildSuggestions(messages), [messages]);
 
-  useSpeechRecognitionEvent('start', () => {
+  useSpeechRecognitionEventSafe('start', () => {
     setIsListening(true);
   });
 
-  useSpeechRecognitionEvent('end', () => {
+  useSpeechRecognitionEventSafe('end', () => {
     setIsListening(false);
   });
 
-  useSpeechRecognitionEvent('result', (event: any) => {
+  useSpeechRecognitionEventSafe('result', (event: any) => {
     const transcript = event?.results?.[0]?.transcript;
     if (typeof transcript === 'string' && transcript.trim().length > 0) {
       setMessageText(transcript.trim());
     }
   });
 
-  useSpeechRecognitionEvent('error', () => {
+  useSpeechRecognitionEventSafe('error', () => {
     setIsListening(false);
   });
 
@@ -148,13 +220,30 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     });
   };
 
+  const commitConversationState = (
+    nextConversations: BriConversation[],
+    nextActiveId: string
+  ) => {
+    conversationsRef.current = nextConversations;
+    activeConversationIdRef.current = nextActiveId;
+    setConversations(nextConversations);
+    setActiveConversationId(nextActiveId);
+  };
+
   useEffect(() => {
     let mounted = true;
     const load = async () => {
-      const store = await getBriConversationStore(INITIAL_MESSAGE);
+      const [store, user] = await Promise.all([
+        getBriConversationStore(INITIAL_MESSAGE),
+        getCurrentUserProfile(),
+      ]);
       if (!mounted) return;
+      conversationsRef.current = store.conversations;
+      activeConversationIdRef.current = store.activeConversationId;
       setConversations(store.conversations);
       setActiveConversationId(store.activeConversationId);
+      setUserInitials(getUserInitials(getPreferredDisplayName(user), user?.email));
+      setStoreReady(true);
     };
     load();
     return () => {
@@ -166,7 +255,13 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     let mounted = true;
     const checkAvailability = async () => {
       try {
-        const available = ExpoSpeechRecognitionModule.isRecognitionAvailable();
+        if (!SpeechRecognitionModule) {
+          if (mounted) {
+            setSpeechAvailable(false);
+          }
+          return;
+        }
+        const available = SpeechRecognitionModule.isRecognitionAvailable();
         if (mounted) {
           setSpeechAvailable(Boolean(available));
         }
@@ -180,7 +275,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     return () => {
       mounted = false;
       try {
-        ExpoSpeechRecognitionModule.stop();
+        SpeechRecognitionModule?.stop();
       } catch {
         // noop
       }
@@ -188,95 +283,139 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   }, []);
 
   useEffect(() => {
-    if (!activeConversationId || conversations.length === 0) {
+    let mounted = true;
+    const resolveVoice = async () => {
+      try {
+        const preferredLanguage = (await getLanguage().catch(() => 'en')) ?? 'en';
+        const locale = VOICE_LOCALES[preferredLanguage.toLowerCase()] ?? 'en-US';
+        speechLanguageRef.current = locale;
+        const voices = await Speech.getAvailableVoicesAsync();
+        const matching = voices.filter(
+          (voice) =>
+            typeof voice.language === 'string' &&
+            voice.language.toLowerCase().startsWith(preferredLanguage.toLowerCase())
+        );
+        const enhanced = matching.find((voice) =>
+          String(voice.quality ?? '').toLowerCase().includes('enhanced')
+        );
+        if (mounted) {
+          preferredVoiceRef.current = (enhanced ?? matching[0])?.identifier;
+        }
+      } catch {
+        preferredVoiceRef.current = undefined;
+        speechLanguageRef.current = 'en-US';
+      }
+    };
+
+    resolveVoice();
+    return () => {
+      mounted = false;
+      setSpeakingMessageId(null);
+      Speech.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!storeReady || !activeConversationId || conversations.length === 0) {
       return;
     }
     persistStore(conversations, activeConversationId).catch(() => {
       // Keep UI responsive.
     });
-    // Persistence side-effect for active-conversation switching.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeConversationId]);
+  }, [activeConversationId, conversations, storeReady]);
 
-  const updateActiveConversation = (
+  const updateConversationById = (
+    conversationId: string,
     updater: (conversation: BriConversation) => BriConversation
   ): BriConversation | null => {
+    const currentConversations = conversationsRef.current;
     let updated: BriConversation | null = null;
-    const next = conversations.map((conversation) => {
-      if (conversation.id !== activeConversationId) {
+    const next = currentConversations.map((conversation) => {
+      if (conversation.id !== conversationId) {
         return conversation;
       }
       updated = updater(conversation);
       return updated;
     });
+    if (!updated) {
+      return null;
+    }
+    conversationsRef.current = next;
     setConversations(next);
-    persistStore(next, activeConversationId).catch(() => {
-      // Keep UI responsive.
-    });
     return updated;
   };
 
   const createNewConversation = () => {
     const conversation = buildNewConversation(INITIAL_MESSAGE);
-    const next = [conversation, ...conversations];
-    setConversations(next);
-    setActiveConversationId(conversation.id);
+    const next = [conversation, ...conversationsRef.current];
+    commitConversationState(next, conversation.id);
     setMessageText('');
-    persistStore(next, conversation.id).catch(() => {
-      // Keep UI responsive.
-    });
   };
 
   const deleteActiveConversation = () => {
-    if (!activeConversationId) {
+    const currentActiveId = activeConversationIdRef.current;
+    if (!currentActiveId) {
       return;
     }
 
-    if (conversations.length <= 1) {
+    if (conversationsRef.current.length <= 1) {
       const replacement = buildNewConversation(INITIAL_MESSAGE);
-      setConversations([replacement]);
-      setActiveConversationId(replacement.id);
+      commitConversationState([replacement], replacement.id);
       setMessageText('');
-      persistStore([replacement], replacement.id).catch(() => {
-        // Keep UI responsive.
-      });
       return;
     }
 
-    const next = conversations.filter((conversation) => conversation.id !== activeConversationId);
+    const next = conversationsRef.current.filter((conversation) => conversation.id !== currentActiveId);
     const nextActiveId = next[0].id;
-    setConversations(next);
-    setActiveConversationId(nextActiveId);
+    commitConversationState(next, nextActiveId);
     setMessageText('');
-    persistStore(next, nextActiveId).catch(() => {
-      // Keep UI responsive.
-    });
   };
 
   const renderBriAvatar = () => (
-    <View style={styles.briAvatar}>
+    <View
+      style={[
+        styles.briAvatar,
+        { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+      ]}
+    >
       <Ionicons name="sparkles" size={18} color={colors.primary} />
     </View>
   );
 
   const renderUserAvatar = () => (
-    <Image source={{ uri: mockUser.avatar }} style={styles.userAvatar} />
+    <View
+      style={[
+        styles.userAvatar,
+        { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+      ]}
+    >
+      <Text style={[styles.userAvatarText, { color: colors.primary }]}>{userInitials}</Text>
+    </View>
   );
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isSending || !activeConversationId) {
+    const conversationId = activeConversationIdRef.current;
+    if (!trimmed || isSending || !conversationId) {
       return;
     }
 
     const userMessage: BriChatMessage = {
-      id: `user-${Date.now()}`,
+      id: createBriId('user'),
       sender: 'user',
       text: trimmed,
       time: getTimeLabel(),
     };
 
-    const updatedConversation = updateActiveConversation((conversation) => {
+    const updatedConversation = updateConversationById(conversationId, (conversation) => {
       const updatedMessages = [...conversation.messages, userMessage];
       return {
         ...conversation,
@@ -289,30 +428,30 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     setIsSending(true);
 
     try {
-      const history: ChatTurn[] = (updatedConversation?.messages ?? messages).map((item) => ({
+      const history: ChatTurn[] = (updatedConversation?.messages ?? []).map((item) => ({
         role: item.sender === 'user' ? 'user' : 'assistant',
         content: item.text,
       }));
       const reply = await sendBriMessage(trimmed, history);
       const briMessage: BriChatMessage = {
-        id: `bri-${Date.now()}`,
+        id: createBriId('bri'),
         sender: 'bri',
         text: reply,
         time: getTimeLabel(),
       };
-      updateActiveConversation((conversation) => ({
+      updateConversationById(conversationId, (conversation) => ({
         ...conversation,
         messages: [...conversation.messages, briMessage],
         updatedAt: new Date().toISOString(),
       }));
     } catch {
       const errorMessage: BriChatMessage = {
-        id: `bri-err-${Date.now()}`,
+        id: createBriId('bri-err'),
         sender: 'bri',
         text: "Sorry, I couldn't process your request. Please try again.",
         time: getTimeLabel(),
       };
-      updateActiveConversation((conversation) => ({
+      updateConversationById(conversationId, (conversation) => ({
         ...conversation,
         messages: [...conversation.messages, errorMessage],
         updatedAt: new Date().toISOString(),
@@ -337,7 +476,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
     if (isListening) {
       try {
-        ExpoSpeechRecognitionModule.stop();
+        SpeechRecognitionModule?.stop();
       } catch {
         setIsListening(false);
       }
@@ -345,14 +484,19 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     }
 
     try {
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!SpeechRecognitionModule) {
+        throw new Error('Speech recognition module unavailable');
+      }
+      const permission = await SpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Permission needed', 'Please allow microphone and speech recognition to use voice input.');
         return;
       }
+      const preferredLanguage = (await getLanguage().catch(() => 'en')) ?? 'en';
+      const locale = VOICE_LOCALES[preferredLanguage.toLowerCase()] ?? 'en-US';
 
-      ExpoSpeechRecognitionModule.start({
-        lang: 'en-US',
+      SpeechRecognitionModule.start({
+        lang: locale,
         interimResults: true,
         maxAlternatives: 1,
         continuous: false,
@@ -364,6 +508,34 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       );
       setIsListening(false);
     }
+  };
+
+  const toggleSpeakMessage = async (message: BriChatMessage) => {
+    if (message.sender !== 'bri') {
+      return;
+    }
+
+    if (speakingMessageId === message.id) {
+      await Speech.stop();
+      setSpeakingMessageId(null);
+      return;
+    }
+
+    await Speech.stop();
+    setSpeakingMessageId(message.id);
+    Speech.speak(normalizeTextForSpeech(message.text), {
+      language: speechLanguageRef.current,
+      voice: preferredVoiceRef.current,
+      rate: 0.98,
+      pitch: 1,
+      useApplicationAudioSession: true,
+      onDone: () => setSpeakingMessageId((current) => (current === message.id ? null : current)),
+      onStopped: () => setSpeakingMessageId((current) => (current === message.id ? null : current)),
+      onError: () => {
+        setSpeakingMessageId((current) => (current === message.id ? null : current));
+        Alert.alert('Speech unavailable', 'Unable to play Bri audio on this device/runtime.');
+      },
+    });
   };
 
   const renderMessage = (message: BriChatMessage) => {
@@ -380,13 +552,42 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
             style={[
               styles.messageBubble,
               isBri ? styles.briBubble : styles.userBubble,
+              isBri ? { backgroundColor: isDark ? palette.surface : '#F0F4F8' } : null,
             ]}
           >
-            <Text style={[styles.messageText, isBri ? styles.briMessageText : styles.userMessageText]}>
+            <Text
+              style={[
+                styles.messageText,
+                isBri ? styles.briMessageText : styles.userMessageText,
+                isBri ? { color: palette.textPrimary } : null,
+              ]}
+            >
               {message.text}
             </Text>
+            {isBri && (
+              <TouchableOpacity
+                style={styles.speakButton}
+                onPress={() => toggleSpeakMessage(message)}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name={speakingMessageId === message.id ? 'stop-circle' : 'volume-high-outline'}
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text style={styles.speakButtonText}>
+                  {speakingMessageId === message.id ? 'Stop audio' : 'Play audio'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
-          <Text style={[styles.messageTimestamp, isBri ? styles.timestampLeft : styles.timestampRight]}>
+          <Text
+            style={[
+              styles.messageTimestamp,
+              isBri ? styles.timestampLeft : styles.timestampRight,
+              { color: palette.textMuted },
+            ]}
+          >
             {isBri ? 'Bri' : 'You'} {'\u2022'} {message.time}
           </Text>
         </View>
@@ -409,22 +610,35 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
         );
       }}
     >
-      <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
+      <Ionicons name="trash-outline" size={20} color={palette.textPrimary} />
     </TouchableOpacity>
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.topBar}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: palette.background }]}
+      edges={['top', 'left', 'right']}
+    >
+      <View
+        style={[
+          styles.topBar,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <View style={styles.headerLeft}>
-          <View style={styles.headerIcon}>
+          <View
+            style={[
+              styles.headerIcon,
+              { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+            ]}
+          >
             <Ionicons name="sparkles" size={20} color={colors.primary} />
           </View>
           <View style={styles.headerTitleGroup}>
-            <Text style={styles.headerTitle}>Bri</Text>
+            <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Bri</Text>
             <View style={styles.headerStatusRow}>
               <View style={styles.onlineDot} />
-              <Text style={styles.headerSubtitle}>
+              <Text style={[styles.headerSubtitle, { color: palette.textSecondary }]}>
                 {isSending ? 'Thinking…' : 'Connected'}
               </Text>
             </View>
@@ -432,7 +646,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerAction} onPress={createNewConversation}>
-            <Ionicons name="add-circle-outline" size={22} color={colors.textPrimary} />
+            <Ionicons name="add-circle-outline" size={22} color={palette.textPrimary} />
           </TouchableOpacity>
           {renderDeleteAction()}
         </View>
@@ -440,7 +654,10 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
       <ScrollView
         horizontal
-        style={styles.conversationTabs}
+        style={[
+          styles.conversationTabs,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
         contentContainerStyle={styles.conversationTabsContent}
         showsHorizontalScrollIndicator={false}
       >
@@ -449,10 +666,29 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
           return (
             <TouchableOpacity
               key={conversation.id}
-              style={[styles.conversationChip, active && styles.conversationChipActive]}
+              style={[
+                styles.conversationChip,
+                {
+                  backgroundColor: palette.surfaceAlt,
+                  borderColor: palette.border,
+                },
+                active
+                  ? {
+                      backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                      borderColor: colors.primary,
+                    }
+                  : null,
+              ]}
               onPress={() => setActiveConversationId(conversation.id)}
             >
-              <Text style={[styles.conversationChipText, active && styles.conversationChipTextActive]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.conversationChipText,
+                  { color: palette.textSecondary },
+                  active && styles.conversationChipTextActive,
+                ]}
+                numberOfLines={1}
+              >
                 {conversation.title}
               </Text>
             </TouchableOpacity>
@@ -482,7 +718,13 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
               {suggestions.map((suggestion) => (
                 <TouchableOpacity
                   key={suggestion}
-                  style={styles.suggestionChip}
+                  style={[
+                    styles.suggestionChip,
+                    {
+                      backgroundColor: isDark ? palette.surface : colors.white,
+                      borderColor: colors.primary,
+                    },
+                  ]}
                   onPress={() => sendMessage(suggestion)}
                 >
                   <Text style={styles.suggestionChipText}>{suggestion}</Text>
@@ -492,19 +734,38 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
           )}
         </ScrollView>
 
-        <SafeAreaView edges={['bottom']} style={styles.inputBarSafe}>
+        <SafeAreaView
+          edges={['bottom']}
+          style={[
+            styles.inputBarSafe,
+            { backgroundColor: palette.surface, borderTopColor: palette.divider },
+          ]}
+        >
           <View style={styles.inputBar}>
             <TextInput
-              style={styles.textInput}
+              style={[
+                styles.textInput,
+                {
+                  color: palette.textPrimary,
+                  backgroundColor: palette.surfaceAlt,
+                },
+              ]}
               placeholder="Ask Bri anything..."
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={palette.textMuted}
               value={messageText}
               onChangeText={setMessageText}
               multiline={false}
               editable={!isSending}
             />
             <TouchableOpacity
-              style={[styles.micButton, isListening && styles.micButtonActive]}
+              style={[
+                styles.micButton,
+                {
+                  backgroundColor: isListening ? colors.primary : palette.surface,
+                  borderColor: isDark ? palette.border : colors.primary,
+                },
+                isListening && styles.micButtonActive,
+              ]}
               onPress={toggleVoiceInput}
               disabled={isSending}
             >
@@ -655,9 +916,16 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginLeft: spacing.sm,
     marginTop: 2,
+  },
+  userAvatarText: {
+    ...typography.bodyS,
+    color: colors.primary,
+    fontWeight: '700',
   },
   messageBubble: {
     borderRadius: borderRadius.lg,
@@ -674,6 +942,18 @@ const styles = StyleSheet.create({
   messageText: {
     ...typography.bodyM,
     lineHeight: 22,
+  },
+  speakButton: {
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  },
+  speakButtonText: {
+    ...typography.caption,
+    color: colors.primary,
+    marginLeft: spacing.xs,
+    fontWeight: '600',
   },
   briMessageText: {
     color: colors.textPrimary,

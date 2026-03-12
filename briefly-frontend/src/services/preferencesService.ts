@@ -2,8 +2,10 @@ import { mockDigestSchedule } from '../data/mockData';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
 
 const PREFERENCES_KEY = 'briefly.preferences.v1';
+const preferenceListeners = new Set<(preferences: UserPreferences) => void>();
 
 export type TemperatureUnit = 'F' | 'C';
+export type AppTheme = 'system' | 'light' | 'dark';
 
 export interface CommuteRoute {
   origin: string;
@@ -33,6 +35,25 @@ export interface QuoteFactPreferences {
   factsPerDay: number;
 }
 
+export interface WidgetLayoutPreferences {
+  morningBriefing: boolean;
+  dailyPulse: boolean;
+  threeThings: boolean;
+  personalizedNews: boolean;
+  emailDigest: boolean;
+  upcomingTasks: boolean;
+  unreadMessages: boolean;
+  socialPulse: boolean;
+  financeOverview: boolean;
+  knowledgeLearning: boolean;
+  careerProductivity: boolean;
+  recommendations: boolean;
+  quoteOfDay: boolean;
+  dailyFact: boolean;
+}
+
+export type WidgetPreferenceKey = keyof WidgetLayoutPreferences;
+
 export interface DigestScheduleItem {
   id: string;
   name: string;
@@ -51,8 +72,28 @@ export interface UserPreferences {
   selectedPortfolioSymbols: string[];
   digestSchedule: DigestScheduleItem[];
   quoteFactPreferences: QuoteFactPreferences;
+  widgetLayout: WidgetLayoutPreferences;
+  widgetOrder: WidgetPreferenceKey[];
+  appTheme: AppTheme;
   language?: string;
 }
+
+const DEFAULT_WIDGET_ORDER: WidgetPreferenceKey[] = [
+  'dailyPulse',
+  'morningBriefing',
+  'threeThings',
+  'personalizedNews',
+  'quoteOfDay',
+  'dailyFact',
+  'upcomingTasks',
+  'emailDigest',
+  'unreadMessages',
+  'socialPulse',
+  'financeOverview',
+  'knowledgeLearning',
+  'careerProductivity',
+  'recommendations',
+];
 
 const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
   {
@@ -85,11 +126,61 @@ const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
     max: 5,
     sourceSubreddits: ['science'],
   },
+  {
+    id: 'finance',
+    name: 'Finance',
+    subtitle: 'Markets, macro, and investing',
+    icon: 'cash-outline',
+    image: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['investing', 'stocks'],
+  },
+  {
+    id: 'health',
+    name: 'Health',
+    subtitle: 'Medicine, wellness, and longevity',
+    icon: 'medkit-outline',
+    image: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['medicine', 'Health'],
+  },
+  {
+    id: 'climate',
+    name: 'Climate',
+    subtitle: 'Energy transition and climate systems',
+    icon: 'leaf-outline',
+    image: 'https://images.unsplash.com/photo-1473448912268-2022ce9509d8?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['climate', 'energy'],
+  },
+  {
+    id: 'business',
+    name: 'Business',
+    subtitle: 'Companies, policy, and strategy',
+    icon: 'briefcase-outline',
+    image: 'https://images.unsplash.com/photo-1520607162513-77705c0f0d4a?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['business', 'economics'],
+  },
+  {
+    id: 'culture',
+    name: 'Culture',
+    subtitle: 'Books, media, and society',
+    icon: 'library-outline',
+    image: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['books', 'television'],
+  },
 ];
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   temperatureUnit: 'C',
-  weatherLocations: ['Ljubljana', 'London'],
+  weatherLocations: [],
   commuteRoute: null,
   newsCategoryPreferences: DEFAULT_NEWS_CATEGORY_PREFERENCES.map((item) => ({ ...item })),
   focusAreaSelections: {
@@ -104,6 +195,24 @@ const DEFAULT_PREFERENCES: UserPreferences = {
     quotesPerDay: 1,
     factsPerDay: 1,
   },
+  widgetLayout: {
+    morningBriefing: true,
+    dailyPulse: true,
+    threeThings: true,
+    personalizedNews: true,
+    emailDigest: true,
+    upcomingTasks: true,
+    unreadMessages: true,
+    socialPulse: true,
+    financeOverview: true,
+    knowledgeLearning: true,
+    careerProductivity: true,
+    recommendations: true,
+    quoteOfDay: true,
+    dailyFact: true,
+  },
+  widgetOrder: [...DEFAULT_WIDGET_ORDER],
+  appTheme: 'system',
 };
 
 function normalizeLocations(raw: unknown): string[] {
@@ -117,7 +226,7 @@ function normalizeLocations(raw: unknown): string[] {
     .filter((item, index, list) => list.indexOf(item) === index)
     .slice(0, 5);
 
-  return unique.length > 0 ? unique : [...DEFAULT_PREFERENCES.weatherLocations];
+  return unique;
 }
 
 function normalizeSymbols(raw: unknown): string[] {
@@ -224,12 +333,93 @@ function normalizeQuoteFactPreferences(raw: unknown): QuoteFactPreferences {
   };
 }
 
+function normalizeWidgetLayoutPreferences(raw: unknown): WidgetLayoutPreferences {
+  const defaults = DEFAULT_PREFERENCES.widgetLayout;
+  if (!raw || typeof raw !== 'object') {
+    return { ...defaults };
+  }
+  const candidate = raw as Partial<WidgetLayoutPreferences>;
+  return {
+    morningBriefing:
+      typeof candidate.morningBriefing === 'boolean'
+        ? candidate.morningBriefing
+        : defaults.morningBriefing,
+    dailyPulse:
+      typeof candidate.dailyPulse === 'boolean'
+        ? candidate.dailyPulse
+        : defaults.dailyPulse,
+    threeThings:
+      typeof candidate.threeThings === 'boolean'
+        ? candidate.threeThings
+        : defaults.threeThings,
+    personalizedNews:
+      typeof candidate.personalizedNews === 'boolean'
+        ? candidate.personalizedNews
+        : defaults.personalizedNews,
+    emailDigest:
+      typeof candidate.emailDigest === 'boolean'
+        ? candidate.emailDigest
+        : defaults.emailDigest,
+    upcomingTasks:
+      typeof candidate.upcomingTasks === 'boolean'
+        ? candidate.upcomingTasks
+        : defaults.upcomingTasks,
+    unreadMessages:
+      typeof candidate.unreadMessages === 'boolean'
+        ? candidate.unreadMessages
+        : defaults.unreadMessages,
+    socialPulse:
+      typeof candidate.socialPulse === 'boolean'
+        ? candidate.socialPulse
+        : defaults.socialPulse,
+    financeOverview:
+      typeof candidate.financeOverview === 'boolean'
+        ? candidate.financeOverview
+        : defaults.financeOverview,
+    knowledgeLearning:
+      typeof candidate.knowledgeLearning === 'boolean'
+        ? candidate.knowledgeLearning
+        : defaults.knowledgeLearning,
+    careerProductivity:
+      typeof candidate.careerProductivity === 'boolean'
+        ? candidate.careerProductivity
+        : defaults.careerProductivity,
+    recommendations:
+      typeof candidate.recommendations === 'boolean'
+        ? candidate.recommendations
+        : defaults.recommendations,
+    quoteOfDay:
+      typeof candidate.quoteOfDay === 'boolean'
+        ? candidate.quoteOfDay
+        : defaults.quoteOfDay,
+    dailyFact:
+      typeof candidate.dailyFact === 'boolean'
+        ? candidate.dailyFact
+        : defaults.dailyFact,
+  };
+}
+
+function normalizeWidgetOrder(raw: unknown): WidgetPreferenceKey[] {
+  const allowed = new Set<WidgetPreferenceKey>(DEFAULT_WIDGET_ORDER);
+  const normalized = Array.isArray(raw)
+    ? raw.filter((item): item is WidgetPreferenceKey => typeof item === 'string' && allowed.has(item as WidgetPreferenceKey))
+    : [];
+
+  const unique = normalized.filter((item, index) => normalized.indexOf(item) === index);
+  const missing = DEFAULT_WIDGET_ORDER.filter((item) => !unique.includes(item));
+  return [...unique, ...missing];
+}
+
 function normalizeLanguage(raw: unknown): string | undefined {
   if (typeof raw !== 'string') {
     return undefined;
   }
   const normalized = raw.trim().toLowerCase().split(/[-_]/)[0];
   return normalized || undefined;
+}
+
+function normalizeAppTheme(raw: unknown): AppTheme {
+  return raw === 'dark' || raw === 'light' ? raw : 'system';
 }
 
 function normalizeNewsCategoryPreferences(raw: unknown): NewsCategoryPreference[] {
@@ -298,12 +488,25 @@ function normalizePreferences(raw: unknown): UserPreferences {
     selectedPortfolioSymbols: normalizeSymbols(parsed.selectedPortfolioSymbols),
     digestSchedule: normalizeSchedule(parsed.digestSchedule),
     quoteFactPreferences: normalizeQuoteFactPreferences(parsed.quoteFactPreferences),
+    widgetLayout: normalizeWidgetLayoutPreferences(parsed.widgetLayout),
+    widgetOrder: normalizeWidgetOrder(parsed.widgetOrder),
+    appTheme: normalizeAppTheme(parsed.appTheme),
     language: normalizeLanguage(parsed.language),
   };
 }
 
 async function writePreferences(preferences: UserPreferences): Promise<void> {
   await storageSetItem(PREFERENCES_KEY, JSON.stringify(preferences));
+}
+
+function notifyPreferenceListeners(preferences: UserPreferences): void {
+  preferenceListeners.forEach((listener) => {
+    try {
+      listener(preferences);
+    } catch {
+      // Keep storage writes resilient even if a subscriber throws.
+    }
+  });
 }
 
 export async function getUserPreferences(): Promise<UserPreferences> {
@@ -332,7 +535,17 @@ export async function updateUserPreferences(
     ...patch,
   });
   await writePreferences(next);
+  notifyPreferenceListeners(next);
   return next;
+}
+
+export function subscribeToPreferenceChanges(
+  listener: (preferences: UserPreferences) => void
+): () => void {
+  preferenceListeners.add(listener);
+  return () => {
+    preferenceListeners.delete(listener);
+  };
 }
 
 export async function getTemperatureUnit(): Promise<TemperatureUnit> {
@@ -419,6 +632,37 @@ export async function setQuoteFactPreferences(
   return updateUserPreferences({ quoteFactPreferences: normalizeQuoteFactPreferences(value) });
 }
 
+export async function getWidgetLayoutPreferences(): Promise<WidgetLayoutPreferences> {
+  const preferences = await getUserPreferences();
+  return preferences.widgetLayout;
+}
+
+export async function setWidgetLayoutPreferences(
+  value: WidgetLayoutPreferences
+): Promise<UserPreferences> {
+  return updateUserPreferences({ widgetLayout: normalizeWidgetLayoutPreferences(value) });
+}
+
+export async function getWidgetOrderPreferences(): Promise<WidgetPreferenceKey[]> {
+  const preferences = await getUserPreferences();
+  return preferences.widgetOrder;
+}
+
+export async function setWidgetOrderPreferences(
+  value: WidgetPreferenceKey[]
+): Promise<UserPreferences> {
+  return updateUserPreferences({ widgetOrder: normalizeWidgetOrder(value) });
+}
+
+export async function getAppTheme(): Promise<AppTheme> {
+  const preferences = await getUserPreferences();
+  return preferences.appTheme;
+}
+
+export async function setAppTheme(theme: AppTheme): Promise<UserPreferences> {
+  return updateUserPreferences({ appTheme: normalizeAppTheme(theme) });
+}
+
 export function buildDigestScheduleSummary(schedule: DigestScheduleItem[]): string {
   const enabled = schedule.filter((item) => item.enabled);
   if (enabled.length === 0) {
@@ -427,7 +671,49 @@ export function buildDigestScheduleSummary(schedule: DigestScheduleItem[]): stri
   if (enabled.length === 1) {
     return `Updates daily at ${enabled[0].time}`;
   }
-  return `Updates ${enabled.length} times daily • next at ${enabled[0].time}`;
+
+  const now = new Date();
+  const nextRun = enabled
+    .map((item) => {
+      const match = item.time.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (!match) {
+        return null;
+      }
+
+      let hour = Number(match[1]);
+      const minute = Number(match[2]);
+      const meridiem = match[3].toUpperCase();
+      if (meridiem === 'PM' && hour < 12) {
+        hour += 12;
+      }
+      if (meridiem === 'AM' && hour === 12) {
+        hour = 0;
+      }
+
+      const nextDate = new Date(now);
+      nextDate.setHours(hour, minute, 0, 0);
+      if (nextDate.getTime() <= now.getTime()) {
+        nextDate.setDate(nextDate.getDate() + 1);
+      }
+
+      return {
+        scheduledAt: nextDate.getTime(),
+        time: item.time,
+        date: nextDate,
+      };
+    })
+    .filter((item): item is { scheduledAt: number; time: string; date: Date } => Boolean(item))
+    .sort((a, b) => a.scheduledAt - b.scheduledAt)[0];
+
+  if (!nextRun) {
+    return `Updates ${enabled.length} times daily • next at ${enabled[0].time}`;
+  }
+
+  const isToday = nextRun.date.toDateString() === now.toDateString();
+  const nextLabel = isToday
+    ? nextRun.time
+    : `${nextRun.date.toLocaleDateString(undefined, { weekday: 'short' })} ${nextRun.time}`;
+  return `Updates ${enabled.length} times daily • next at ${nextLabel}`;
 }
 
 export async function getLanguage(): Promise<string | null> {

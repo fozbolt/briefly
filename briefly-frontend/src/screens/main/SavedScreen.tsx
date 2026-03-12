@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import {
   getSavedItems,
   removeSavedItems,
@@ -25,6 +26,7 @@ function matchesFilter(item: SavedDigestItem, filter: string): boolean {
 }
 
 export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
+  const { palette } = useAppPalette();
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -90,7 +92,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
         <Ionicons
           name={checked ? 'checkbox' : 'square-outline'}
           size={22}
-          color={checked ? colors.primary : colors.textMuted}
+          color={checked ? colors.primary : palette.textMuted}
         />
       </TouchableOpacity>
     );
@@ -99,14 +101,17 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
   const renderCard = (item: SavedDigestItem) => (
     <TouchableOpacity
       key={item.id}
-      style={[styles.card, shadows.card]}
+      style={[styles.card, shadows.card, { backgroundColor: palette.surface }]}
       activeOpacity={editMode ? 0.7 : 1}
       onPress={editMode ? () => toggleSelect(item.id) : item.link ? () => Linking.openURL(item.link ?? '') : undefined}
     >
       {item.type === 'NEWS' && item.image ? (
         <View style={styles.newsCardRow}>
           {renderCheckbox(item.id)}
-          <Image source={{ uri: item.image }} style={styles.thumbnail} />
+          <Image
+            source={{ uri: item.image }}
+            style={[styles.thumbnail, { backgroundColor: palette.surfaceAlt }]}
+          />
           <View style={styles.newsCardContent}>
             <View style={styles.typeLabelRow}>
               <View style={[styles.typeDot, { backgroundColor: item.color }]} />
@@ -114,10 +119,10 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
                 {item.type} {item.readTime ? `\u2022 ${item.readTime}` : ''}
               </Text>
             </View>
-            <Text style={styles.cardTitle} numberOfLines={2}>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]} numberOfLines={2}>
               {item.title}
             </Text>
-            {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
+            {item.savedAt ? <Text style={[styles.savedAtText, { color: palette.textMuted }]}>{item.savedAt}</Text> : null}
           </View>
         </View>
       ) : (
@@ -129,37 +134,50 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
               {item.type}
             </Text>
           </View>
-          <Text style={styles.cardTitle}>{item.title}</Text>
-          {item.author && <Text style={styles.quoteAuthor}>{'\u2014'} {item.author}</Text>}
-          {item.subtitle && <Text style={styles.cardSubtitle}>{item.subtitle}</Text>}
+          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+            {item.title}
+          </Text>
+          {item.author && <Text style={[styles.quoteAuthor, { color: palette.textSecondary }]}>{'\u2014'} {item.author}</Text>}
+          {item.subtitle && <Text style={[styles.cardSubtitle, { color: palette.textSecondary }]}>{item.subtitle}</Text>}
           {item.tags && (
             <View style={styles.tagsRow}>
               {item.tags.map((tag) => (
-                <View key={tag} style={styles.tagChip}>
-                  <Text style={styles.tagChipText}>{tag}</Text>
+                <View
+                  key={tag}
+                  style={[
+                    styles.tagChip,
+                    { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+                  ]}
+                >
+                  <Text style={[styles.tagChipText, { color: palette.textSecondary }]}>{tag}</Text>
                 </View>
               ))}
             </View>
           )}
-          {item.savedAt ? <Text style={styles.savedAtText}>{item.savedAt}</Text> : null}
+          {item.savedAt ? <Text style={[styles.savedAtText, { color: palette.textMuted }]}>{item.savedAt}</Text> : null}
         </>
       )}
 
       {!editMode && (
         <TouchableOpacity style={styles.cardActionAbsolute} onPress={() => handleRemoveSingle(item.id)}>
-          <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
+          <Ionicons name="trash-outline" size={20} color={palette.textMuted} />
         </TouchableOpacity>
       )}
     </TouchableOpacity>
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.topBar}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.topBar,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.goBack?.()}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Saved Items</Text>
+        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>Saved Items</Text>
         <TouchableOpacity
           style={styles.topBarButton}
           onPress={() => {
@@ -170,25 +188,30 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
           <Ionicons
             name={searchVisible ? 'close' : 'search-outline'}
             size={24}
-            color={colors.textPrimary}
+            color={palette.textPrimary}
           />
         </TouchableOpacity>
       </View>
 
       {searchVisible && (
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color={colors.textMuted} />
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+          ]}
+        >
+          <Ionicons name="search" size={18} color={palette.textMuted} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: palette.textPrimary }]}
             placeholder="Search saved items..."
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
             autoFocus
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              <Ionicons name="close-circle" size={18} color={palette.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -197,18 +220,29 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={styles.filterTabsScroll}
+        style={[
+          styles.filterTabsScroll,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
         contentContainerStyle={styles.filterTabsContent}
       >
         {FILTER_TABS.map((tab) => (
           <TouchableOpacity
             key={tab}
-            style={[styles.filterTab, selectedFilter === tab && styles.filterTabActive]}
+            style={[
+              styles.filterTab,
+              {
+                backgroundColor: palette.surfaceAlt,
+                borderColor: palette.border,
+              },
+              selectedFilter === tab && styles.filterTabActive,
+            ]}
             onPress={() => setSelectedFilter(tab)}
           >
             <Text
               style={[
                 styles.filterTabText,
+                { color: palette.textSecondary },
                 selectedFilter === tab && styles.filterTabTextActive,
               ]}
             >
@@ -219,7 +253,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
       </ScrollView>
 
       <View style={styles.recentlyHeader}>
-        <Text style={styles.recentlyLabel}>
+        <Text style={[styles.recentlyLabel, { color: palette.textMuted }]}>
           {editMode ? `${selectedIds.length} SELECTED` : 'RECENTLY SAVED'}
         </Text>
         <TouchableOpacity
@@ -253,8 +287,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
         {filteredItems.map((item) => renderCard(item))}
         {filteredItems.length === 0 && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No saved items found</Text>
-            <Text style={styles.emptySubtitle}>
+            <Text style={[styles.emptyTitle, { color: palette.textPrimary }]}>No saved items found</Text>
+            <Text style={[styles.emptySubtitle, { color: palette.textSecondary }]}>
               Save content from Digest widgets and it will appear here.
             </Text>
           </View>

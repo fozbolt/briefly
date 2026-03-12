@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card } from '../common';
 import type { PersonalizedNewsItem, PersonalizedNewsSection } from '../../services/personalizedNewsService';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface PersonalizedNewsSectionsWidgetProps {
   sections: PersonalizedNewsSection[];
@@ -14,6 +15,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
   sections,
   onOpenItem,
 }) => {
+  const { palette } = useAppPalette();
   if (sections.length === 0) {
     return null;
   }
@@ -28,7 +30,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
               size={20}
               color={colors.primary}
             />
-            <Text style={styles.sectionTitle}>{section.title}</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{section.title}</Text>
           </View>
           {section.items.map((item) => (
             <TouchableOpacity
@@ -43,8 +45,8 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
               disabled={!item.url}
             >
               <Card style={styles.itemCard}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={styles.itemSummary} numberOfLines={2}>
+                <Text style={[styles.itemTitle, { color: palette.textPrimary }]}>{item.title}</Text>
+                <Text style={[styles.itemSummary, { color: palette.textSecondary }]} numberOfLines={2}>
                   {item.summary}
                 </Text>
                 <View style={styles.metaRow}>

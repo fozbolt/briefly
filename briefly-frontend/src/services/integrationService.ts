@@ -1,8 +1,14 @@
 import type { Email, UnreadMessage } from '../types';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
 import { getProviderCredentials } from './integrationCredentialsService';
+import {
+  secureStoreGetItem,
+  secureStoreRemoveItem,
+  secureStoreSetItem,
+} from './secureStorage';
 
 const INTEGRATIONS_KEY = 'briefly.integrations.v1';
+const INTEGRATION_TOKENS_KEY = 'briefly.integrations.tokens.v1';
 
 export type IntegrationProvider = 'gmail' | 'outlook' | 'slack' | 'messenger';
 
@@ -36,6 +42,7 @@ type VolatileTokenState = Record<
 >;
 
 const SENSITIVE_METADATA_KEYS = ['pageAccessToken'] as const;
+const INTEGRATION_FETCH_TIMEOUT_MS = 5000;
 
 interface GmailListResponse {
   messages?: Array<{ id?: string }>;
@@ -121,6 +128,8 @@ function createDefaultVolatileTokens(): VolatileTokenState {
 }
 
 const volatileTokens: VolatileTokenState = createDefaultVolatileTokens();
+const refreshPromises: Partial<Record<IntegrationProvider, Promise<IntegrationConnection>>> = {};
+let volatileTokensHydrated = false;
 
 function nonEmpty(value?: string): boolean {
   return Boolean(value && value.trim().length > 0);
@@ -178,6 +187,83 @@ function isTokenExpired(expiresAt?: string): boolean {
   return Date.now() >= new Date(expiresAt).getTime();
 }
 
+function supportsRefreshToken(provider: IntegrationProvider): boolean {
+  return provider === 'gmail' || provider === 'outlook';
+}
+
+function hasUsableAuthorization(
+  provider: IntegrationProvider,
+  accessToken?: string,
+  expiresAt?: string,
+  refreshToken?: string
+): boolean {
+  if (nonEmpty(accessToken) && !isTokenExpired(expiresAt)) {
+    return true;
+  }
+  return supportsRefreshToken(provider) && nonEmpty(refreshToken);
+}
+
+function normalizeVolatileState(raw: unknown): VolatileTokenState {
+  const defaults = createDefaultVolatileTokens();
+  if (!raw || typeof raw !== 'object') {
+    return defaults;
+  }
+
+  const parsed = raw as Partial<VolatileTokenState>;
+  (Object.keys(defaults) as IntegrationProvider[]).forEach((provider) => {
+    const candidate = parsed[provider];
+    if (!candidate || typeof candidate !== 'object') {
+      return;
+    }
+    defaults[provider] = {
+      accessToken: nonEmpty(candidate.accessToken) ? candidate.accessToken : undefined,
+      refreshToken: nonEmpty(candidate.refreshToken) ? candidate.refreshToken : undefined,
+      metadata: mergeMetadata(undefined, candidate.metadata),
+    };
+  });
+
+  return defaults;
+}
+
+async function hydrateVolatileTokens(): Promise<void> {
+  if (volatileTokensHydrated) {
+    return;
+  }
+
+  const raw = await secureStoreGetItem(INTEGRATION_TOKENS_KEY);
+  if (raw) {
+    try {
+      const parsed = normalizeVolatileState(JSON.parse(raw));
+      (Object.keys(parsed) as IntegrationProvider[]).forEach((provider) => {
+        volatileTokens[provider] = parsed[provider];
+      });
+    } catch {
+      // Ignore corrupt secure payloads and continue with empty state.
+    }
+  }
+
+  volatileTokensHydrated = true;
+}
+
+async function persistVolatileTokens(): Promise<void> {
+  await hydrateVolatileTokens();
+  const hasAnySensitiveValue = (Object.keys(volatileTokens) as IntegrationProvider[]).some((provider) => {
+    const current = volatileTokens[provider];
+    return Boolean(
+      nonEmpty(current.accessToken) ||
+        nonEmpty(current.refreshToken) ||
+        (current.metadata && Object.keys(current.metadata).length > 0)
+    );
+  });
+
+  if (!hasAnySensitiveValue) {
+    await secureStoreRemoveItem(INTEGRATION_TOKENS_KEY);
+    return;
+  }
+
+  await secureStoreSetItem(INTEGRATION_TOKENS_KEY, JSON.stringify(volatileTokens));
+}
+
 function normalizeState(raw: unknown): IntegrationState {
   const defaults = createDefaultState();
   if (!raw || typeof raw !== 'object') {
@@ -193,7 +279,12 @@ function normalizeState(raw: unknown): IntegrationState {
         ...defaults[provider],
         ...next,
         provider,
-        connected: Boolean(next.connected && next.accessToken && !isTokenExpired(next.expiresAt)),
+        connected: hasUsableAuthorization(
+          provider,
+          next.accessToken,
+          next.expiresAt,
+          next.refreshToken
+        ),
       };
     }
   });
@@ -214,13 +305,14 @@ function applyVolatileTokens(state: IntegrationState): IntegrationState {
       accessToken,
       refreshToken,
       metadata,
-      connected: Boolean(accessToken && !isTokenExpired(current.expiresAt)),
+      connected: hasUsableAuthorization(provider, accessToken, current.expiresAt, refreshToken),
     };
   });
   return merged;
 }
 
 async function readState(): Promise<IntegrationState> {
+  await hydrateVolatileTokens();
   const raw = await storageGetItem(INTEGRATIONS_KEY);
   if (!raw) {
     return applyVolatileTokens(createDefaultState());
@@ -296,10 +388,19 @@ async function upsertConnection(
     accessToken: nextAccessToken,
     refreshToken: nextRefreshToken,
     metadata: mergedMetadata,
-    connected: Boolean(nextAccessToken && !isTokenExpired(connection.expiresAt ?? state[provider].expiresAt)),
+    connected:
+      connection.connected === false
+        ? false
+        : hasUsableAuthorization(
+            provider,
+            nextAccessToken,
+            connection.expiresAt ?? state[provider].expiresAt,
+            nextRefreshToken
+          ),
     connectedAt: connection.connectedAt ?? state[provider].connectedAt ?? new Date().toISOString(),
   };
   await writeState(state);
+  await persistVolatileTokens();
   return (await readState())[provider];
 }
 
@@ -317,11 +418,13 @@ export async function getIntegrationConnection(
 export async function disconnectIntegration(provider: IntegrationProvider): Promise<void> {
   const state = await readState();
   volatileTokens[provider] = {};
+  delete refreshPromises[provider];
   state[provider] = {
     provider,
     connected: false,
   };
   await writeState(state);
+  await persistVolatileTokens();
 }
 
 function getEnv(name: string): string | undefined {
@@ -417,7 +520,10 @@ export async function clearIntegrationsForTests(): Promise<void> {
   const defaults = createDefaultVolatileTokens();
   (Object.keys(defaults) as IntegrationProvider[]).forEach((provider) => {
     volatileTokens[provider] = {};
+    delete refreshPromises[provider];
   });
+  volatileTokensHydrated = false;
+  await secureStoreRemoveItem(INTEGRATION_TOKENS_KEY);
 }
 
 export async function clearIntegrationConnectionsForSecurity(): Promise<void> {
@@ -489,21 +595,150 @@ async function authFetchJson<T>(
   accessToken: string,
   init?: RequestInit
 ): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), INTEGRATION_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+        ...(init?.headers ?? {}),
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
   }
-  return (await response.json()) as T;
 }
 
-async function fetchGmailEmails(accessToken: string, maxResults: number): Promise<Email[]> {
+interface TokenRefreshResponse {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+}
+
+async function refreshGoogleAccessToken(connection: IntegrationConnection): Promise<IntegrationConnection> {
+  const refreshToken = connection.refreshToken;
+  const credentials = await getProviderCredentials('gmail');
+  const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+  if (!clientId || !refreshToken) {
+    throw new Error('Google refresh requires a client ID and refresh token.');
+  }
+
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: new URLSearchParams({
+      client_id: clientId,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+    }).toString(),
+  });
+  if (!response.ok) {
+    throw new Error('Google token refresh failed.');
+  }
+
+  const data = (await response.json()) as TokenRefreshResponse;
+  if (!data.access_token) {
+    throw new Error('Google token refresh returned no access token.');
+  }
+
+  return upsertConnection('gmail', {
+    connected: true,
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? refreshToken,
+    expiresAt: expiresAtFromNow(data.expires_in),
+  });
+}
+
+async function refreshMicrosoftAccessToken(connection: IntegrationConnection): Promise<IntegrationConnection> {
+  const refreshToken = connection.refreshToken;
+  const credentials = await getProviderCredentials('outlook');
+  const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
+  const tenantId = credentials.microsoftTenantId ?? getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ?? 'common';
+  if (!clientId || !refreshToken) {
+    throw new Error('Microsoft refresh requires a client ID and refresh token.');
+  }
+
+  const response = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: new URLSearchParams({
+      client_id: clientId,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      scope: 'offline_access Mail.Read openid profile email',
+    }).toString(),
+  });
+  if (!response.ok) {
+    throw new Error('Microsoft token refresh failed.');
+  }
+
+  const data = (await response.json()) as TokenRefreshResponse;
+  if (!data.access_token) {
+    throw new Error('Microsoft token refresh returned no access token.');
+  }
+
+  return upsertConnection('outlook', {
+    connected: true,
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? refreshToken,
+    expiresAt: expiresAtFromNow(data.expires_in),
+  });
+}
+
+async function refreshProviderConnection(provider: IntegrationProvider): Promise<IntegrationConnection> {
+  const connection = await getIntegrationConnection(provider);
+  if (!connection.refreshToken || !supportsRefreshToken(provider)) {
+    return connection;
+  }
+
+  if (provider === 'gmail') {
+    return refreshGoogleAccessToken(connection);
+  }
+
+  if (provider === 'outlook') {
+    return refreshMicrosoftAccessToken(connection);
+  }
+
+  return connection;
+}
+
+async function ensureFreshConnection(provider: IntegrationProvider): Promise<IntegrationConnection> {
+  const connection = await getIntegrationConnection(provider);
+  if (nonEmpty(connection.accessToken) && !isTokenExpired(connection.expiresAt)) {
+    return connection;
+  }
+  if (!supportsRefreshToken(provider) || !nonEmpty(connection.refreshToken)) {
+    return connection;
+  }
+
+  if (!refreshPromises[provider]) {
+    refreshPromises[provider] = refreshProviderConnection(provider).finally(() => {
+      delete refreshPromises[provider];
+    });
+  }
+
+  return refreshPromises[provider] as Promise<IntegrationConnection>;
+}
+
+async function fetchGmailEmails(connection: IntegrationConnection, maxResults: number): Promise<Email[]> {
+  const activeConnection = await ensureFreshConnection('gmail');
+  const accessToken = activeConnection.accessToken;
+  if (!accessToken) {
+    return [];
+  }
   const list = await authFetchJson<GmailListResponse>(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread&maxResults=${Math.max(1, maxResults)}&labelIds=INBOX`,
     accessToken
@@ -540,7 +775,12 @@ async function fetchGmailEmails(accessToken: string, maxResults: number): Promis
     .slice(0, maxResults);
 }
 
-async function fetchOutlookEmails(accessToken: string, maxResults: number): Promise<Email[]> {
+async function fetchOutlookEmails(connection: IntegrationConnection, maxResults: number): Promise<Email[]> {
+  const activeConnection = await ensureFreshConnection('outlook');
+  const accessToken = activeConnection.accessToken;
+  if (!accessToken) {
+    return [];
+  }
   const data = await authFetchJson<OutlookMessagesResponse>(
     `https://graph.microsoft.com/v1.0/me/messages?$top=${Math.max(1, maxResults)}&$filter=isRead eq false&$select=id,subject,bodyPreview,receivedDateTime,from`,
     accessToken
@@ -639,11 +879,11 @@ export async function fetchConnectedEmails(maxResults = 6): Promise<Email[]> {
     Boolean(state.gmail.connected && state.gmail.accessToken) ||
     Boolean(state.outlook.connected && state.outlook.accessToken);
 
-  if (state.gmail.connected && state.gmail.accessToken) {
-    jobs.push(fetchGmailEmails(state.gmail.accessToken, maxResults).catch(() => []));
+  if (state.gmail.connected) {
+    jobs.push(fetchGmailEmails(state.gmail, maxResults).catch(() => []));
   }
-  if (state.outlook.connected && state.outlook.accessToken) {
-    jobs.push(fetchOutlookEmails(state.outlook.accessToken, maxResults).catch(() => []));
+  if (state.outlook.connected) {
+    jobs.push(fetchOutlookEmails(state.outlook, maxResults).catch(() => []));
   }
 
   const flattened = (await Promise.all(jobs)).flat();
@@ -706,8 +946,8 @@ export async function fetchUnreadMessages(maxResults = 6): Promise<UnreadMessage
     {
       id: 'demo-unread-2',
       platform: 'Messenger',
-      sender: 'Messenger Inbox',
-      preview: 'Connect Facebook Messenger to show your unread conversations here.',
+      sender: 'Page Messenger Inbox',
+      preview: 'Connect a Facebook Page Messenger inbox to show unread conversations here.',
       time: 'now',
       unreadCount: 1,
     },
@@ -734,7 +974,7 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
   const WebBrowser = await import('expo-web-browser');
   WebBrowser.maybeCompleteAuthSession();
 
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
   const discovery = {
     authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenEndpoint: 'https://oauth2.googleapis.com/token',
@@ -746,13 +986,15 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
     redirectUri,
     responseType: AuthSession.ResponseType.Code,
     usePKCE: true,
+    prompt: [AuthSession.Prompt.Consent, AuthSession.Prompt.SelectAccount],
     extraParams: {
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: 'consent select_account',
+      include_granted_scopes: 'true',
     },
   });
 
-  const result = await request.promptAsync(discovery);
+  const result = await request.promptAsync(discovery, { preferEphemeralSession: false });
   if (result.type !== 'success' || !result.params?.code) {
     throw new Error('Google OAuth was cancelled.');
   }
@@ -803,7 +1045,7 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
     credentials.microsoftTenantId ??
     getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ??
     'common';
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
   const discovery = {
     authorizationEndpoint: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize`,
     tokenEndpoint: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
@@ -815,9 +1057,13 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
     redirectUri,
     responseType: AuthSession.ResponseType.Code,
     usePKCE: true,
+    prompt: AuthSession.Prompt.SelectAccount,
+    extraParams: {
+      prompt: 'select_account',
+    },
   });
 
-  const result = await request.promptAsync(discovery);
+  const result = await request.promptAsync(discovery, { preferEphemeralSession: false });
   if (result.type !== 'success' || !result.params?.code) {
     throw new Error('Microsoft OAuth was cancelled.');
   }

@@ -12,10 +12,17 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Card, ProgressBar, Toggle } from '../../components/common';
 import { popularAssets } from '../../data/onboardingData';
 import { searchMarketAssets, type MarketAsset } from '../../services/marketService';
-import { enablePriceAlerts, disablePriceAlerts } from '../../services/notificationService';
+import {
+  disablePriceAlerts,
+  enablePriceAlerts,
+  getPriceAlertSettings,
+  setLocalPriceAlertThreshold,
+  syncPriceAlertsWithBackend,
+} from '../../services/notificationService';
 import {
   getSelectedPortfolioSymbols,
   setSelectedPortfolioSymbols,
@@ -28,8 +35,10 @@ interface MarketPortfolioScreenProps {
 const INITIAL_SELECTED: string[] = [];
 
 export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [searchQuery, setSearchQuery] = useState('');
   const [priceAlertsEnabled, setPriceAlertsEnabled] = useState(false);
+  const [priceAlertThreshold, setPriceAlertThreshold] = useState(3);
   const [searchResults, setSearchResults] = useState<MarketAsset[]>(popularAssets);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedSymbols, setSelectedSymbols] = useState<string[]>(INITIAL_SELECTED);
@@ -37,9 +46,14 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
   useEffect(() => {
     let mounted = true;
     const loadSymbols = async () => {
-      const symbols = await getSelectedPortfolioSymbols();
+      const [symbols, alertSettings] = await Promise.all([
+        getSelectedPortfolioSymbols(),
+        getPriceAlertSettings(),
+      ]);
       if (mounted) {
-        setSelectedSymbols(symbols);
+        setSelectedSymbols(symbols.length > 0 ? symbols : alertSettings.trackedAssets);
+        setPriceAlertsEnabled(alertSettings.enabled);
+        setPriceAlertThreshold(alertSettings.thresholdPercent);
       }
     };
     loadSymbols();
@@ -80,6 +94,13 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
   const handleContinue = async () => {
     await setSelectedPortfolioSymbols(selectedSymbols);
+    if (priceAlertsEnabled) {
+      await syncPriceAlertsWithBackend({
+        trackedSymbols: selectedSymbols,
+        thresholdPercent: priceAlertThreshold,
+        enabled: true,
+      });
+    }
     navigation.navigate('PersonalizeGrowth');
   };
 
@@ -94,11 +115,22 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
       return;
     }
 
-    const enabled = await enablePriceAlerts();
-    if (!enabled) {
+    if (selectedSymbols.length === 0) {
+      Alert.alert(
+        'Track an asset first',
+        'Select at least one asset before enabling price alerts.'
+      );
+      return;
+    }
+
+    const result = await enablePriceAlerts({
+      trackedSymbols: selectedSymbols,
+      thresholdPercent: priceAlertThreshold,
+    });
+    if (!result.enabled) {
       Alert.alert(
         'Notifications Disabled',
-        'Enable notifications in system settings to receive price alerts.'
+        result.message || 'Enable notifications in system settings to receive price alerts.'
       );
       return;
     }
@@ -106,17 +138,37 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
     setPriceAlertsEnabled(true);
     Alert.alert(
       'Price Alerts Enabled',
-      'Notifications are enabled. You will receive alert updates for tracked assets.'
+      result.synced
+        ? `You will receive push alerts when tracked assets move more than ${priceAlertThreshold.toFixed(1)}%.`
+        : result.message || 'Alerts are enabled locally and will sync after sign-in.'
     );
   };
 
+  const adjustThreshold = async (delta: number) => {
+    const next = Math.min(25, Math.max(0.5, Number((priceAlertThreshold + delta).toFixed(1))));
+    setPriceAlertThreshold(next);
+    await setLocalPriceAlertThreshold(next);
+    if (priceAlertsEnabled) {
+      await syncPriceAlertsWithBackend({
+        trackedSymbols: selectedSymbols,
+        thresholdPercent: next,
+        enabled: true,
+      });
+    }
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.headerContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.headerContainer,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Market & Portfolio Config</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Market & Portfolio Config</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -138,18 +190,23 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
         <View style={styles.sectionHeaderRow}>
           <Ionicons name="briefcase-outline" size={24} color={colors.primary} />
-          <Text style={styles.sectionHeading}>Portfolio Tracker</Text>
+          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>Portfolio Tracker</Text>
         </View>
-        <Text style={styles.sectionSubtitle}>
+        <Text style={[styles.sectionSubtitle, { color: palette.textSecondary }]}>
           Search the web for any asset symbol (stocks, ETFs, crypto) or browse popular picks.
         </Text>
 
-        <View style={styles.searchContainer}>
-          <Ionicons name="search-outline" size={20} color={colors.textMuted} />
+        <View
+          style={[
+            styles.searchContainer,
+            { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+          ]}
+        >
+          <Ionicons name="search-outline" size={20} color={palette.textMuted} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: palette.textPrimary }]}
             placeholder="Search assets globally (e.g. emerging markets ETF)"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={palette.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
             autoCapitalize="none"
@@ -159,13 +216,13 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
           ) : (
             searchQuery.length > 0 && (
               <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+                <Ionicons name="close-circle" size={20} color={palette.textMuted} />
               </TouchableOpacity>
             )
           )}
         </View>
 
-        <Text style={styles.listLabel}>
+        <Text style={[styles.listLabel, { color: palette.textMuted }]}>
           {searchQuery.trim() ? 'Search Results' : 'Popular Assets'}
         </Text>
 
@@ -180,14 +237,17 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
                   </Text>
                 </View>
                 <View style={styles.assetInfo}>
-                  <Text style={styles.assetName}>
+                  <Text style={[styles.assetName, { color: palette.textPrimary }]}>
                     {asset.name} ({asset.symbol})
                   </Text>
-                  <Text style={styles.assetType}>{asset.type}</Text>
+                  <Text style={[styles.assetType, { color: palette.textSecondary }]}>{asset.type}</Text>
                 </View>
                 <TouchableOpacity
                   style={[
                     styles.addButton,
+                    {
+                      backgroundColor: isDark && !added ? palette.surface : 'transparent',
+                    },
                     added && styles.addedButton,
                   ]}
                   onPress={() => handleToggleAsset(asset.symbol)}
@@ -214,15 +274,15 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
         <View style={styles.cryptoSectionHeader}>
           <Ionicons name="notifications-outline" size={22} color={colors.primary} />
-          <Text style={styles.sectionHeading}>Price Alerts</Text>
+          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>Price Alerts</Text>
         </View>
 
         <Card style={styles.toggleCard}>
           <View style={styles.toggleRow}>
             <View style={styles.toggleInfo}>
-              <Text style={styles.toggleTitle}>Enable Price Alerts</Text>
-              <Text style={styles.toggleSubtitle}>
-                Receive push-style alerts when tracked assets cross major thresholds.
+              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>Enable Price Alerts</Text>
+              <Text style={[styles.toggleSubtitle, { color: palette.textSecondary }]}>
+                Receive real push alerts when tracked assets move beyond your threshold.
               </Text>
             </View>
             <Toggle
@@ -230,12 +290,46 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
               onToggle={handlePriceAlertsToggle}
             />
           </View>
+          <View style={[styles.thresholdRow, { borderTopColor: palette.border }]}>
+            <View style={styles.thresholdCopy}>
+              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>Alert threshold</Text>
+              <Text style={[styles.toggleSubtitle, { color: palette.textSecondary }]}>
+                Trigger a push when any tracked asset rises or falls more than this percent from its last alert baseline.
+              </Text>
+            </View>
+            <View style={styles.thresholdStepper}>
+              <TouchableOpacity
+                style={[
+                  styles.thresholdButton,
+                  { borderColor: palette.border, backgroundColor: palette.surfaceAlt },
+                ]}
+                onPress={() => adjustThreshold(-0.5)}
+              >
+                <Ionicons name="remove" size={18} color={palette.textPrimary} />
+              </TouchableOpacity>
+              <Text style={styles.thresholdValue}>{priceAlertThreshold.toFixed(1)}%</Text>
+              <TouchableOpacity
+                style={[
+                  styles.thresholdButton,
+                  { borderColor: palette.border, backgroundColor: palette.surfaceAlt },
+                ]}
+                onPress={() => adjustThreshold(0.5)}
+              >
+                <Ionicons name="add" size={18} color={palette.textPrimary} />
+              </TouchableOpacity>
+            </View>
+          </View>
         </Card>
       </ScrollView>
 
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button
-          title="Continue to Final Step"
+          title="Continue to Growth Setup >"
           onPress={handleContinue}
           variant="primary"
         />
@@ -257,6 +351,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   backButton: {
     padding: spacing.xs,
@@ -401,9 +497,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  thresholdRow: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: 1,
+  },
   toggleInfo: {
     flex: 1,
     marginRight: spacing.md,
+  },
+  thresholdCopy: {
+    marginBottom: spacing.md,
   },
   toggleTitle: {
     ...typography.bodyL,
@@ -415,6 +519,25 @@ const styles = StyleSheet.create({
     ...typography.bodyS,
     color: colors.textSecondary,
     lineHeight: 18,
+  },
+  thresholdStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  thresholdButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thresholdValue: {
+    ...typography.headingS,
+    color: colors.primary,
+    minWidth: 76,
+    textAlign: 'center',
   },
   bottomContainer: {
     paddingHorizontal: spacing.lg,

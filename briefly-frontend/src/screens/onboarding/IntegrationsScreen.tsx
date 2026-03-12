@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar } from '../../components/common';
 import {
   integrationTabs,
@@ -103,13 +104,13 @@ const SETUP_FIELDS: Record<IntegrationProvider, SetupField[]> = {
   messenger: [
     {
       key: 'messengerPageToken',
-      label: 'Page Token (optional shortcut)',
+      label: 'Facebook Page Token (optional shortcut)',
       placeholder: 'EAAB...',
       secure: true,
     },
     {
       key: 'messengerPageId',
-      label: 'Page ID (optional shortcut)',
+      label: 'Facebook Page ID (optional shortcut)',
       placeholder: 'Facebook page id',
     },
     {
@@ -141,6 +142,7 @@ function isPhoneIntegrationId(id: string): id is PhoneIntegrationId {
 }
 
 export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [activeTab, setActiveTab] = useState<IntegrationCategory>('all');
   const [connectedIds, setConnectedIds] = useState<string[]>([]);
   const [providerState, setProviderState] = useState<
@@ -360,12 +362,17 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.headerContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.headerContainer,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Step 3: Connect Integrations</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Step 3: Connect Integrations</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -385,11 +392,30 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
             return (
               <TouchableOpacity
                 key={tab.id}
-                style={[styles.interestTab, active && styles.interestTabActive]}
+                style={[
+                  styles.interestTab,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
+                  active && styles.interestTabActive,
+                  active
+                    ? {
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                        borderColor: colors.primary,
+                      }
+                    : null,
+                ]}
                 onPress={() => setActiveTab(tab.id)}
               >
                 <Text style={styles.interestEmoji}>{tab.emoji}</Text>
-                <Text style={[styles.interestLabel, active && styles.interestLabelActive]}>
+                <Text
+                  style={[
+                    styles.interestLabel,
+                    { color: palette.textSecondary },
+                    active && styles.interestLabelActive,
+                  ]}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -403,9 +429,9 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
           label="ONBOARDING PROGRESS"
         />
 
-        <Text style={styles.heading}>Connect Your Tools</Text>
-        <Text style={styles.subtitle}>
-          Configure OAuth/API keys or grant phone permissions, then authorize each provider.
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Connect Your Tools</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+          Configure OAuth/API keys or grant phone permissions, then authorize each provider. Gmail and Outlook open a browser consent popup. For the most reliable OAuth redirects, use a development build instead of Expo Go.
         </Text>
 
         {visibleIntegrations.map((item) => {
@@ -423,14 +449,17 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
           const isBusy = busyId === item.id;
 
           return (
-            <View key={item.id} style={styles.integrationCard}>
+            <View
+              key={item.id}
+              style={[styles.integrationCard, { backgroundColor: palette.surface }]}
+            >
               <View style={[styles.iconCircle, { backgroundColor: item.color + '20' }]}>
                 <Text style={styles.iconEmoji}>{item.emoji}</Text>
               </View>
               <View style={styles.integrationInfo}>
-                <Text style={styles.integrationTitle}>{item.title}</Text>
-                <Text style={styles.integrationDescription}>{item.description}</Text>
-                <Text style={styles.integrationMode}>
+                <Text style={[styles.integrationTitle, { color: palette.textPrimary }]}>{item.title}</Text>
+                <Text style={[styles.integrationDescription, { color: palette.textSecondary }]}>{item.description}</Text>
+                <Text style={[styles.integrationMode, { color: palette.textMuted }]}>
                   Mode: {item.connectionType.toUpperCase()}
                 </Text>
                 {item.provider && providerSetup && (
@@ -462,6 +491,11 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                 style={[
                   styles.connectButton,
                   connected && styles.connectedButton,
+                  !connected
+                    ? { backgroundColor: colors.primary }
+                    : {
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                      },
                 ]}
                 disabled={isBusy}
                 onPress={() => {
@@ -490,7 +524,12 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         })}
       </ScrollView>
 
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button
           title="Continue to Market Setup >"
           onPress={handleFinish}
@@ -502,30 +541,37 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
       </View>
 
       <Modal visible={setupModal.visible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
+        <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
+          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+            <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
                 {setupModal.provider ? `Setup ${setupModal.provider}` : 'Provider Setup'}
               </Text>
               <TouchableOpacity onPress={closeSetupModal}>
-                <Ionicons name="close" size={22} color={colors.textPrimary} />
+                <Ionicons name="close" size={22} color={palette.textPrimary} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalSubtitle}>
-              Enter OAuth/API credentials. This is required before provider authorization popup opens.
+            <Text style={[styles.modalSubtitle, { color: palette.textSecondary }]}>
+              Enter OAuth/API credentials. This is required before the provider consent popup opens.
             </Text>
 
             <ScrollView style={styles.modalFields} showsVerticalScrollIndicator={false}>
               {setupModal.provider &&
                 SETUP_FIELDS[setupModal.provider].map((field) => (
                   <View key={field.key} style={styles.fieldGroup}>
-                    <Text style={styles.fieldLabel}>{field.label}</Text>
+                    <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{field.label}</Text>
                     <TextInput
-                      style={styles.fieldInput}
+                      style={[
+                        styles.fieldInput,
+                        {
+                          color: palette.textPrimary,
+                          backgroundColor: palette.surfaceAlt,
+                          borderColor: palette.border,
+                        },
+                      ]}
                       placeholder={field.placeholder}
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={palette.textMuted}
                       secureTextEntry={Boolean(field.secure)}
                       value={(setupForm[field.key] as string | undefined) ?? ''}
                       onChangeText={(value) =>
@@ -540,8 +586,14 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
             </ScrollView>
 
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalSecondary} onPress={() => handleSaveSetup(false)}>
-                <Text style={styles.modalSecondaryText}>Save</Text>
+              <TouchableOpacity
+                style={[
+                  styles.modalSecondary,
+                  { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+                ]}
+                onPress={() => handleSaveSetup(false)}
+              >
+                <Text style={[styles.modalSecondaryText, { color: palette.textPrimary }]}>Save</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.modalPrimary} onPress={() => handleSaveSetup(true)}>
                 <Text style={styles.modalPrimaryText}>Save & Authorize</Text>
@@ -567,6 +619,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   backButton: {
     padding: spacing.xs,
@@ -745,6 +799,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   modalTitle: {
     ...typography.headingS,

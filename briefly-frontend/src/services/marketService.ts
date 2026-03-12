@@ -39,6 +39,11 @@ export interface MarketSnapshot {
   stocks: Array<{ name: string; change: string; positive: boolean }>;
 }
 
+interface MarketSnapshotCacheEntry {
+  expiresAt: number;
+  snapshot: MarketSnapshot;
+}
+
 function mapQuoteType(quoteType?: string): string {
   switch (quoteType) {
     case 'EQUITY':
@@ -105,6 +110,8 @@ function normalizeSymbols(symbols: string[]): string[] {
 }
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+const SNAPSHOT_CACHE_TTL_MS = 60_000;
+const marketSnapshotCache = new Map<string, MarketSnapshotCacheEntry>();
 
 const FALLBACK_SNAPSHOT: MarketSnapshot = {
   total: 'Your assets averaged +0.00% today',
@@ -162,13 +169,27 @@ async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
   };
 }
 
-export async function fetchMarketSnapshot(symbols: string[] = ['^GSPC', '^IXIC', 'BTC-USD']): Promise<MarketSnapshot> {
+export async function fetchMarketSnapshot(
+  symbols: string[] = ['^GSPC', '^IXIC', 'BTC-USD'],
+  forceRefresh = false
+): Promise<MarketSnapshot> {
   const targetSymbols = normalizeSymbols(symbols);
+  const cacheKey = targetSymbols.join(',');
+  const cached = marketSnapshotCache.get(cacheKey);
+
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return cached.snapshot;
+  }
 
   // Prefer backend (no CORS issues) when available
   if (API_BASE_URL) {
     try {
-      return await fetchViaBackend(targetSymbols);
+      const snapshot = await fetchViaBackend(targetSymbols);
+      marketSnapshotCache.set(cacheKey, {
+        snapshot,
+        expiresAt: Date.now() + SNAPSHOT_CACHE_TTL_MS,
+      });
+      return snapshot;
     } catch {
       // Backend unavailable — try Yahoo directly as fallback
     }
@@ -176,7 +197,12 @@ export async function fetchMarketSnapshot(symbols: string[] = ['^GSPC', '^IXIC',
 
   // Direct Yahoo Finance (works on native, may fail on web due to CORS)
   try {
-    return await fetchViaYahoo(targetSymbols);
+    const snapshot = await fetchViaYahoo(targetSymbols);
+    marketSnapshotCache.set(cacheKey, {
+      snapshot,
+      expiresAt: Date.now() + SNAPSHOT_CACHE_TTL_MS,
+    });
+    return snapshot;
   } catch {
     return FALLBACK_SNAPSHOT;
   }

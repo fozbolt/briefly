@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle } from 'react-native';
+import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, borderRadius, shadows, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface CardProps {
   children: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   elevated?: boolean;
   noPadding?: boolean;
 }
@@ -15,10 +16,16 @@ export const Card: React.FC<CardProps> = ({
   elevated = false,
   noPadding = false,
 }) => {
+  const { palette } = useAppPalette();
+
   return (
     <View
       style={[
         styles.card,
+        {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+        },
         elevated && shadows.elevated,
         !noPadding && styles.padding,
         style,
@@ -33,6 +40,8 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.card,
     borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     ...shadows.card,
   },
   padding: {

@@ -10,12 +10,52 @@ const resources = { en: { translation: en }, hr: { translation: hr } } as const;
 export const SUPPORTED_LANGUAGES = Object.keys(resources) as SupportedLanguage[];
 export type SupportedLanguage = keyof typeof resources;
 
-export const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
+export const APP_LANGUAGE_OPTIONS = [
+  'en',
+  'hr',
+  'de',
+  'es',
+  'fr',
+  'it',
+  'sl',
+  'pt',
+  'nl',
+  'pl',
+  'cs',
+  'sv',
+  'da',
+  'fi',
+  'tr',
+  'ar',
+  'hi',
+  'ja',
+  'ko',
+  'zh',
+] as const;
+export type AppLanguage = (typeof APP_LANGUAGE_OPTIONS)[number];
+
+export const LANGUAGE_LABELS: Record<AppLanguage, string> = {
   en: 'English',
   hr: 'Hrvatski',
+  de: 'Deutsch',
+  es: 'Español',
+  fr: 'Français',
+  it: 'Italiano',
+  sl: 'Slovenščina',
+  pt: 'Português',
+  nl: 'Nederlands',
+  pl: 'Polski',
+  cs: 'Čeština',
+  sv: 'Svenska',
+  da: 'Dansk',
+  fi: 'Suomi',
+  tr: 'Türkçe',
+  ar: 'العربية',
+  hi: 'हिन्दी',
+  ja: '日本語',
+  ko: '한국어',
+  zh: '中文',
 };
-export const APP_LANGUAGE_OPTIONS = ['en', 'hr', 'de', 'es', 'fr', 'it', 'sl'] as const;
-export type AppLanguage = (typeof APP_LANGUAGE_OPTIONS)[number];
 
 function normalizeLanguageCode(language: string | null | undefined): string {
   if (!language) {

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card, Chip } from '../common';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface MorningBriefingWidgetProps {
   onToggleSave?: () => void;
@@ -23,6 +24,7 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
   secondaryChipLabel = 'No commute',
   onSecondaryChipPress,
 }) => {
+  const { palette } = useAppPalette();
   const today = new Date().toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -32,9 +34,9 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>Morning Briefing</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Morning Briefing</Text>
         <View style={styles.titleActions}>
-          <Text style={styles.sectionDate}>{today}</Text>
+          <Text style={[styles.sectionDate, { color: palette.textMuted }]}>{today}</Text>
           {onToggleSave && (
             <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
               <Ionicons
@@ -48,8 +50,8 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
       </View>
       <Card>
         <Text style={styles.statusLabel}>STATUS REPORT</Text>
-        <Text style={styles.briefingHeading}>{heading}</Text>
-        <Text style={styles.briefingBody}>{body}</Text>
+        <Text style={[styles.briefingHeading, { color: palette.textPrimary }]}>{heading}</Text>
+        <Text style={[styles.briefingBody, { color: palette.textSecondary }]}>{body}</Text>
         <View style={styles.chipRow}>
           <Chip label={primaryChipLabel} />
           <Chip

@@ -12,7 +12,9 @@ import {
   Alert,
   Linking,
 } from 'react-native';
+import { CommonActions } from '@react-navigation/native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Input, Header } from '../../components/common';
 import {
   AuthServiceError,
@@ -27,6 +29,7 @@ interface EmailLoginScreenProps {
 export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   navigation,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -60,6 +63,15 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
     return true;
   };
 
+  const resetToMainTabs = () => {
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs' }],
+      })
+    );
+  };
+
   const handleSignIn = async () => {
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
@@ -68,7 +80,7 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
       setIsLoading(true);
       try {
         await loginWithEmail({ email, password });
-        navigation.navigate('MainTabs');
+        resetToMainTabs();
       } catch (error) {
         if (error instanceof AuthServiceError) {
           if (error.code === 'ACCOUNT_NOT_FOUND') {
@@ -148,8 +160,11 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.background }]}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.surface}
+      />
       <Header
         title=""
         onBack={() => navigation.goBack()}
@@ -168,8 +183,10 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
         >
           {/* Title Section */}
           <View style={styles.titleSection}>
-            <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Sign in to your account</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Welcome Back</Text>
+            <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+              Sign in to your account
+            </Text>
           </View>
 
           {/* Form Section */}
@@ -224,7 +241,9 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
 
           {/* Sign Up Link */}
           <View style={styles.signUpContainer}>
-            <Text style={styles.signUpText}>Don't have an account? </Text>
+            <Text style={[styles.signUpText, { color: palette.textSecondary }]}>
+              Don't have an account?{' '}
+            </Text>
             <TouchableOpacity onPress={handleSignUp}>
               <Text style={styles.signUpLink}>Sign Up</Text>
             </TouchableOpacity>

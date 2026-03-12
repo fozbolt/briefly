@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { CareerTip } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface CareerProductivityWidgetProps {
   tip: CareerTip;
@@ -18,6 +19,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
   saved = false,
   onOpenSource,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const handleOpenSource = () => {
     onOpenSource?.();
     if (!tip.sourceUrl) {
@@ -36,7 +38,12 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
       >
         <Card>
         <View style={styles.topRow}>
-          <View style={styles.proTipBadge}>
+          <View
+            style={[
+              styles.proTipBadge,
+              { backgroundColor: isDark ? palette.surfaceAlt : '#E3F2FD' },
+            ]}
+          >
             <Text style={styles.proTipBadgeText}>{tip.tag}</Text>
           </View>
           {onToggleSave && (
@@ -55,8 +62,8 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
             </TouchableOpacity>
           )}
         </View>
-        <Text style={styles.careerTitle}>{tip.title}</Text>
-        <Text style={styles.careerReadTime}>{tip.readTime}</Text>
+        <Text style={[styles.careerTitle, { color: palette.textPrimary }]}>{tip.title}</Text>
+        <Text style={[styles.careerReadTime, { color: palette.textSecondary }]}>{tip.readTime}</Text>
         </Card>
       </TouchableOpacity>
     </View>

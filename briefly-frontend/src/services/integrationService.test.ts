@@ -17,8 +17,13 @@ import {
   resetStorageAdapterForTests,
   setStorageAdapterForTests,
 } from './storage';
+import {
+  resetSecureStorageAdapterForTests,
+  setSecureStorageAdapterForTests,
+} from './secureStorage';
 
 let storageMap = new Map<string, string>();
+let secureMap = new Map<string, string>();
 
 function createMemoryAdapter() {
   storageMap = new Map<string, string>();
@@ -29,6 +34,19 @@ function createMemoryAdapter() {
     },
     removeItem: async (key: string) => {
       storageMap.delete(key);
+    },
+  };
+}
+
+function createSecureMemoryAdapter() {
+  secureMap = new Map<string, string>();
+  return {
+    getItemAsync: async (key: string) => secureMap.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => {
+      secureMap.set(key, value);
+    },
+    deleteItemAsync: async (key: string) => {
+      secureMap.delete(key);
     },
   };
 }
@@ -45,6 +63,7 @@ describe('integrationService data fetches', () => {
 
   beforeEach(async () => {
     setStorageAdapterForTests(createMemoryAdapter());
+    setSecureStorageAdapterForTests(createSecureMemoryAdapter());
     await clearIntegrationsForTests();
     await clearProviderCredentialsForTests();
     process.env = { ...originalEnv };
@@ -54,6 +73,7 @@ describe('integrationService data fetches', () => {
     vi.unstubAllGlobals();
     process.env = { ...originalEnv };
     resetStorageAdapterForTests();
+    resetSecureStorageAdapterForTests();
   });
 
   it('fetches unread emails from connected Gmail and Outlook providers', async () => {
@@ -111,6 +131,90 @@ describe('integrationService data fetches', () => {
     expect(emails).toHaveLength(2);
     expect(emails[0]?.title).toBe('Gmail subject');
     expect(emails[1]?.title).toBe('Outlook subject');
+  });
+
+  it('refreshes expired Gmail and Outlook tokens before loading unread emails', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'google-client-id';
+    process.env.EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID = 'microsoft-client-id';
+
+    await setIntegrationConnectionForTests('gmail', {
+      connected: true,
+      accessToken: 'expired-gmail-token',
+      refreshToken: 'gmail-refresh-token',
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await setIntegrationConnectionForTests('outlook', {
+      connected: true,
+      accessToken: 'expired-outlook-token',
+      refreshToken: 'outlook-refresh-token',
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown, init?: RequestInit) => {
+        const url = String(input);
+        const authorizationHeader = String((init?.headers as Record<string, string> | undefined)?.Authorization ?? '');
+
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return jsonResponse({
+            access_token: 'fresh-gmail-token',
+            refresh_token: 'fresh-gmail-refresh-token',
+            expires_in: 3600,
+          });
+        }
+
+        if (url.includes('login.microsoftonline.com/common/oauth2/v2.0/token')) {
+          return jsonResponse({
+            access_token: 'fresh-outlook-token',
+            refresh_token: 'fresh-outlook-refresh-token',
+            expires_in: 3600,
+          });
+        }
+
+        if (url.includes('gmail.googleapis.com/gmail/v1/users/me/messages?q=')) {
+          expect(authorizationHeader).toBe('Bearer fresh-gmail-token');
+          return jsonResponse({ messages: [{ id: 'g2' }] });
+        }
+
+        if (url.includes('gmail.googleapis.com/gmail/v1/users/me/messages/g2')) {
+          expect(authorizationHeader).toBe('Bearer fresh-gmail-token');
+          return jsonResponse({
+            id: 'g2',
+            snippet: 'Gmail refreshed preview',
+            payload: {
+              headers: [
+                { name: 'Subject', value: 'Gmail refreshed subject' },
+                { name: 'From', value: 'gmail-refresh@example.com' },
+                { name: 'Date', value: new Date().toUTCString() },
+              ],
+            },
+          });
+        }
+
+        if (url.includes('graph.microsoft.com/v1.0/me/messages')) {
+          expect(authorizationHeader).toBe('Bearer fresh-outlook-token');
+          return jsonResponse({
+            value: [
+              {
+                id: 'o2',
+                subject: 'Outlook refreshed subject',
+                bodyPreview: 'Outlook refreshed preview',
+                receivedDateTime: new Date().toISOString(),
+                from: { emailAddress: { name: 'Outlook Refresh' } },
+              },
+            ],
+          });
+        }
+
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const emails = await fetchConnectedEmails(6);
+    expect(emails).toHaveLength(2);
+    expect(emails[0]?.title).toBe('Gmail refreshed subject');
+    expect(emails[1]?.title).toBe('Outlook refreshed subject');
   });
 
   it('returns demo email cards when no email provider is connected', async () => {

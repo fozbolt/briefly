@@ -1,4 +1,5 @@
 import { fetchJson } from './http';
+const DIGEST_FETCH_TIMEOUT_MS = 4500;
 
 interface RedditListing {
   data?: {
@@ -56,7 +57,11 @@ function emojiForSubreddit(name: string): string {
 }
 
 async function fetchRedditFeed(path: string): Promise<RedditListing> {
-  return fetchJson<RedditListing>(`https://www.reddit.com/${path}.json?limit=15&t=day`);
+  return fetchJson<RedditListing>(
+    `https://www.reddit.com/${path}.json?limit=15&t=day`,
+    undefined,
+    DIGEST_FETCH_TIMEOUT_MS
+  );
 }
 
 export async function fetchDigestSignals(

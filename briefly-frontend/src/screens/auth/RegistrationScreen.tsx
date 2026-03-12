@@ -13,6 +13,7 @@ import {
   Linking,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Input, Header } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -29,6 +30,7 @@ interface RegistrationScreenProps {
 export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
   navigation,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -188,8 +190,11 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.background }]}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.surface}
+      />
       <Header
         title=""
         onBack={() => navigation.goBack()}
@@ -208,8 +213,8 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
         >
           {/* Title Section */}
           <View style={styles.titleSection}>
-            <Text style={styles.title}>Create Account</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>Create Account</Text>
+            <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
               Join Briefly to start summarizing your world.
             </Text>
           </View>
@@ -272,36 +277,48 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
 
           {/* Social Divider */}
           <View style={styles.dividerContainer}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>Or sign up with</Text>
-            <View style={styles.dividerLine} />
+            <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
+            <Text style={[styles.dividerText, { color: palette.textMuted }]}>Or sign up with</Text>
+            <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
           </View>
 
           {/* Social Buttons */}
           <View style={styles.socialButtonsRow}>
             <TouchableOpacity
-              style={styles.socialIconButton}
+              style={[
+                styles.socialIconButton,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
+              ]}
               onPress={handleGoogleSignUp}
               activeOpacity={0.7}
             >
               <View style={styles.googleIconContainer}>
                 <Text style={styles.googleG}>G</Text>
               </View>
-              <Text style={styles.socialIconText}>Google</Text>
+              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>Google</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.socialIconButton}
+              style={[
+                styles.socialIconButton,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
+              ]}
               onPress={handleAppleSignUp}
               activeOpacity={0.7}
             >
-              <Ionicons name="logo-apple" size={22} color={colors.black} />
-              <Text style={styles.socialIconText}>Apple</Text>
+              <Ionicons name="logo-apple" size={22} color={palette.textPrimary} />
+              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>Apple</Text>
             </TouchableOpacity>
           </View>
 
           {/* Terms */}
-          <Text style={styles.termsText}>
+          <Text style={[styles.termsText, { color: palette.textMuted }]}>
             By signing up, you agree to Briefly's{' '}
             <Text style={styles.termsLink}>Terms of Service</Text> and{' '}
             <Text style={styles.termsLink}>Privacy Policy</Text>.
@@ -309,7 +326,9 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
 
           {/* Sign In Link */}
           <View style={styles.signInContainer}>
-            <Text style={styles.signInText}>Already have an account? </Text>
+            <Text style={[styles.signInText, { color: palette.textSecondary }]}>
+              Already have an account?{' '}
+            </Text>
             <TouchableOpacity onPress={handleSignIn}>
               <Text style={styles.signInLink}>Sign In</Text>
             </TouchableOpacity>

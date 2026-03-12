@@ -87,6 +87,7 @@ const FALLBACK_NEWS_TEMPLATES: Record<
     },
   ],
 };
+const PERSONALIZED_NEWS_TIMEOUT_MS = 4500;
 
 function estimateReadMinutes(title: string, body: string): number {
   const words = `${title} ${body}`.trim().split(/\s+/).filter(Boolean).length;
@@ -136,7 +137,9 @@ async function fetchSubredditTop(subreddit: string, limit: number): Promise<Redd
     `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/top.json?limit=${Math.max(
       5,
       limit
-    )}&t=week`
+    )}&t=week`,
+    undefined,
+    PERSONALIZED_NEWS_TIMEOUT_MS
   );
   return (listing.data?.children ?? [])
     .map((entry) => normalizePost(entry))
@@ -214,9 +217,11 @@ async function fetchCategoryItems(
   return buildFallbackItems(category, quantity);
 }
 
-export async function fetchPersonalizedNewsSections(): Promise<PersonalizedNewsSection[]> {
-  const preferences = await getNewsCategoryPreferences();
-  const enabled = preferences.filter((category) => category.quantity > 0);
+export async function fetchPersonalizedNewsSections(
+  preferences?: NewsCategoryPreference[]
+): Promise<PersonalizedNewsSection[]> {
+  const resolvedPreferences = preferences ?? (await getNewsCategoryPreferences());
+  const enabled = resolvedPreferences.filter((category) => category.quantity > 0);
   if (enabled.length === 0) {
     return [];
   }

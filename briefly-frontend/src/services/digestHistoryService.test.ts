@@ -173,4 +173,87 @@ describe('digestHistoryService', () => {
     expect(recommendations.length).toBeGreaterThan(0);
     expect(recommendations[0]?.title).toContain('AI chip');
   });
+
+  it('diversifies recommendations across active categories when history is sparse', async () => {
+    const jsonResponse = (data: unknown) =>
+      new Response(JSON.stringify(data), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        text: async () => '',
+      })
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: {
+            children: [
+              {
+                data: {
+                  id: 'g1',
+                  title: 'Diplomatic summit opens',
+                  selftext: 'Policy leaders meet this week.',
+                  permalink: '/r/worldnews/comments/g1',
+                  subreddit: 'worldnews',
+                },
+              },
+            ],
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: {
+            children: [
+              {
+                data: {
+                  id: 't1',
+                  title: 'AI chip roadmap expands',
+                  selftext: 'New hardware systems are shipping.',
+                  permalink: '/r/technology/comments/t1',
+                  subreddit: 'technology',
+                },
+              },
+            ],
+          },
+        })
+      )
+      .mockResolvedValueOnce({
+        ok: false,
+        text: async () => '',
+      }) as unknown as typeof fetch;
+
+    const recommendations = await generateRecommendedForUserByCategory(
+      'u1',
+      [
+        {
+          id: 'geopolitics',
+          name: 'Geopolitics',
+          subtitle: 'Diplomacy and policy',
+          icon: 'globe',
+          image: '',
+          quantity: 3,
+          max: 5,
+          sourceSubreddits: ['worldnews'],
+        },
+        {
+          id: 'technology',
+          name: 'Technology',
+          subtitle: 'AI and products',
+          icon: 'chip',
+          image: '',
+          quantity: 2,
+          max: 5,
+          sourceSubreddits: ['technology'],
+        },
+      ],
+      []
+    );
+
+    expect(recommendations).toHaveLength(2);
+    expect(new Set(recommendations.map((item) => item.interest.split('·')[0].trim())).size).toBe(2);
+  });
 });

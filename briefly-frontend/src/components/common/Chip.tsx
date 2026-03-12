@@ -1,6 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, ViewStyle } from 'react-native';
 import { colors, typography, borderRadius, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface ChipProps {
   label: string;
@@ -17,12 +18,19 @@ export const Chip: React.FC<ChipProps> = ({
   style,
   color,
 }) => {
+  const { isDark, palette } = useAppPalette();
+
   return (
     <TouchableOpacity
       style={[
         styles.chip,
+        {
+          borderColor: palette.border,
+          backgroundColor: palette.surface,
+        },
         selected && styles.chipSelected,
-        color && selected ? { backgroundColor: color + '20', borderColor: color } : null,
+        selected && isDark ? { backgroundColor: palette.surfaceAlt } : null,
+        color && selected ? { backgroundColor: isDark ? palette.surfaceAlt : color + '20', borderColor: color } : null,
         style,
       ]}
       onPress={onPress}
@@ -31,6 +39,7 @@ export const Chip: React.FC<ChipProps> = ({
       <Text
         style={[
           styles.label,
+          { color: palette.textSecondary },
           selected && styles.labelSelected,
           color && selected ? { color } : null,
         ]}

@@ -1,14 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { UnreadMessage } from '../../types';
+import { getExpandableListState } from '../../utils/expandableList';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface UnreadMessagesWidgetProps {
   messages: UnreadMessage[];
-  onToggleSave?: () => void;
-  saved?: boolean;
 }
 
 function iconForPlatform(platform: UnreadMessage['platform']): keyof typeof Ionicons.glyphMap {
@@ -18,15 +18,23 @@ function iconForPlatform(platform: UnreadMessage['platform']): keyof typeof Ioni
 
 export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
   messages,
-  onToggleSave,
-  saved = false,
 }) => {
+  const { isDark, palette } = useAppPalette();
+  const [expanded, setExpanded] = useState(false);
+  const { visibleItems, actionText } = getExpandableListState(messages, expanded);
+
+  useEffect(() => {
+    if (messages.length <= 3 && expanded) {
+      setExpanded(false);
+    }
+  }, [messages.length, expanded]);
+
   return (
     <View style={styles.section}>
       <SectionHeader
         title="Unread Messages"
-        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : undefined}
-        onAction={onToggleSave}
+        actionText={actionText}
+        onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       {messages.length === 0 ? (
         <Card style={styles.emptyCard}>
@@ -36,11 +44,16 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
           </Text>
         </Card>
       ) : (
-        messages.map((message) => (
+        visibleItems.map((message) => (
           <Card key={message.id} style={styles.messageCard}>
             <View style={styles.headerRow}>
               <View style={styles.leftGroup}>
-                <View style={styles.platformBadge}>
+                <View
+                  style={[
+                    styles.platformBadge,
+                    { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
+                  ]}
+                >
                   <Ionicons
                     name={iconForPlatform(message.platform)}
                     size={14}
@@ -48,18 +61,26 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
                   />
                 </View>
                 <View>
-                  <Text style={styles.platformText}>{message.platform}</Text>
-                  <Text style={styles.senderText}>{message.sender}</Text>
+                  <Text style={[styles.platformText, { color: palette.textMuted }]}>{message.platform}</Text>
+                  <Text style={[styles.senderText, { color: palette.textPrimary }]}>{message.sender}</Text>
                 </View>
               </View>
               <View style={styles.rightGroup}>
-                <View style={styles.countBadge}>
+                <View
+                  style={[
+                    styles.countBadge,
+                    {
+                      backgroundColor: isDark ? '#3A1F24' : '#FFECEC',
+                      borderColor: isDark ? '#7F1D1D' : '#FFCCCC',
+                    },
+                  ]}
+                >
                   <Text style={styles.countText}>{message.unreadCount}</Text>
                 </View>
-                <Text style={styles.timeText}>{message.time}</Text>
+                <Text style={[styles.timeText, { color: palette.textMuted }]}>{message.time}</Text>
               </View>
             </View>
-            <Text style={styles.previewText} numberOfLines={2}>
+            <Text style={[styles.previewText, { color: palette.textSecondary }]} numberOfLines={2}>
               {message.preview}
             </Text>
           </Card>

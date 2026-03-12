@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { CommonActions } from '@react-navigation/native';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
@@ -12,6 +13,7 @@ interface SetupCompleteScreenProps {
 }
 
 export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
 
   React.useEffect(() => {
@@ -38,7 +40,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
       <View style={styles.container}>
         {/* Checkmark Icon */}
         <View style={styles.checkmarkCircle}>
@@ -46,10 +48,15 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         </View>
 
         {/* Label */}
-        <Text style={styles.label}>Setup Complete</Text>
+        <Text style={[styles.label, { color: palette.textSecondary }]}>Setup Complete</Text>
 
         {/* Celebration Image Area */}
-        <View style={styles.celebrationContainer}>
+        <View
+          style={[
+            styles.celebrationContainer,
+            { backgroundColor: isDark ? palette.surfaceAlt : '#E3F2FD' },
+          ]}
+        >
           {/* Decorative circles */}
           <View style={[styles.decorCircle, styles.decorCircle1]} />
           <View style={[styles.decorCircle, styles.decorCircle2]} />
@@ -62,10 +69,10 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         </View>
 
         {/* Heading */}
-        <Text style={styles.heading}>You're all set, {displayName}!</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>You're all set, {displayName}!</Text>
 
         {/* Subtitle */}
-        <Text style={styles.subtitle}>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Your first digest is ready for your morning briefing.
         </Text>
 
@@ -78,7 +85,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         />
 
         {/* Notifications Note */}
-        <Text style={styles.notificationText}>
+        <Text style={[styles.notificationText, { color: palette.textSecondary }]}>
           {'🔔  Notifications are enabled'}
         </Text>
       </View>

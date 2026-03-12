@@ -3,6 +3,10 @@ import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
 const BRI_CONVERSATIONS_KEY = 'briefly.bri.conversations.v1';
 const BRI_MEMORY_RETENTION_DAYS = 30;
 
+export function createBriId(prefix = 'bri'): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export interface BriChatMessage {
   id: string;
   sender: 'bri' | 'user';
@@ -120,7 +124,7 @@ function normalizeStore(raw: unknown): BriConversationStore | null {
 export function buildNewConversation(initialMessage: BriChatMessage): BriConversation {
   const now = new Date().toISOString();
   return {
-    id: `bri-convo-${Date.now()}`,
+    id: createBriId('bri-convo'),
     title: 'New Chat',
     messages: [
       {
@@ -175,7 +179,7 @@ export async function saveBriConversationStore(store: BriConversationStore): Pro
   const normalized = normalizeStore(store);
   if (!normalized) {
     const seed = buildNewConversation({
-      id: `m-${Date.now()}`,
+      id: createBriId('m'),
       sender: 'bri',
       text: 'Hello from Bri',
       time: 'Just now',

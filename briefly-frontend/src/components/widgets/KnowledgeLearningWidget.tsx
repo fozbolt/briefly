@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Book } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface KnowledgeLearningWidgetProps {
   book: Book;
@@ -18,6 +19,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
   saved = false,
   onOpenSource,
 }) => {
+  const { palette } = useAppPalette();
   const handleOpenSource = () => {
     onOpenSource?.();
     if (!book.sourceUrl) {
@@ -56,11 +58,11 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
         <View style={styles.bookRow}>
           <Image
             source={{ uri: book.image }}
-            style={styles.bookImage}
+            style={[styles.bookImage, { backgroundColor: palette.surfaceAlt }]}
           />
           <View style={styles.bookInfo}>
-            <Text style={styles.bookTitle}>{book.title}</Text>
-            <Text style={styles.bookReadTime}>{book.readTime}</Text>
+            <Text style={[styles.bookTitle, { color: palette.textPrimary }]}>{book.title}</Text>
+            <Text style={[styles.bookReadTime, { color: palette.textSecondary }]}>{book.readTime}</Text>
           </View>
         </View>
         </Card>

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, borderRadius, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -23,25 +24,37 @@ export const Input: React.FC<InputProps> = ({
   style,
   ...props
 }) => {
+  const { palette } = useAppPalette();
   const [showPassword, setShowPassword] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
   return (
     <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label && <Text style={[styles.label, { color: palette.textPrimary }]}>{label}</Text>}
       <View
         style={[
           styles.inputWrapper,
+          {
+            backgroundColor: palette.surfaceAlt,
+            borderColor: palette.border,
+          },
           isFocused && styles.inputFocused,
           error ? styles.inputError : null,
+          isFocused
+            ? {
+                backgroundColor: palette.surface,
+                borderColor: colors.primary,
+              }
+            : null,
         ]}
       >
         <TextInput
-          style={[styles.input, style]}
-          placeholderTextColor={colors.textMuted}
+          style={[styles.input, { color: palette.textPrimary }, style]}
+          placeholderTextColor={palette.textMuted}
           secureTextEntry={isPassword && !showPassword}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
+          selectionColor={colors.primary}
           {...props}
         />
         {isPassword && (
@@ -52,7 +65,7 @@ export const Input: React.FC<InputProps> = ({
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={22}
-              color={colors.textMuted}
+              color={palette.textMuted}
             />
           </TouchableOpacity>
         )}

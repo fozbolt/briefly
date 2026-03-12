@@ -5,9 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { buildListenDigest, type ListenSection } from '../../services/listenService';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 import { getLanguage } from '../../services/preferencesService';
+import { normalizeTextForSpeech } from '../../utils/speechText';
 
 interface ListenScreenProps {
   navigation: any;
@@ -23,6 +25,19 @@ const LANGUAGE_TO_VOICE: Record<string, string> = {
   fr: 'fr-FR',
   it: 'it-IT',
   sl: 'sl-SI',
+  pt: 'pt-PT',
+  nl: 'nl-NL',
+  pl: 'pl-PL',
+  cs: 'cs-CZ',
+  sv: 'sv-SE',
+  da: 'da-DK',
+  fi: 'fi-FI',
+  tr: 'tr-TR',
+  ar: 'ar-SA',
+  hi: 'hi-IN',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  zh: 'zh-CN',
 };
 
 function formatClock(seconds: number): string {
@@ -33,6 +48,7 @@ function formatClock(seconds: number): string {
 }
 
 export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -157,7 +173,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     currentSegmentRef.current = index;
     setPlaybackStatus(`Speaking section ${index + 1}/${segmentsRef.current.length}`);
 
-    Speech.speak(nextSegment, {
+    Speech.speak(normalizeTextForSpeech(nextSegment), {
       language: speechLanguageRef.current,
       voice: preferredVoiceRef.current,
       rate: 0.95,
@@ -297,12 +313,17 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const currentSectionIndex = sectionWindow > 0 ? Math.floor(elapsedSec / sectionWindow) : 0;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.topBar}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.topBar,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.goBack?.()}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Daily Digest</Text>
+        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>Daily Digest</Text>
         <TouchableOpacity
           style={styles.topBarButton}
           onPress={async () => {
@@ -310,7 +331,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
             await loadNarration();
           }}
         >
-          <Ionicons name="refresh" size={22} color={colors.textPrimary} />
+          <Ionicons name="refresh" size={22} color={palette.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -358,15 +379,17 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         </LinearGradient>
 
         <View style={styles.trackInfo}>
-          <Text style={styles.trackTitle}>Daily Briefing - {new Date().toLocaleDateString()}</Text>
+          <Text style={[styles.trackTitle, { color: palette.textPrimary }]}>
+            Daily Briefing - {new Date().toLocaleDateString()}
+          </Text>
           <Text style={styles.trackArtist}>Briefly AI Voice {generatedAt ? `• Updated ${generatedAt}` : ''}</Text>
-          <Text style={styles.playbackStatus}>{playbackStatus}</Text>
+          <Text style={[styles.playbackStatus, { color: palette.textMuted }]}>{playbackStatus}</Text>
         </View>
 
         <View style={styles.progressSection}>
-          <Text style={styles.timeText}>{formatClock(elapsedSec)}</Text>
+          <Text style={[styles.timeText, { color: palette.textMuted }]}>{formatClock(elapsedSec)}</Text>
           <View
-            style={styles.progressBarBackground}
+            style={[styles.progressBarBackground, { backgroundColor: palette.surfaceAlt }]}
             onStartShouldSetResponder={() => true}
             onResponderRelease={(event) => {
               const { locationX } = event.nativeEvent;
@@ -387,13 +410,13 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
               ]}
             />
           </View>
-          <Text style={styles.timeText}>{formatClock(durationSec)}</Text>
+          <Text style={[styles.timeText, { color: palette.textMuted }]}>{formatClock(durationSec)}</Text>
         </View>
 
         <View style={styles.controlsRow}>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(-15)}>
-            <Ionicons name="play-back-outline" size={22} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>-15s</Text>
+            <Ionicons name="play-back-outline" size={22} color={palette.textSecondary} />
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>-15s</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.playButton}
@@ -412,27 +435,32 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
             )}
           </TouchableOpacity>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(15)}>
-            <Ionicons name="play-forward-outline" size={22} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>+15s</Text>
+            <Ionicons name="play-forward-outline" size={22} color={palette.textSecondary} />
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>+15s</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.secondaryControlsRow}>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={async () => stopPlayback()}>
-            <Ionicons name="stop-circle-outline" size={20} color={colors.textSecondary} />
-            <Text style={styles.skipLabel}>Stop</Text>
+            <Ionicons name="stop-circle-outline" size={20} color={palette.textSecondary} />
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>Stop</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.scriptPanel}>
-          <Text style={styles.scriptTitle}>Narration Script</Text>
-          <Text style={styles.scriptText} numberOfLines={6}>
+        <View
+          style={[
+            styles.scriptPanel,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Text style={[styles.scriptTitle, { color: palette.textPrimary }]}>Narration Script</Text>
+          <Text style={[styles.scriptText, { color: palette.textSecondary }]} numberOfLines={6}>
             {script || 'Preparing digest narration...'}
           </Text>
         </View>
 
         <View style={styles.sectionsHeader}>
-          <Text style={styles.sectionTitle}>Today&apos;s Sections</Text>
+          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Today&apos;s Sections</Text>
         </View>
 
         {sections.map((section, index) => {
@@ -451,19 +479,39 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
           return (
             <TouchableOpacity
               key={section.id}
-              style={[styles.sectionCard, shadows.card]}
+              style={[
+                styles.sectionCard,
+                shadows.card,
+                { backgroundColor: palette.surface },
+              ]}
               onPress={() => {
                 const startAt = Math.round(index * sectionWindow);
                 seekTo(startAt, isPlaying);
               }}
               activeOpacity={0.8}
             >
-              <View style={[styles.sectionIcon, isCurrent && styles.sectionIconActive]}>
+              <View
+                style={[
+                  styles.sectionIcon,
+                  { backgroundColor: palette.surfaceAlt },
+                  isCurrent
+                    ? {
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                      }
+                    : null,
+                ]}
+              >
                 <Text style={styles.sectionEmoji}>{section.icon}</Text>
               </View>
               <View style={styles.sectionInfo}>
-                <Text style={styles.sectionName}>{section.name}</Text>
-                <Text style={[styles.sectionStatus, isCurrent && styles.sectionStatusActive]}>
+                <Text style={[styles.sectionName, { color: palette.textPrimary }]}>{section.name}</Text>
+                <Text
+                  style={[
+                    styles.sectionStatus,
+                    { color: palette.textSecondary },
+                    isCurrent && styles.sectionStatusActive,
+                  ]}
+                >
                   {status} {'\u2022'} {section.duration}
                 </Text>
               </View>
@@ -475,7 +523,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
                   <View style={[styles.playingBar, styles.playingBar4]} />
                 </View>
               ) : (
-                <Ionicons name="checkmark-circle-outline" size={22} color={colors.textMuted} />
+                <Ionicons name="checkmark-circle-outline" size={22} color={palette.textMuted} />
               )}
             </TouchableOpacity>
           );

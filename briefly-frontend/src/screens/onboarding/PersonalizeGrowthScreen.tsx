@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
 import { focusSections } from '../../data/onboardingData';
 import {
@@ -21,6 +22,7 @@ interface PersonalizeGrowthScreenProps {
 }
 
 export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>([]);
   const [selectedSubcategoryIds, setSelectedSubcategoryIds] = useState<string[]>([]);
   const [activeAreaId, setActiveAreaId] = useState<string | null>(null);
@@ -75,12 +77,17 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.headerContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.headerContainer,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Personalize Your Growth</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Personalize Your Growth</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -100,8 +107,8 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
           label="Step 5: Personalize Growth"
         />
 
-        <Text style={styles.heading}>Choose your focus areas</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Choose your focus areas</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Pick categories first, then narrow down with subcategories for better personalization.
         </Text>
 
@@ -109,7 +116,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
           <View key={section.id} style={styles.sectionBlock}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name={section.icon as any} size={20} color={colors.primary} />
-              <Text style={styles.sectionTitle}>{section.title}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{section.title}</Text>
             </View>
 
             <View style={styles.circleGrid}>
@@ -127,8 +134,13 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
         ))}
 
         {activeArea && (
-          <View style={styles.subcategoryPanel}>
-            <Text style={styles.subcategoryHeading}>
+          <View
+            style={[
+              styles.subcategoryPanel,
+              { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+            ]}
+          >
+            <Text style={[styles.subcategoryHeading, { color: palette.textPrimary }]}>
               Narrow scope: {activeArea.name}
             </Text>
             <View style={styles.subcategoryWrap}>
@@ -139,13 +151,24 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
                     key={subcategory.id}
                     style={[
                       styles.subcategoryChip,
+                      {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                      },
                       selected && styles.subcategoryChipSelected,
+                      selected
+                        ? {
+                            backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                            borderColor: colors.primary,
+                          }
+                        : null,
                     ]}
                     onPress={() => handleSubcategoryToggle(subcategory.id)}
                   >
                     <Text
                       style={[
                         styles.subcategoryChipText,
+                        { color: palette.textSecondary },
                         selected && styles.subcategoryChipTextSelected,
                       ]}
                     >
@@ -159,7 +182,12 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
         )}
       </ScrollView>
 
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button
           title="Continue to Registration >"
           onPress={handleContinue}
@@ -183,6 +211,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   backButton: {
     padding: spacing.xs,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar } from '../../components/common';
 import {
   getQuoteFactPreferences,
@@ -20,6 +21,7 @@ function toggleItem(list: string[], item: string): string[] {
 }
 
 export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [quoteCategories, setQuoteCategories] = useState<string[]>([]);
   const [factCategories, setFactCategories] = useState<string[]>([]);
 
@@ -48,56 +50,108 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Step 2: Facts & Quotes</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Step 2: Facts & Quotes</Text>
         <View style={styles.backButton} />
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <ProgressBar step={2} totalSteps={6} label="Step 2: Facts & Quotes" />
-        <Text style={styles.heading}>Choose optional quote and fact topics</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Choose optional quote and fact topics</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Select what you want to see in Daily Digest. Quantity is configured later in Feed Preferences.
         </Text>
 
-        <Text style={styles.sectionTitle}>Quotes</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Quotes</Text>
         <View style={styles.chipWrap}>
           {QUOTE_CATEGORIES.map((item) => {
             const selected = quoteCategories.includes(item);
             return (
               <TouchableOpacity
                 key={item}
-                style={[styles.chip, selected && styles.chipSelected]}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: palette.surfaceAlt,
+                    borderColor: palette.border,
+                  },
+                  selected && styles.chipSelected,
+                  selected
+                    ? {
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                        borderColor: colors.primary,
+                      }
+                    : null,
+                ]}
                 onPress={() => setQuoteCategories((prev) => toggleItem(prev, item))}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{item}</Text>
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: palette.textSecondary },
+                    selected && styles.chipTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={styles.sectionTitle}>Facts</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Facts</Text>
         <View style={styles.chipWrap}>
           {FACT_CATEGORIES.map((item) => {
             const selected = factCategories.includes(item);
             return (
               <TouchableOpacity
                 key={item}
-                style={[styles.chip, selected && styles.chipSelected]}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: palette.surfaceAlt,
+                    borderColor: palette.border,
+                  },
+                  selected && styles.chipSelected,
+                  selected
+                    ? {
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight,
+                        borderColor: colors.primary,
+                      }
+                    : null,
+                ]}
                 onPress={() => setFactCategories((prev) => toggleItem(prev, item))}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{item}</Text>
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: palette.textSecondary },
+                    selected && styles.chipTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
               </TouchableOpacity>
             );
           })}
         </View>
       </ScrollView>
 
-      <View style={styles.bottom}>
+      <View
+        style={[
+          styles.bottom,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button title="Continue to Integrations >" onPress={handleContinue} variant="primary" />
       </View>
     </SafeAreaView>
@@ -113,6 +167,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   backButton: { width: 44, alignItems: 'center' },
   headerTitle: { ...typography.headingS, color: colors.textPrimary },
@@ -148,4 +204,3 @@ const styles = StyleSheet.create({
 });
 
 export default QuotesFactsSetupScreen;
-

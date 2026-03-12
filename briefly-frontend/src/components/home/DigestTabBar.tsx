@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface DigestTabBarProps {
   tabs: string[];
@@ -13,6 +14,8 @@ export const DigestTabBar: React.FC<DigestTabBarProps> = ({
   selectedTab,
   onTabSelect,
 }) => {
+  const { palette } = useAppPalette();
+
   return (
     <ScrollView
       horizontal
@@ -23,10 +26,20 @@ export const DigestTabBar: React.FC<DigestTabBarProps> = ({
       {tabs.map((tab) => (
         <TouchableOpacity
           key={tab}
-          style={[styles.tab, selectedTab === tab && styles.tabActive]}
+          style={[
+            styles.tab,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+            selectedTab === tab && styles.tabActive,
+          ]}
           onPress={() => onTabSelect(tab)}
         >
-          <Text style={[styles.tabText, selectedTab === tab && styles.tabTextActive]}>
+          <Text
+            style={[
+              styles.tabText,
+              { color: palette.textSecondary },
+              selectedTab === tab && styles.tabTextActive,
+            ]}
+          >
             {tab}
           </Text>
         </TouchableOpacity>

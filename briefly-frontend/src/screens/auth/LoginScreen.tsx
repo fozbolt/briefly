@@ -10,7 +10,9 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommonActions } from '@react-navigation/native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import { loginWithOAuth } from '../../services/authService';
@@ -23,15 +25,25 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const { t } = useTranslation();
   const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
   const [isLoadingApple, setIsLoadingApple] = useState(false);
+
+  const resetToMainTabs = () => {
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs' }],
+      })
+    );
+  };
 
   const handleContinueWithGoogle = async () => {
     setIsLoadingGoogle(true);
     try {
       await loginWithOAuth('google');
-      navigation.navigate('MainTabs');
+      resetToMainTabs();
     } catch {
       Alert.alert('Sign-in failed', 'Google sign-in could not be completed.');
     } finally {
@@ -43,7 +55,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
     setIsLoadingApple(true);
     try {
       await loginWithOAuth('apple');
-      navigation.navigate('MainTabs');
+      resetToMainTabs();
     } catch {
       Alert.alert('Sign-in failed', 'Apple sign-in could not be completed.');
     } finally {
@@ -56,8 +68,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: palette.background }]}
+      edges={['top', 'left', 'right', 'bottom']}
+    >
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.background}
+      />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         bounces={false}
@@ -79,7 +97,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
         {/* Content */}
         <View style={styles.content}>
           <Text style={styles.brandTitle}>Briefly</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
             The age of using 5 apps is over. All that's important to you in one
             place, scrollable in 1 minute.
           </Text>
@@ -107,16 +125,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               loading={isLoadingApple}
               disabled={isLoadingApple}
               icon={
-                <Ionicons name="logo-apple" size={20} color={colors.black} />
+                <Ionicons name="logo-apple" size={20} color={palette.textPrimary} />
               }
               style={styles.socialButton}
             />
 
             {/* Divider */}
             <View style={styles.dividerContainer}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or</Text>
-              <View style={styles.dividerLine} />
+              <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
+              <Text style={[styles.dividerText, { color: palette.textMuted }]}>or</Text>
+              <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
             </View>
 
             {/* Email Button */}
@@ -136,7 +154,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           </View>
 
           {/* Footer */}
-          <Text style={styles.footer}>
+          <Text style={[styles.footer, { color: palette.textMuted }]}>
             By continuing, you agree to our{' '}
             <Text style={styles.footerLink}>Terms of Service</Text> and{' '}
             <Text style={styles.footerLink}>Privacy Policy</Text>

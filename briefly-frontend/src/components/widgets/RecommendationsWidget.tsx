@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { Recommendation } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface RecommendationsWidgetProps {
   recommendations: Recommendation[];
@@ -18,6 +19,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   isItemSaved,
   onOpenItem,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const handleOpenRecommendation = (item: Recommendation) => {
     onOpenItem?.(item);
     const { url } = item;
@@ -30,8 +32,16 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>Recommended just for you</Text>
-        <View style={styles.interestBadge}>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Recommended just for you</Text>
+        <View
+          style={[
+            styles.interestBadge,
+            {
+              backgroundColor: isDark ? '#16331F' : '#E8F5E9',
+              borderColor: isDark ? '#28553B' : 'transparent',
+            },
+          ]}
+        >
           <Text style={styles.interestBadgeText}>FOR YOUR INTERESTS</Text>
         </View>
       </View>
@@ -44,7 +54,12 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
         >
           <Card style={styles.recCard}>
             <View style={styles.recTopRow}>
-              <View style={styles.recInterestTag}>
+              <View
+                style={[
+                  styles.recInterestTag,
+                  { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
+                ]}
+              >
                 <Text style={styles.recInterestTagText}>{rec.interest}</Text>
               </View>
               {onToggleSaveItem && (
@@ -63,8 +78,8 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
                 </TouchableOpacity>
               )}
             </View>
-            <Text style={styles.recTitle}>{rec.title}</Text>
-            <Text style={styles.recSubtitle} numberOfLines={2}>
+            <Text style={[styles.recTitle, { color: palette.textPrimary }]}>{rec.title}</Text>
+            <Text style={[styles.recSubtitle, { color: palette.textSecondary }]} numberOfLines={2}>
               {rec.subtitle}
             </Text>
           </Card>
@@ -91,6 +106,7 @@ const styles = StyleSheet.create({
   },
   interestBadge: {
     backgroundColor: '#E8F5E9',
+    borderWidth: 1,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.full,

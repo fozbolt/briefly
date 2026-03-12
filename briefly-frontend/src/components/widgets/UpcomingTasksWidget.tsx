@@ -1,35 +1,37 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Task } from '../../types';
+import { getExpandableListState } from '../../utils/expandableList';
 
 interface UpcomingTasksWidgetProps {
   tasks: Task[];
-  onViewAll?: () => void;
-  onToggleSave?: () => void;
-  saved?: boolean;
 }
 
-export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({
-  tasks,
-  onViewAll,
-  onToggleSave,
-  saved = false,
-}) => {
+export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({ tasks }) => {
+  const [expanded, setExpanded] = useState(false);
+  const { visibleItems, actionText } = getExpandableListState(tasks, expanded);
+
+  useEffect(() => {
+    if (tasks.length <= 3 && expanded) {
+      setExpanded(false);
+    }
+  }, [tasks.length, expanded]);
+
   return (
     <View style={styles.section}>
       <SectionHeader
         title="Upcoming Tasks"
-        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : 'VIEW ALL'}
-        onAction={onToggleSave ?? onViewAll}
+        actionText={actionText}
+        onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       <Card>
-        {tasks.map((task, index) => (
+        {visibleItems.map((task, index) => (
           <View
             key={task.id}
-            style={[styles.taskRow, index < tasks.length - 1 && styles.taskBorder]}
+            style={[styles.taskRow, index < visibleItems.length - 1 && styles.taskBorder]}
           >
             <View style={styles.taskTimeContainer}>
               {task.time ? (

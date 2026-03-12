@@ -16,6 +16,7 @@ export interface Task {
   subtitle: string;
   time: string;
   done: boolean;
+  dueAt?: string;
 }
 
 export interface Email {

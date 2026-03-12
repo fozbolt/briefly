@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AuthServiceError,
   clearLocalAuthDataForTests,
+  deleteCurrentAccount,
   getCurrentUserProfile,
   getPreferredDisplayName,
   loginWithEmail,
   loginWithOAuth,
   logout,
   registerWithEmail,
+  updateCurrentUserProfile,
 } from './authService';
 import {
   resetStorageAdapterForTests,
@@ -241,6 +243,41 @@ describe('authService local auth', () => {
     expect(storageMap.get('briefly.integrations.v1')).toBeUndefined();
     expect(storageMap.get('briefly.integrations.credentials.v1')).toBeUndefined();
     expect(storageMap.get('briefly.bri.conversations.v1')).toBeUndefined();
+  });
+
+  it('updates current profile full name and display name', async () => {
+    await registerWithEmail({
+      fullName: 'Filip Ozbolt',
+      email: 'filip@example.com',
+      password: 'test12345',
+    });
+
+    const updated = await updateCurrentUserProfile({ fullName: 'Filip Test' });
+    expect(updated?.fullName).toBe('Filip Test');
+
+    const profile = await getCurrentUserProfile();
+    expect(profile?.fullName).toBe('Filip Test');
+    expect(getPreferredDisplayName(profile)).toBe('Filip');
+  });
+
+  it('deletes current account and clears session', async () => {
+    await registerWithEmail({
+      fullName: 'Filip Ozbolt',
+      email: 'filip@example.com',
+      password: 'test12345',
+    });
+
+    await deleteCurrentAccount();
+    expect(await getCurrentUserProfile()).toBeNull();
+
+    await expect(
+      loginWithEmail({
+        email: 'filip@example.com',
+        password: 'test12345',
+      })
+    ).rejects.toMatchObject({
+      code: 'ACCOUNT_NOT_FOUND',
+    } satisfies Partial<AuthServiceError>);
   });
 });
 

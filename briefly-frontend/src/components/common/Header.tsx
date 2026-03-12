@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface HeaderProps {
   title: string;
@@ -22,17 +23,24 @@ export const Header: React.FC<HeaderProps> = ({
   showBack = true,
   centerTitle = true,
 }) => {
+  const { palette } = useAppPalette();
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+      ]}
+    >
       <View style={styles.left}>
         {showBack && onBack && (
           <TouchableOpacity onPress={onBack} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+            <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
           </TouchableOpacity>
         )}
       </View>
       {centerTitle && (
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={[styles.title, { color: palette.textPrimary }]} numberOfLines={1}>
           {title}
         </Text>
       )}
@@ -62,6 +70,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   left: {
     width: 44,

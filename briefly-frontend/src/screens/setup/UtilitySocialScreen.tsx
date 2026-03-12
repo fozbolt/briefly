@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, Toggle } from '../../components/common';
 
 interface UtilitySocialScreenProps {
@@ -10,6 +11,7 @@ interface UtilitySocialScreenProps {
 }
 
 export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [dailyJobTips, setDailyJobTips] = useState(true);
   const [linkedInNewsletter, setLinkedInNewsletter] = useState(false);
   const [calendarSummaries, setCalendarSummaries] = useState(true);
@@ -24,13 +26,18 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
       {/* Header */}
-      <View style={styles.headerContainer}>
+      <View
+        style={[
+          styles.headerContainer,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Onboarding Progress</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Onboarding Progress</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -48,13 +55,13 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
         />
 
         {/* Heading */}
-        <Text style={styles.heading}>Utility & Social Settings</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Utility & Social Settings</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Configure how we aggregate your professional feeds and personal productivity tools.
         </Text>
 
         {/* Top Social Mentions */}
-        <Text style={styles.sectionTitle}>Top Social Mentions</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Top Social Mentions</Text>
 
         {/* Twitter Row */}
         <TouchableOpacity style={styles.row} activeOpacity={0.7}>
@@ -62,15 +69,15 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="logo-twitter" size={20} color="#1DA1F2" />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>Twitter / X Keywords</Text>
-            <Text style={styles.rowSubtitle} numberOfLines={1}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Twitter / X Keywords</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
               #AI, #Web3, #ProductDesign, #SaaS
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          <Ionicons name="chevron-forward" size={20} color={palette.textMuted} />
         </TouchableOpacity>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: palette.divider }]} />
 
         {/* LinkedIn Row */}
         <TouchableOpacity style={styles.row} activeOpacity={0.7}>
@@ -78,43 +85,43 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="logo-linkedin" size={20} color="#0A66C2" />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>LinkedIn Connections</Text>
-            <Text style={styles.rowSubtitle} numberOfLines={1}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>LinkedIn Connections</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
               Mentions from 1st-degree network...
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          <Ionicons name="chevron-forward" size={20} color={palette.textMuted} />
         </TouchableOpacity>
 
         {/* Career & Productivity */}
-        <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'] }]}>
+        <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'], color: palette.textPrimary }]}>
           Career & Productivity
         </Text>
 
         {/* Daily Job Tips */}
         <View style={styles.row}>
-          <View style={[styles.rowIcon, { backgroundColor: colors.primaryLight }]}>
+          <View style={[styles.rowIcon, { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight }]}>
             <Ionicons name="briefcase-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>Daily Job Tips</Text>
-            <Text style={styles.rowSubtitle}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Daily Job Tips</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
               Career growth insights & interview prep
             </Text>
           </View>
           <Toggle value={dailyJobTips} onToggle={() => setDailyJobTips(!dailyJobTips)} />
         </View>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: palette.divider }]} />
 
         {/* LinkedIn Newsletter Sync */}
         <View style={styles.row}>
-          <View style={[styles.rowIcon, { backgroundColor: colors.primaryLight }]}>
+          <View style={[styles.rowIcon, { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight }]}>
             <Ionicons name="mail-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>LinkedIn Newsletter Sync</Text>
-            <Text style={styles.rowSubtitle}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>LinkedIn Newsletter Sync</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
               Summarize subbed newsletters
             </Text>
           </View>
@@ -125,18 +132,18 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
         </View>
 
         {/* Personal Productivity */}
-        <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'] }]}>
+        <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'], color: palette.textPrimary }]}>
           Personal Productivity
         </Text>
 
         {/* Calendar Summaries */}
         <View style={styles.row}>
-          <View style={[styles.rowIcon, { backgroundColor: colors.primaryLight }]}>
+          <View style={[styles.rowIcon, { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight }]}>
             <Ionicons name="calendar-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>Calendar Summaries</Text>
-            <Text style={styles.rowSubtitle}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Calendar Summaries</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
               Morning brief of your upcoming meetings
             </Text>
           </View>
@@ -146,16 +153,16 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
           />
         </View>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: palette.divider }]} />
 
         {/* Task Aggregator */}
         <View style={styles.row}>
-          <View style={[styles.rowIcon, { backgroundColor: colors.primaryLight }]}>
+          <View style={[styles.rowIcon, { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight }]}>
             <Ionicons name="checkmark-circle-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={styles.rowTitle}>Task Aggregator</Text>
-            <Text style={styles.rowSubtitle}>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Task Aggregator</Text>
+            <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
               Sync Notion & Linear tasks to digest
             </Text>
           </View>
@@ -167,7 +174,12 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
       </ScrollView>
 
       {/* Bottom Action */}
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button
           title="Complete Setup  ✓"
           onPress={handleComplete}
@@ -191,6 +203,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   backButton: {
     padding: spacing.xs,

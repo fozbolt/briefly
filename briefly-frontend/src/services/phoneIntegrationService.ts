@@ -362,23 +362,37 @@ async function readReminderTasks(
   }
 
   const reminders = await getRemindersAsync(calendarIds, null, null, null);
-  return reminders
+  const now = new Date();
+  const fourteenDaysOut = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+  const candidates: DeviceTaskCandidate[] = [];
+
+  reminders
     .filter((reminder) => !Boolean(reminder.completed))
-    .map((reminder) => ({
-      id: `reminder:${String(reminder.id ?? Math.random().toString(36).slice(2))}`,
-      title:
-        (typeof reminder.title === 'string' ? reminder.title.trim() : '') || 'Todo',
-      subtitle:
-        (typeof reminder.notes === 'string' ? reminder.notes.trim() : '') ||
-        (typeof reminder.location === 'string' ? reminder.location.trim() : '') ||
-        'Imported from your phone reminders',
-      dueAt:
+    .forEach((reminder) => {
+      const dueAt =
         toDate(
           (reminder.dueDate as string | Date | null | undefined) ??
             (reminder.startDate as string | Date | null | undefined) ??
             null
-        ) ?? undefined,
-    }));
+        ) ?? undefined;
+
+      if (!dueAt || dueAt < now || dueAt > fourteenDaysOut) {
+        return;
+      }
+
+      candidates.push({
+        id: `reminder:${String(reminder.id ?? Math.random().toString(36).slice(2))}`,
+        title:
+          (typeof reminder.title === 'string' ? reminder.title.trim() : '') || 'Reminder',
+        subtitle:
+          (typeof reminder.notes === 'string' ? reminder.notes.trim() : '') ||
+          (typeof reminder.location === 'string' ? reminder.location.trim() : '') ||
+          'Scheduled reminder',
+        dueAt,
+      });
+    });
+
+  return candidates;
 }
 
 function toTask(candidate: DeviceTaskCandidate): Task {
@@ -388,63 +402,87 @@ function toTask(candidate: DeviceTaskCandidate): Task {
     subtitle: candidate.subtitle,
     time: candidate.dueAt ? formatTaskTime(candidate.dueAt) : '',
     done: false,
+    dueAt: candidate.dueAt?.toISOString(),
   };
 }
 
-export async function fetchPhoneUpcomingTasks(limit = 8): Promise<Task[]> {
+async function getCalendarRuntimeTasks(): Promise<DeviceTaskCandidate[]> {
   const state = await readState();
-  const hasSchedule = state['phone-schedule'].connected;
-  const hasTodos = state['phone-todos'].connected;
-  if (!hasSchedule && !hasTodos) {
+  if (!state['phone-schedule'].connected) {
     return [];
   }
 
   const Calendar = getCalendarRuntime();
-
   const now = new Date();
   const sevenDaysOut = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const tasks: DeviceTaskCandidate[] = [];
 
-  if (hasSchedule) {
-    try {
-      tasks.push(...(await readCalendarEventTasks(Calendar, now, sevenDaysOut)));
-    } catch {
-      await upsertConnection('phone-schedule', {
-        connected: false,
-        error: 'Calendar sync failed',
-      });
-    }
+  try {
+    const tasks = await readCalendarEventTasks(Calendar, now, sevenDaysOut);
+    await upsertConnection('phone-schedule', {
+      lastSyncedAt: new Date().toISOString(),
+      error: undefined,
+    });
+    return tasks;
+  } catch {
+    await upsertConnection('phone-schedule', {
+      connected: false,
+      error: 'Calendar sync failed',
+    });
+    return [];
+  }
+}
+
+async function getReminderRuntimeTasks(): Promise<DeviceTaskCandidate[]> {
+  const state = await readState();
+  if (!state['phone-todos'].connected) {
+    return [];
   }
 
-  if (hasTodos) {
-    try {
-      tasks.push(...(await readReminderTasks(Calendar)));
-    } catch {
-      await upsertConnection('phone-todos', {
-        connected: false,
-        error: 'Reminders sync failed',
-      });
-    }
+  const Calendar = getCalendarRuntime();
+  try {
+    const tasks = await readReminderTasks(Calendar);
+    await upsertConnection('phone-todos', {
+      lastSyncedAt: new Date().toISOString(),
+      error: undefined,
+    });
+    return tasks;
+  } catch {
+    await upsertConnection('phone-todos', {
+      connected: false,
+      error: 'Reminders sync failed',
+    });
+    return [];
   }
+}
+
+export async function fetchPhoneCalendarTasks(limit = 8): Promise<Task[]> {
+  const tasks = await getCalendarRuntimeTasks();
+  return tasks.slice(0, Math.max(1, limit)).map(toTask);
+}
+
+export async function fetchPhoneReminderTasks(limit = 8): Promise<Task[]> {
+  const tasks = await getReminderRuntimeTasks();
+  return tasks.slice(0, Math.max(1, limit)).map(toTask);
+}
+
+export async function fetchPhoneUpcomingTasks(limit = 8): Promise<Task[]> {
+  const [calendarTasks, reminderTasks] = await Promise.all([
+    getCalendarRuntimeTasks(),
+    getReminderRuntimeTasks(),
+  ]);
+  const tasks: DeviceTaskCandidate[] = [...calendarTasks, ...reminderTasks];
 
   if (tasks.length === 0) {
     return [];
   }
 
+  const now = new Date();
   const fallbackTimestamp = now.getTime() + 365 * 24 * 60 * 60 * 1000;
   tasks.sort(
     (left, right) =>
       (left.dueAt?.getTime() ?? fallbackTimestamp) -
       (right.dueAt?.getTime() ?? fallbackTimestamp)
   );
-
-  const syncedAt = new Date().toISOString();
-  if (hasSchedule) {
-    await upsertConnection('phone-schedule', { lastSyncedAt: syncedAt, error: undefined });
-  }
-  if (hasTodos) {
-    await upsertConnection('phone-todos', { lastSyncedAt: syncedAt, error: undefined });
-  }
 
   return tasks.slice(0, Math.max(1, limit)).map(toTask);
 }

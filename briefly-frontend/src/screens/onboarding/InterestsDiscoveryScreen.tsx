@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,19 +9,60 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
 import { mockInterests } from '../../data/mockData';
 import { interestRefinements } from '../../data/onboardingData';
-import { setFocusAreaSelections } from '../../services/preferencesService';
+import {
+  getNewsCategoryPreferences,
+  setFocusAreaSelections,
+  setNewsCategoryPreferences,
+  type NewsCategoryPreference,
+} from '../../services/preferencesService';
 
 interface InterestsDiscoveryScreenProps {
   navigation: any;
+  route?: {
+    params?: {
+      source?: 'settings' | 'onboarding';
+    };
+  };
 }
 
-export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> = ({ navigation }) => {
+export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> = ({
+  navigation,
+  route,
+}) => {
+  const { palette } = useAppPalette();
+  const openedFromSettings = route?.params?.source === 'settings';
   const [selectedInterestId, setSelectedInterestId] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [selectedLeafIds, setSelectedLeafIds] = useState<string[]>([]);
+  const [settingsCategories, setSettingsCategories] = useState<NewsCategoryPreference[]>([]);
+  const [selectedSettingsCategoryIds, setSelectedSettingsCategoryIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!openedFromSettings) {
+      return;
+    }
+
+    let mounted = true;
+    const loadCategories = async () => {
+      const categories = await getNewsCategoryPreferences();
+      if (!mounted) {
+        return;
+      }
+      setSettingsCategories(categories);
+      setSelectedSettingsCategoryIds(
+        categories.filter((item) => item.quantity > 0).map((item) => item.id)
+      );
+    };
+
+    void loadCategories();
+    return () => {
+      mounted = false;
+    };
+  }, [openedFromSettings]);
 
   const selectedInterest = useMemo(
     () => mockInterests.find((interest) => interest.id === selectedInterestId) ?? null,
@@ -35,6 +76,12 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   const selectedBranch = activeRefinement?.branches.find((branch) => branch.id === selectedBranchId);
 
   const handleInterestPress = (id: string) => {
+    if (openedFromSettings) {
+      setSelectedSettingsCategoryIds((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+      return;
+    }
     setSelectedLeafIds([]);
     setSelectedBranchId(null);
     setSelectedInterestId((prev) => (prev === id ? null : id));
@@ -52,6 +99,19 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   };
 
   const handleContinue = async () => {
+    if (openedFromSettings) {
+      await setNewsCategoryPreferences(
+        settingsCategories.map((item) => ({
+          ...item,
+          quantity: selectedSettingsCategoryIds.includes(item.id)
+            ? Math.max(1, item.quantity)
+            : 0,
+        }))
+      );
+      navigation.goBack();
+      return;
+    }
+
     const selectedAreaIds: string[] = selectedInterest ? [selectedInterest.name] : [];
     const selectedSubcategoryIds: string[] = [
       ...(selectedBranchId ? [selectedBranchId] : []),
@@ -69,15 +129,28 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.headerContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.headerContainer,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
         <View style={styles.headerSide}>
-          <TouchableOpacity onPress={handleOpenDailyDigest} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={20} color={colors.primary} />
-            <Text style={styles.backButtonText}>Daily Digest</Text>
-          </TouchableOpacity>
+          {openedFromSettings ? (
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+              <Ionicons name="arrow-back" size={20} color={palette.textPrimary} />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={handleOpenDailyDigest} style={styles.backButton}>
+              <Ionicons name="arrow-back" size={20} color={colors.primary} />
+              <Text style={styles.backButtonText}>Daily Digest</Text>
+            </TouchableOpacity>
+          )}
         </View>
-        <Text style={styles.headerTitle}>Interests Discovery</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>
+          {openedFromSettings ? 'Categories & Topics' : 'Interests Discovery'}
+        </Text>
         <View style={styles.headerSide} />
       </View>
 
@@ -86,41 +159,63 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.progressContainer}>
-          <ProgressBar
-            step={1}
-            totalSteps={5}
-            label="Step 1: Visual Discovery"
-          />
-        </View>
-
-        <Text style={styles.heading}>What sparks your curiosity?</Text>
-        <Text style={styles.subtitle}>Tap categories to explore deeper topics.</Text>
-
-        <Text style={styles.sectionLabel}>TOP LEVEL INTERESTS</Text>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.circleRow}
-          style={styles.circleScroll}
-        >
-          {mockInterests.map((interest) => (
-            <CircleSelect
-              key={interest.id}
-              label={interest.name}
-              imageUrl={interest.image}
-              selected={selectedInterestId === interest.id}
-              onPress={() => handleInterestPress(interest.id)}
+        {!openedFromSettings && (
+          <View style={styles.progressContainer}>
+            <ProgressBar
+              step={1}
+              totalSteps={6}
+              label="Step 1: Visual Discovery"
             />
-          ))}
-        </ScrollView>
+          </View>
+        )}
 
-        {selectedInterest && activeRefinement && (
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>What sparks your curiosity?</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
+          {openedFromSettings
+            ? 'Choose which digest categories stay active. Feed Density controls how many items each category shows.'
+            : 'Tap categories to explore deeper topics.'}
+        </Text>
+
+        <Text style={[styles.sectionLabel, { color: palette.textSecondary }]}>
+          {openedFromSettings ? 'DIGEST CATEGORIES' : 'TOP LEVEL INTERESTS'}
+        </Text>
+
+        {openedFromSettings ? (
+          <View style={styles.settingsCategoryGrid}>
+            {settingsCategories.map((category) => (
+              <CircleSelect
+                key={category.id}
+                label={category.name}
+                imageUrl={category.image}
+                selected={selectedSettingsCategoryIds.includes(category.id)}
+                onPress={() => handleInterestPress(category.id)}
+              />
+            ))}
+          </View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.circleRow}
+            style={styles.circleScroll}
+          >
+            {mockInterests.map((interest) => (
+              <CircleSelect
+                key={interest.id}
+                label={interest.name}
+                imageUrl={interest.image}
+                selected={selectedInterestId === interest.id}
+                onPress={() => handleInterestPress(interest.id)}
+              />
+            ))}
+          </ScrollView>
+        )}
+
+        {!openedFromSettings && selectedInterest && activeRefinement && (
           <View style={styles.refineSection}>
             <View style={styles.refineTitleRow}>
               <Ionicons name="layers-outline" size={20} color={colors.primary} />
-              <Text style={styles.refineTitle}>
+              <Text style={[styles.refineTitle, { color: palette.textPrimary }]}>
                 Refine {selectedInterest.name}: {activeRefinement.levelTwoLabel}
               </Text>
             </View>
@@ -146,7 +241,9 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
               <View style={styles.localFocusSection}>
                 <View style={styles.refineTitleRow}>
                   <Ionicons name="funnel-outline" size={20} color={colors.primary} />
-                  <Text style={styles.refineTitle}>{activeRefinement.levelThreeLabel}</Text>
+                  <Text style={[styles.refineTitle, { color: palette.textPrimary }]}>
+                    {activeRefinement.levelThreeLabel}
+                  </Text>
                 </View>
 
                 <ScrollView
@@ -171,9 +268,14 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         )}
       </ScrollView>
 
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { backgroundColor: palette.surface, borderTopColor: palette.divider },
+        ]}
+      >
         <Button
-          title="Continue to Integrations >"
+          title={openedFromSettings ? 'Save categories' : 'Continue to Facts & Quotes >'}
           onPress={handleContinue}
           variant="primary"
         />
@@ -195,6 +297,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     backgroundColor: colors.white,
     minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   headerSide: {
     minWidth: 120,
@@ -249,6 +353,11 @@ const styles = StyleSheet.create({
   },
   circleRow: {
     paddingRight: spacing.lg,
+  },
+  settingsCategoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: spacing.xl,
   },
   refineSection: {
     marginTop: spacing.sm,

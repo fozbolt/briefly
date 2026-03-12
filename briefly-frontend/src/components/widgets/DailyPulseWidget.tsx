@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { Weather } from '../../types';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface DailyPulseWidgetProps {
   weatherCards: Weather[];
@@ -24,12 +25,23 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
   onToggleSaveWeather,
   isWeatherSaved,
 }) => {
+  const { isDark, palette } = useAppPalette();
+
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>Daily Pulse</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Daily Pulse</Text>
         {onRefresh && (
-          <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
+          <TouchableOpacity
+            style={[
+              styles.refreshButton,
+              {
+                borderColor: isDark ? palette.border : colors.primary,
+                backgroundColor: isDark ? palette.surface : colors.white,
+              },
+            ]}
+            onPress={onRefresh}
+          >
             {refreshing ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
@@ -50,7 +62,9 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
         {weatherCards.map((weather) => (
           <Card key={weather.location ?? weather.condition} style={styles.weatherCard}>
             <View style={styles.weatherHeader}>
-              <Text style={styles.weatherLocation}>{weather.location ?? 'Location'}</Text>
+              <Text style={[styles.weatherLocation, { color: palette.textMuted }]}>
+                {weather.location ?? 'Location'}
+              </Text>
               {onToggleSaveWeather && (
                 <TouchableOpacity
                   style={styles.saveButton}
@@ -67,10 +81,10 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
             <View style={styles.weatherRow}>
               <Text style={styles.weatherIcon}>{weather.icon}</Text>
               <View style={styles.weatherInfo}>
-                <Text style={styles.weatherTemp}>
+                <Text style={[styles.weatherTemp, { color: palette.textPrimary }]}>
                   {weather.temp}{'\u00B0'}{weather.unit}
                 </Text>
-                <Text style={styles.weatherDesc}>
+                <Text style={[styles.weatherDesc, { color: palette.textSecondary }]}>
                   {weather.condition}. {weather.description}
                 </Text>
               </View>
@@ -79,12 +93,19 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
         ))}
 
         <TouchableOpacity
-          style={[styles.addLocationCard, !canAddLocation && styles.addLocationCardDisabled]}
+          style={[
+            styles.addLocationCard,
+            {
+              borderColor: palette.border,
+              backgroundColor: palette.surface,
+            },
+            !canAddLocation && styles.addLocationCardDisabled,
+          ]}
           onPress={onAddLocation}
           disabled={!canAddLocation}
         >
           <Text style={styles.addLocationPlus}>+</Text>
-          <Text style={styles.addLocationText}>
+          <Text style={[styles.addLocationText, { color: palette.textSecondary }]}>
             {canAddLocation ? 'Add location' : 'Max 5 locations'}
           </Text>
         </TouchableOpacity>

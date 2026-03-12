@@ -33,22 +33,22 @@ function buildFallbackTasks(): Task[] {
   return [
     {
       id: 'dynamic-task-1',
-      title: 'Daily planning block',
-      subtitle: `${weekday} priorities synced from your digest`,
+      title: 'Review your top updates',
+      subtitle: `${weekday} briefing, weather, and priorities in one pass`,
       time: formatTaskTime(nextHour),
       done: false,
     },
     {
       id: 'dynamic-task-2',
-      title: 'Review key updates',
-      subtitle: 'Top 3 stories and market notes',
+      title: 'Clear urgent messages',
+      subtitle: 'Reply to key inbox and chat items from today',
       time: formatTaskTime(afternoon),
       done: false,
     },
     {
       id: 'dynamic-task-3',
-      title: 'Wrap-up and saved reads',
-      subtitle: 'Finish your saved articles and inbox queue',
+      title: 'Wrap up saved reads',
+      subtitle: 'Finish saved articles, quotes, and notes before evening digest',
       time: formatTaskTime(evening),
       done: false,
     },
@@ -65,6 +65,7 @@ function toTask(item: BackendTask, index: number): Task {
     subtitle: item.subtitle?.trim() || 'Upcoming task',
     time: validDue ? formatTaskTime(validDue) : '',
     done: Boolean(item.completed),
+    dueAt: validDue?.toISOString(),
   };
 }
 

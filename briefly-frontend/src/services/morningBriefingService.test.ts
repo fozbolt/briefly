@@ -1,18 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const serviceMocks = vi.hoisted(() => ({
-  fetchPhoneUpcomingTasks: vi.fn(),
-  fetchUpcomingTasks: vi.fn(),
+  fetchPhoneCalendarTasks: vi.fn(),
   getCommuteRoute: vi.fn(),
   fetchCommuteTrafficSnapshot: vi.fn(),
 }));
 
 vi.mock('./phoneIntegrationService', () => ({
-  fetchPhoneUpcomingTasks: serviceMocks.fetchPhoneUpcomingTasks,
-}));
-
-vi.mock('./taskService', () => ({
-  fetchUpcomingTasks: serviceMocks.fetchUpcomingTasks,
+  fetchPhoneCalendarTasks: serviceMocks.fetchPhoneCalendarTasks,
 }));
 
 vi.mock('./preferencesService', () => ({
@@ -31,13 +26,14 @@ describe('morningBriefingService', () => {
   });
 
   it('prioritizes literal phone calendar events for the morning briefing', async () => {
-    serviceMocks.fetchPhoneUpcomingTasks.mockResolvedValue([
+    serviceMocks.fetchPhoneCalendarTasks.mockResolvedValue([
       {
         id: 'calendar:1',
         title: 'Client standup',
         subtitle: 'Team room',
         time: '9:00 AM',
         done: false,
+        dueAt: '2026-03-11T09:00:00.000Z',
       },
       {
         id: 'calendar:2',
@@ -45,15 +41,7 @@ describe('morningBriefingService', () => {
         subtitle: 'Board room',
         time: '11:00 AM',
         done: false,
-      },
-    ]);
-    serviceMocks.fetchUpcomingTasks.mockResolvedValue([
-      {
-        id: 'fallback:1',
-        title: 'Fallback task',
-        subtitle: 'Fallback',
-        time: '1:00 PM',
-        done: false,
+        dueAt: '2026-03-11T11:00:00.000Z',
       },
     ]);
     serviceMocks.getCommuteRoute.mockResolvedValue({
@@ -73,7 +61,7 @@ describe('morningBriefingService', () => {
 
     expect(data.heading).toBe('Ready for your day?');
     expect(data.body).toContain('You have 2 calendar items today.');
-    expect(data.body).toContain('Next: Client standup at 9:00 AM.');
+    expect(data.body).toContain('Next: Client standup on');
     expect(data.body).toContain('Light traffic on your commute (24 min).');
     expect(data.primaryChipLabel).toBe('2 events today');
     expect(data.secondaryChipLabel).toBe('24m • Light');
@@ -81,8 +69,7 @@ describe('morningBriefingService', () => {
   });
 
   it('prompts route setup when no commute route is configured', async () => {
-    serviceMocks.fetchPhoneUpcomingTasks.mockResolvedValue([]);
-    serviceMocks.fetchUpcomingTasks.mockResolvedValue([]);
+    serviceMocks.fetchPhoneCalendarTasks.mockResolvedValue([]);
     serviceMocks.getCommuteRoute.mockResolvedValue(null);
     serviceMocks.fetchCommuteTrafficSnapshot.mockResolvedValue({
       routeLabel: '',

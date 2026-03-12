@@ -5,6 +5,7 @@ import {
   getFocusAreaSelections,
   type FocusAreaSelections,
 } from './preferencesService';
+const LEARNING_FETCH_TIMEOUT_MS = 4500;
 
 interface RedditListing {
   data?: {
@@ -125,7 +126,9 @@ function estimateReadMinutes(title: string, body: string): number {
 async function fetchTopPostFromSubreddit(subreddit: string): Promise<RedditPost | null> {
   try {
     const listing = await fetchJson<RedditListing>(
-      `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/top.json?limit=5&t=week`
+      `https://www.reddit.com/r/${encodeURIComponent(subreddit)}/top.json?limit=5&t=week`,
+      undefined,
+      LEARNING_FETCH_TIMEOUT_MS
     );
     const posts = (listing.data?.children ?? [])
       .map((entry) => normalizeRedditPost(entry))

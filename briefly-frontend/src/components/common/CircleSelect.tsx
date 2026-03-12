@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TouchableOpacity, Text, View, Image, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface CircleSelectProps {
   label: string;
@@ -20,6 +21,7 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
   onPress,
   size = 80,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
@@ -27,7 +29,15 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
   }, [imageUrl, label]);
 
   const renderFallback = () => (
-    <View style={[styles.letterFallback, { borderRadius: size / 2 }]}>
+    <View
+      style={[
+        styles.letterFallback,
+        {
+          borderRadius: size / 2,
+          backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : '#DBEAFE',
+        },
+      ]}
+    >
       <Text style={[styles.letterText, { fontSize: size * 0.35 }]}>
         {label.charAt(0).toUpperCase()}
       </Text>
@@ -40,6 +50,7 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
         style={[
           styles.circle,
           { width: size, height: size, borderRadius: size / 2 },
+          { backgroundColor: palette.surfaceAlt },
           selected && styles.circleSelected,
         ]}
       >
@@ -55,13 +66,17 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
           renderFallback()
         )}
         {selected && (
-          <View style={styles.checkmark}>
+          <View style={[styles.checkmark, { backgroundColor: palette.surface }]}>
             <Ionicons name="checkmark-circle" size={24} color={colors.primary} />
           </View>
         )}
       </View>
       <Text
-        style={[styles.label, selected && styles.labelSelected]}
+        style={[
+          styles.label,
+          { color: palette.textSecondary },
+          selected && styles.labelSelected,
+        ]}
         numberOfLines={2}
       >
         {label}
@@ -75,6 +90,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: 90,
     marginRight: spacing.lg,
+    marginBottom: spacing.md,
   },
   circle: {
     backgroundColor: colors.backgroundAlt,

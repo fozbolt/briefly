@@ -1,26 +1,32 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Email } from '../../types';
+import { getExpandableListState } from '../../utils/expandableList';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface EmailSummariesWidgetProps {
   emails: Email[];
-  onToggleSave?: () => void;
-  saved?: boolean;
 }
 
-export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({
-  emails,
-  onToggleSave,
-  saved = false,
-}) => {
+export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emails }) => {
+  const { isDark, palette } = useAppPalette();
+  const [expanded, setExpanded] = useState(false);
+  const { visibleItems, actionText } = getExpandableListState(emails, expanded);
+
+  useEffect(() => {
+    if (emails.length <= 3 && expanded) {
+      setExpanded(false);
+    }
+  }, [emails.length, expanded]);
+
   return (
     <View style={styles.section}>
       <SectionHeader
         title="Smart Email Summaries"
-        actionText={onToggleSave ? (saved ? 'SAVED' : 'SAVE') : undefined}
-        onAction={onToggleSave}
+        actionText={actionText}
+        onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       {emails.length === 0 ? (
         <Card style={styles.emptyEmailCard}>
@@ -30,16 +36,21 @@ export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({
           </Text>
         </Card>
       ) : (
-        emails.map((email) => (
+        visibleItems.map((email) => (
           <Card key={email.id} style={styles.emailCard}>
             <View style={styles.emailHeader}>
-              <Text style={styles.emailTitle}>{email.title}</Text>
-              <View style={styles.emailTimeBadge}>
+              <Text style={[styles.emailTitle, { color: palette.textPrimary }]}>{email.title}</Text>
+              <View
+                style={[
+                  styles.emailTimeBadge,
+                  { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
+                ]}
+              >
                 <Text style={styles.emailTimeText}>{email.time}</Text>
               </View>
             </View>
-            <Text style={styles.emailSender}>{email.sender}</Text>
-            <Text style={styles.emailPreview} numberOfLines={2}>
+            <Text style={[styles.emailSender, { color: palette.textMuted }]}>{email.sender}</Text>
+            <Text style={[styles.emailPreview, { color: palette.textSecondary }]} numberOfLines={2}>
               {email.preview}
             </Text>
           </Card>

@@ -9,6 +9,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Card, Header, ProgressBar, Toggle } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
 import { mockDigestSchedule } from '../../data/mockData';
@@ -31,6 +32,7 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
   navigation,
   route,
 }) => {
+  const { isDark, palette } = useAppPalette();
   const isSetupFlow = route?.params?.context === 'setup';
   const [digests, setDigests] = useState<DigestScheduleItem[]>(
     mockDigestSchedule.map((item) => ({ ...item }))
@@ -100,8 +102,11 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.background }]}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.surface}
+      />
       <Header
         title="Notification Schedule"
         onBack={handleBack}
@@ -123,8 +128,8 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
         )}
 
         {/* Heading */}
-        <Text style={styles.heading}>Choose your digest times</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>Choose your digest times</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
           Get curated news updates at the times that suit your routine best.
         </Text>
 
@@ -136,8 +141,8 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
                 <View style={styles.digestLeft}>
                   <Text style={styles.digestIcon}>{digest.icon}</Text>
                   <View style={styles.digestInfo}>
-                    <Text style={styles.digestName}>{digest.name}</Text>
-                    <Text style={styles.digestSubtitle}>{digest.subtitle}</Text>
+                    <Text style={[styles.digestName, { color: palette.textPrimary }]}>{digest.name}</Text>
+                    <Text style={[styles.digestSubtitle, { color: palette.textSecondary }]}>{digest.subtitle}</Text>
                   </View>
                 </View>
                 <Toggle
@@ -145,9 +150,14 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
                   onToggle={() => handleToggle(digest.id)}
                 />
               </View>
-              <View style={styles.timeRow}>
-                <Text style={styles.timeLabel}>Time:</Text>
-                <View style={styles.timeDisplay}>
+              <View style={[styles.timeRow, { borderTopColor: palette.divider }]}>
+                <Text style={[styles.timeLabel, { color: palette.textSecondary }]}>Time:</Text>
+                <View
+                  style={[
+                    styles.timeDisplay,
+                    { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                  ]}
+                >
                   <Ionicons
                     name="time-outline"
                     size={16}
@@ -167,14 +177,19 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
         </TouchableOpacity>
 
         {/* Info Box */}
-        <View style={styles.infoBox}>
+        <View
+          style={[
+            styles.infoBox,
+            { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
+          ]}
+        >
           <Ionicons
             name="information-circle"
             size={20}
             color={colors.primary}
             style={styles.infoIcon}
           />
-          <Text style={styles.infoText}>
+          <Text style={[styles.infoText, { color: palette.textSecondary }]}>
             Urgent breaking news alerts will still be delivered instantly
             regardless of your digest schedule.
           </Text>

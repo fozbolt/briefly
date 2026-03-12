@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
-import { mockUser } from '../../data/mockData';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 import { fetchDigestSignals } from '../../services/digestService';
 import { fetchConnectedEmails, fetchUnreadMessages } from '../../services/integrationService';
 import { getSavedItems } from '../../services/savedItemsService';
+import { getUserInitials } from '../../utils/profile';
 
 interface InsightsScreenProps {
   navigation: any;
@@ -30,7 +31,9 @@ function toTimeSaved(totalItems: number): string {
 }
 
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) => {
+  const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
+  const [displayInitials, setDisplayInitials] = useState('BR');
   const [summariesCount, setSummariesCount] = useState(0);
   const [timeSaved, setTimeSaved] = useState('0h 00m');
   const [streak, setStreak] = useState(1);
@@ -50,7 +53,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
       if (!mounted) return;
 
       const totalSummaries = signals.length + emails.length + unread.length;
-      setDisplayName(getPreferredDisplayName(user));
+      const preferredDisplayName = getPreferredDisplayName(user);
+      setDisplayName(preferredDisplayName);
+      setDisplayInitials(getUserInitials(preferredDisplayName, user?.email));
       setSummariesCount(totalSummaries);
       setTimeSaved(toTimeSaved(totalSummaries + saved.length));
       setStreak(Math.max(1, Math.min(30, saved.length + 2)));
@@ -87,14 +92,20 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
   const nextLevel = xp >= 700 ? 'Scholar' : 'Strategist';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.openDrawer?.()}>
-          <Ionicons name="menu-outline" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Insights</Text>
-        <TouchableOpacity style={styles.topBarButton}>
-          <Ionicons name="notifications-outline" size={24} color={colors.textPrimary} />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
+      <View
+        style={[
+          styles.topBar,
+          { backgroundColor: palette.surface, borderBottomColor: palette.divider },
+        ]}
+      >
+        <View style={styles.topBarPlaceholder} />
+        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>Insights</Text>
+        <TouchableOpacity
+          style={styles.topBarButton}
+          onPress={() => navigation?.navigate?.('NotificationSchedule', { context: 'app' })}
+        >
+          <Ionicons name="notifications-outline" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -104,8 +115,15 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.profileSection}>
-          <Image source={{ uri: mockUser.avatar }} style={styles.avatar} />
-          <Text style={styles.userName}>{displayName}</Text>
+          <View
+            style={[
+              styles.avatar,
+              { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+            ]}
+          >
+            <Text style={styles.avatarText}>{displayInitials}</Text>
+          </View>
+          <Text style={[styles.userName, { color: palette.textPrimary }]}>{displayName}</Text>
           <View style={styles.levelBadge}>
             <Ionicons name="checkmark-circle" size={16} color={colors.white} />
             <Text style={styles.levelBadgeText}>Explorer Level</Text>
@@ -113,25 +131,25 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
         </View>
 
         <View style={styles.statCardsRow}>
-          <View style={[styles.statCard, shadows.card]}>
-            <Text style={styles.statLabel}>SUMMARIES</Text>
-            <Text style={styles.statValue}>{summariesCount}</Text>
+          <View style={[styles.statCard, shadows.card, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>SUMMARIES</Text>
+            <Text style={[styles.statValue, { color: palette.textPrimary }]}>{summariesCount}</Text>
           </View>
-          <View style={[styles.statCard, shadows.card]}>
-            <Text style={styles.statLabel}>TIME SAVED</Text>
-            <Text style={styles.statValue}>{timeSaved}</Text>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <View style={[styles.streakCard, shadows.card]}>
-            <Text style={styles.statLabel}>STREAK</Text>
-            <Text style={styles.statValue}>{streak} days</Text>
+          <View style={[styles.statCard, shadows.card, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>TIME SAVED</Text>
+            <Text style={[styles.statValue, { color: palette.textPrimary }]}>{timeSaved}</Text>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Top Interests</Text>
+          <View style={[styles.streakCard, shadows.card, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>STREAK</Text>
+            <Text style={[styles.statValue, { color: palette.textPrimary }]}>{streak} days</Text>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Top Interests</Text>
           {interests.map((interest) => (
             <View key={interest.id} style={styles.interestRow}>
               <View style={[styles.interestIcon, { backgroundColor: `${interest.color}20` }]}>
@@ -139,12 +157,12 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
               </View>
               <View style={styles.interestInfo}>
                 <View style={styles.interestNameRow}>
-                  <Text style={styles.interestName}>{interest.name}</Text>
+                  <Text style={[styles.interestName, { color: palette.textPrimary }]}>{interest.name}</Text>
                   <Text style={[styles.interestPercentage, { color: interest.color }]}>
                     {interest.percentage}%
                   </Text>
                 </View>
-                <View style={styles.progressBarBackground}>
+                <View style={[styles.progressBarBackground, { backgroundColor: palette.surfaceAlt }]}>
                   <View
                     style={[
                       styles.progressBarFill,
@@ -162,19 +180,24 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
 
         <View style={styles.section}>
           <View style={styles.curiosityHeader}>
-            <Text style={styles.sectionTitle}>Curiosity Progress</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Curiosity Progress</Text>
             <Text style={styles.xpText}>
               {xp} / 1000 XP
             </Text>
           </View>
-          <View style={[styles.curiosityCard, shadows.card]}>
+          <View style={[styles.curiosityCard, shadows.card, { backgroundColor: palette.surface }]}>
             <View style={styles.curiosityLabelsRow}>
-              <View style={styles.currentLevelBadge}>
+              <View
+                style={[
+                  styles.currentLevelBadge,
+                  { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                ]}
+              >
                 <Text style={styles.currentLevelText}>EXPLORER</Text>
               </View>
-              <Text style={styles.nextLevelText}>{nextLevel}</Text>
+              <Text style={[styles.nextLevelText, { color: palette.textMuted }]}>{nextLevel}</Text>
             </View>
-            <View style={styles.curiosityBarBackground}>
+            <View style={[styles.curiosityBarBackground, { backgroundColor: palette.surfaceAlt }]}>
               <View
                 style={[
                   styles.curiosityBarFill,
@@ -182,7 +205,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
                 ]}
               />
             </View>
-            <Text style={styles.curiosityRemainingText}>
+            <Text style={[styles.curiosityRemainingText, { color: palette.textSecondary }]}>
               {Math.max(0, 1000 - xp)} XP away from becoming a {nextLevel}
             </Text>
           </View>
@@ -210,6 +233,9 @@ const styles = StyleSheet.create({
   topBarButton: {
     padding: spacing.xs,
   },
+  topBarPlaceholder: {
+    width: 40,
+  },
   topBarTitle: {
     ...typography.headingS,
     color: colors.textPrimary,
@@ -229,8 +255,15 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: spacing.md,
+  },
+  avatarText: {
+    ...typography.headingXL,
+    color: colors.primary,
+    fontWeight: '700',
   },
   userName: {
     ...typography.headingL,

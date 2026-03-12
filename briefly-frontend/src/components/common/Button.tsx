@@ -3,12 +3,14 @@ import {
   TouchableOpacity,
   Text,
   StyleSheet,
+  type StyleProp,
   ViewStyle,
   TextStyle,
   ActivityIndicator,
   View,
 } from 'react-native';
 import { colors, typography, borderRadius, shadows, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'social';
 
@@ -19,7 +21,7 @@ interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   icon?: React.ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   textStyle?: TextStyle;
   fullWidth?: boolean;
 }
@@ -35,9 +37,23 @@ export const Button: React.FC<ButtonProps> = ({
   textStyle,
   fullWidth = true,
 }) => {
+  const { isDark, palette } = useAppPalette();
+
   const buttonStyles = [
     styles.base,
     styles[variant],
+    variant === 'secondary' || variant === 'social'
+      ? {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+        }
+      : null,
+    variant === 'outline' && isDark
+      ? {
+          backgroundColor: palette.surface,
+          borderColor: colors.primary,
+        }
+      : null,
     fullWidth && styles.fullWidth,
     disabled && styles.disabled,
     style,
@@ -46,6 +62,7 @@ export const Button: React.FC<ButtonProps> = ({
   const textStyles = [
     styles.text,
     styles[`${variant}Text` as keyof typeof styles] as TextStyle,
+    (variant === 'secondary' || variant === 'social') ? { color: palette.textPrimary } : null,
     disabled && styles.disabledText,
     textStyle,
   ];

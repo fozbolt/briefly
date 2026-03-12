@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { colors, typography, spacing } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 
 interface SectionHeaderProps {
   title: string;
@@ -17,20 +18,23 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   subtitle,
   labelStyle = 'normal',
 }) => {
+  const { palette } = useAppPalette();
+
   return (
     <View style={styles.container}>
       <View style={styles.left}>
         <Text
           style={[
             styles.title,
+            { color: palette.textPrimary },
             labelStyle === 'uppercase' && styles.uppercase,
           ]}
         >
           {title}
         </Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+        {subtitle && <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{subtitle}</Text>}
       </View>
-      {actionText && (
+      {actionText && onAction && (
         <TouchableOpacity onPress={onAction}>
           <Text style={styles.action}>{actionText}</Text>
         </TouchableOpacity>

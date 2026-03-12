@@ -61,6 +61,11 @@ interface BrightSkyResponse {
   };
 }
 
+interface NominatimResult {
+  lat?: string;
+  lon?: string;
+}
+
 export interface WeatherCardData {
   location: string;
   temp: number;
@@ -81,14 +86,27 @@ export const WEATHER_SOURCE_CATALOG = [
   'Bright Sky',
 ] as const;
 
+const NOMINATIM_USER_AGENT = 'briefly-prototype/1.0 (contact: support@briefly.app)';
+const WEATHER_CACHE_TTL_MS = 90_000;
+const WEATHER_FETCH_TIMEOUT_MS = 4500;
+const WEATHER_GEOCODE_TIMEOUT_MS = 3500;
+const coordinateCache = new Map<string, Coordinates>();
+const weatherCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    data: WeatherCardData;
+  }
+>();
+
 const LOCATION_COORDS: Record<string, Coordinates> = {
-  Ljubljana: { latitude: 46.0569, longitude: 14.5058 },
-  London: { latitude: 51.5072, longitude: -0.1276 },
-  NewYork: { latitude: 40.7128, longitude: -74.006 },
-  Tokyo: { latitude: 35.6764, longitude: 139.65 },
-  Singapore: { latitude: 1.3521, longitude: 103.8198 },
-  Berlin: { latitude: 52.52, longitude: 13.405 },
-  Sydney: { latitude: -33.8688, longitude: 151.2093 },
+  ljubljana: { latitude: 46.0569, longitude: 14.5058 },
+  london: { latitude: 51.5072, longitude: -0.1276 },
+  newyork: { latitude: 40.7128, longitude: -74.006 },
+  tokyo: { latitude: 35.6764, longitude: 139.65 },
+  singapore: { latitude: 1.3521, longitude: 103.8198 },
+  berlin: { latitude: 52.52, longitude: 13.405 },
+  sydney: { latitude: -33.8688, longitude: 151.2093 },
 };
 
 const WEATHER_CODE_TO_TEXT: Record<number, string> = {
@@ -195,11 +213,58 @@ function pickIcon(condition: string): string {
 }
 
 function normalizeLocationKey(location: string): string {
-  return location.replace(/\s+/g, '');
+  return location.trim().toLowerCase().replace(/\s+/g, '');
 }
 
-function getCoordinates(location: string): Coordinates {
-  return LOCATION_COORDS[normalizeLocationKey(location)] ?? LOCATION_COORDS.London;
+function getKnownCoordinates(location: string): Coordinates | null {
+  return LOCATION_COORDS[normalizeLocationKey(location)] ?? null;
+}
+
+async function geocodeLocation(location: string): Promise<Coordinates | null> {
+  try {
+    const results = await fetchJson<NominatimResult[]>(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        location
+      )}&format=jsonv2&limit=1`,
+      {
+        headers: {
+          'User-Agent': NOMINATIM_USER_AGENT,
+          'Accept-Language': 'en',
+        },
+      },
+      WEATHER_GEOCODE_TIMEOUT_MS
+    );
+
+    const first = results[0];
+    const latitude = Number(first?.lat ?? NaN);
+    const longitude = Number(first?.lon ?? NaN);
+    if (Number.isNaN(latitude) || Number.isNaN(longitude)) {
+      return null;
+    }
+
+    return { latitude, longitude };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveCoordinates(location: string): Promise<Coordinates | null> {
+  const normalizedKey = normalizeLocationKey(location);
+  const known = getKnownCoordinates(location);
+  if (known) {
+    return known;
+  }
+
+  const cached = coordinateCache.get(normalizedKey);
+  if (cached) {
+    return cached;
+  }
+
+  const resolved = await geocodeLocation(location);
+  if (resolved) {
+    coordinateCache.set(normalizedKey, resolved);
+  }
+  return resolved;
 }
 
 function normalizeConditionLabel(input: string): string {
@@ -289,7 +354,9 @@ async function fetchOpenMeteoObservation(
       params.set('models', model);
     }
     const openMeteo = await fetchJson<OpenMeteoResponse>(
-      `https://api.open-meteo.com/v1/forecast?${params.toString()}`
+      `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+      undefined,
+      WEATHER_FETCH_TIMEOUT_MS
     );
     const temp = openMeteo.current?.temperature_2m;
     const weatherCode = openMeteo.current?.weather_code;
@@ -311,7 +378,9 @@ async function fetchOpenMeteoObservation(
 async function fetchWttrObservation(location: string): Promise<BriWeatherObservation | null> {
   try {
     const wttr = await fetchJson<WttrResponse>(
-      `https://wttr.in/${encodeURIComponent(location)}?format=j1`
+      `https://wttr.in/${encodeURIComponent(location)}?format=j1`,
+      undefined,
+      WEATHER_FETCH_TIMEOUT_MS
     );
     const first = wttr.current_condition?.[0];
     const tempC = Number(first?.temp_C ?? NaN);
@@ -337,7 +406,8 @@ async function fetchMetNoObservation(
         headers: {
           'User-Agent': 'briefly-prototype/1.0',
         },
-      }
+      },
+      WEATHER_FETCH_TIMEOUT_MS
     );
     const first = metNo.properties?.timeseries?.[0];
     const temp = first?.data?.instant?.details?.air_temperature;
@@ -358,7 +428,9 @@ async function fetchSevenTimerObservation(
 ): Promise<BriWeatherObservation | null> {
   try {
     const sevenTimer = await fetchJson<SevenTimerCivillightResponse>(
-      `https://www.7timer.info/bin/civillight.php?lon=${coordinates.longitude}&lat=${coordinates.latitude}&unit=metric&output=json&tzshift=0`
+      `https://www.7timer.info/bin/civillight.php?lon=${coordinates.longitude}&lat=${coordinates.latitude}&unit=metric&output=json&tzshift=0`,
+      undefined,
+      WEATHER_FETCH_TIMEOUT_MS
     );
     const first = sevenTimer.dataseries?.[0];
     const max = first?.temp2m?.max;
@@ -386,7 +458,9 @@ async function fetchBrightSkyObservation(
 ): Promise<BriWeatherObservation | null> {
   try {
     const brightSky = await fetchJson<BrightSkyResponse>(
-      `https://api.brightsky.dev/current_weather?lat=${coordinates.latitude}&lon=${coordinates.longitude}`
+      `https://api.brightsky.dev/current_weather?lat=${coordinates.latitude}&lon=${coordinates.longitude}`,
+      undefined,
+      WEATHER_FETCH_TIMEOUT_MS
     );
     const weather = brightSky.weather;
     const observation: BriWeatherObservation = {
@@ -425,9 +499,34 @@ async function collectWeatherObservations(
 
 export async function fetchAggregatedWeather(
   location: string,
-  preferredUnit: TemperatureUnit = 'C'
+  preferredUnit: TemperatureUnit = 'C',
+  forceRefresh = false
 ): Promise<WeatherCardData> {
-  const coordinates = getCoordinates(location);
+  const normalizedLocation = location.trim();
+  const cacheKey = `${normalizeLocationKey(normalizedLocation)}:${preferredUnit}`;
+  const cached = weatherCache.get(cacheKey);
+
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const coordinates = await resolveCoordinates(normalizedLocation);
+  if (!coordinates) {
+    const fallback = {
+      location: normalizedLocation,
+      temp: preferredUnit === 'C' ? 0 : 32,
+      unit: preferredUnit,
+      condition: 'Unavailable',
+      description: 'We could not resolve this location yet.',
+      icon: '📍',
+      sourceCount: 0,
+    } satisfies WeatherCardData;
+    weatherCache.set(cacheKey, {
+      data: fallback,
+      expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+    });
+    return fallback;
+  }
   const observations = await collectWeatherObservations(location, coordinates);
 
   const temperaturesC = observations
@@ -449,8 +548,8 @@ export async function fetchAggregatedWeather(
   const sourceCount = Math.max(1, observations.length);
   const usedBri = Boolean(briAggregation);
 
-  return {
-    location,
+  const aggregated = {
+    location: normalizedLocation,
     temp: safeTemp,
     unit: preferredUnit,
     condition: safeCondition,
@@ -459,5 +558,12 @@ export async function fetchAggregatedWeather(
     }.`,
     icon: pickIcon(safeCondition),
     sourceCount,
-  };
+  } satisfies WeatherCardData;
+
+  weatherCache.set(cacheKey, {
+    data: aggregated,
+    expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+  });
+
+  return aggregated;
 }
