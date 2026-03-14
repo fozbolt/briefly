@@ -21,6 +21,7 @@ import {
   resetSecureStorageAdapterForTests,
   setSecureStorageAdapterForTests,
 } from './secureStorage';
+import { clearPublicAppConfigCacheForTests } from './appConfigService';
 
 let storageMap = new Map<string, string>();
 let secureMap = new Map<string, string>();
@@ -66,6 +67,7 @@ describe('integrationService data fetches', () => {
     setSecureStorageAdapterForTests(createSecureMemoryAdapter());
     await clearIntegrationsForTests();
     await clearProviderCredentialsForTests();
+    clearPublicAppConfigCacheForTests();
     process.env = { ...originalEnv };
   });
 
@@ -217,10 +219,9 @@ describe('integrationService data fetches', () => {
     expect(emails[1]?.title).toBe('Outlook refreshed subject');
   });
 
-  it('returns demo email cards when no email provider is connected', async () => {
+  it('returns no email cards when no email provider is connected', async () => {
     const emails = await fetchConnectedEmails(6);
-    expect(emails.length).toBeGreaterThan(0);
-    expect(emails[0]?.id).toContain('demo-email');
+    expect(emails).toEqual([]);
   });
 
   it('returns an empty email list when providers are connected but there are no unread emails', async () => {
@@ -314,10 +315,9 @@ describe('integrationService data fetches', () => {
     expect(messages[1]?.sender).toBe('Alex');
   });
 
-  it('returns demo unread cards when no social provider is connected', async () => {
+  it('returns no unread cards when no social provider is connected', async () => {
     const messages = await fetchUnreadMessages(6);
-    expect(messages.length).toBeGreaterThan(0);
-    expect(messages[0]?.id).toContain('demo-unread');
+    expect(messages).toEqual([]);
   });
 
   it('returns an empty unread list when providers are connected but there are no unread messages', async () => {
@@ -400,6 +400,33 @@ describe('integrationService data fetches', () => {
     const status = await getProviderSetupStatus('gmail');
     expect(status.ready).toBe(true);
     expect(status.mode).toBe('oauth');
+    expect(status.missing).toHaveLength(0);
+  });
+
+  it('accepts backend-provided public OAuth config without local env setup', async () => {
+    delete process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID;
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://briefly.example/api';
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        if (String(input) === 'https://briefly.example/api/public/app-config') {
+          return jsonResponse({
+            oauth: {
+              googleClientId: 'backend-google-client-id',
+            },
+            traffic: {
+              provider: 'fallback',
+              liveTrafficEnabled: false,
+            },
+          });
+        }
+        return jsonResponse({}, 404);
+      })
+    );
+
+    const status = await getProviderSetupStatus('gmail');
+    expect(status.ready).toBe(true);
     expect(status.missing).toHaveLength(0);
   });
 

@@ -13,9 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
-import { sendBriMessage, type ChatTurn } from '../../services/chatService';
+import { sendBriMessage } from '../../services/chatService';
+import type { ChatTurn } from '../../services/chatService';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 import { getLanguage } from '../../services/preferencesService';
 import {
@@ -96,18 +99,14 @@ const VOICE_LOCALES: Record<string, string> = {
   zh: 'zh-CN',
 };
 
-const INITIAL_MESSAGE: BriChatMessage = {
-  id: 'm1',
-  sender: 'bri',
-  text: "I'm connected. Ask me anything: coding, writing, planning, research, daily decisions, or digest topics.",
-  time: 'Just now',
-};
-
-const INITIAL_SUGGESTIONS = [
-  'Help me plan tomorrow',
-  'Explain quantum computing simply',
-  'Give me a workout + meal plan for today',
-];
+function buildInitialMessage(t: TFunction): BriChatMessage {
+  return {
+    id: 'm1',
+    sender: 'bri',
+    text: t('bri.initialMessage'),
+    time: t('listen.updated'),
+  };
+}
 
 function getTimeLabel(): string {
   const now = new Date();
@@ -116,53 +115,57 @@ function getTimeLabel(): string {
   return `${hour}:${minute}`;
 }
 
-function buildSuggestions(messages: BriChatMessage[]): string[] {
+function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   const lastUser = [...messages].reverse().find((message) => message.sender === 'user');
   if (!lastUser) {
-    return INITIAL_SUGGESTIONS;
+    return [
+      t('bri.helpMePlanTomorrow'),
+      t('bri.explainQuantumComputing'),
+      t('bri.giveWorkoutMealPlan'),
+    ];
   }
 
   const text = lastUser.text.toLowerCase();
   if (text.includes('code') || text.includes('bug') || text.includes('react')) {
     return [
-      'Review my error and suggest a fix',
-      'Refactor this function for readability',
-      'Write tests for this feature',
+      t('bri.reviewError'),
+      t('bri.refactorFunction'),
+      t('bri.writeTests'),
     ];
   }
   if (text.includes('travel') || text.includes('trip')) {
     return [
-      'Plan a 3-day city itinerary',
-      'Create a lightweight packing list',
-      'Estimate a travel budget',
+      t('bri.planItinerary'),
+      t('bri.packingList'),
+      t('bri.estimateBudget'),
     ];
   }
   if (text.includes('invest') || text.includes('stock') || text.includes('crypto')) {
     return [
-      'Explain this asset in plain English',
-      'Compare two ETFs side by side',
-      'Build a conservative starter portfolio',
+      t('bri.explainAsset'),
+      t('bri.compareEtfs'),
+      t('bri.buildPortfolio'),
     ];
   }
   if (text.includes('study') || text.includes('learn') || text.includes('explain')) {
     return [
-      'Teach me this with examples',
-      'Create a one-week learning plan',
-      'Give me a quiz on this topic',
+      t('bri.teachWithExamples'),
+      t('bri.createLearningPlan'),
+      t('bri.giveQuiz'),
     ];
   }
 
   return [
-    'Give me a short answer',
-    'Give me a detailed answer',
-    'Turn this into an action plan',
+    t('bri.shortAnswer'),
+    t('bri.detailedAnswer'),
+    t('bri.actionPlan'),
   ];
 }
 
-function deriveConversationTitle(messages: BriChatMessage[]): string {
+function deriveConversationTitle(t: TFunction, messages: BriChatMessage[]): string {
   const firstUser = messages.find((message) => message.sender === 'user');
   if (!firstUser) {
-    return 'New Chat';
+    return t('bri.newChat');
   }
   const trimmed = firstUser.text.trim();
   if (trimmed.length <= 28) {
@@ -172,7 +175,9 @@ function deriveConversationTitle(messages: BriChatMessage[]): string {
 }
 
 export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
+  const initialMessage = useMemo(() => buildInitialMessage(t), [t]);
   const [conversations, setConversations] = useState<BriConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
   const [userInitials, setUserInitials] = useState('BR');
@@ -191,8 +196,8 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     () => conversations.find((conversation) => conversation.id === activeConversationId),
     [activeConversationId, conversations]
   );
-  const messages = activeConversation?.messages ?? [INITIAL_MESSAGE];
-  const suggestions = useMemo(() => buildSuggestions(messages), [messages]);
+  const messages = activeConversation?.messages ?? [initialMessage];
+  const suggestions = useMemo(() => buildSuggestions(t, messages), [messages, t]);
 
   useSpeechRecognitionEventSafe('start', () => {
     setIsListening(true);
@@ -234,7 +239,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     let mounted = true;
     const load = async () => {
       const [store, user] = await Promise.all([
-        getBriConversationStore(INITIAL_MESSAGE),
+        getBriConversationStore(initialMessage),
         getCurrentUserProfile(),
       ]);
       if (!mounted) return;
@@ -249,7 +254,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [initialMessage]);
 
   useEffect(() => {
     let mounted = true;
@@ -354,7 +359,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   };
 
   const createNewConversation = () => {
-    const conversation = buildNewConversation(INITIAL_MESSAGE);
+    const conversation = buildNewConversation(initialMessage);
     const next = [conversation, ...conversationsRef.current];
     commitConversationState(next, conversation.id);
     setMessageText('');
@@ -367,7 +372,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     }
 
     if (conversationsRef.current.length <= 1) {
-      const replacement = buildNewConversation(INITIAL_MESSAGE);
+      const replacement = buildNewConversation(initialMessage);
       commitConversationState([replacement], replacement.id);
       setMessageText('');
       return;
@@ -419,7 +424,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       const updatedMessages = [...conversation.messages, userMessage];
       return {
         ...conversation,
-        title: deriveConversationTitle(updatedMessages),
+        title: deriveConversationTitle(t, updatedMessages),
         messages: updatedMessages,
         updatedAt: new Date().toISOString(),
       };
@@ -448,7 +453,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       const errorMessage: BriChatMessage = {
         id: createBriId('bri-err'),
         sender: 'bri',
-        text: "Sorry, I couldn't process your request. Please try again.",
+        text: t('bri.couldNotProcess'),
         time: getTimeLabel(),
       };
       updateConversationById(conversationId, (conversation) => ({
@@ -468,8 +473,8 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
     if (!speechAvailable) {
       Alert.alert(
-        'Voice unavailable',
-        'Speech recognition is not available in this runtime. Use a development build to enable voice input.'
+        t('bri.voiceUnavailable'),
+        t('bri.voiceUnavailableMessage')
       );
       return;
     }
@@ -489,7 +494,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       }
       const permission = await SpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission needed', 'Please allow microphone and speech recognition to use voice input.');
+        Alert.alert(t('bri.permissionNeeded'), t('bri.permissionMessage'));
         return;
       }
       const preferredLanguage = (await getLanguage().catch(() => 'en')) ?? 'en';
@@ -503,8 +508,8 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       });
     } catch {
       Alert.alert(
-        'Voice unavailable',
-        'Unable to start speech recognition on this device/runtime.'
+        t('bri.voiceUnavailable'),
+        t('bri.voiceUnavailableStart')
       );
       setIsListening(false);
     }
@@ -523,7 +528,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
     await Speech.stop();
     setSpeakingMessageId(message.id);
-    Speech.speak(normalizeTextForSpeech(message.text), {
+    Speech.speak(normalizeTextForSpeech(message.text, speechLanguageRef.current), {
       language: speechLanguageRef.current,
       voice: preferredVoiceRef.current,
       rate: 0.98,
@@ -533,7 +538,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       onStopped: () => setSpeakingMessageId((current) => (current === message.id ? null : current)),
       onError: () => {
         setSpeakingMessageId((current) => (current === message.id ? null : current));
-        Alert.alert('Speech unavailable', 'Unable to play Bri audio on this device/runtime.');
+        Alert.alert(t('bri.speechUnavailable'), t('bri.speechUnavailableMessage'));
       },
     });
   };
@@ -576,7 +581,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
                   color={colors.primary}
                 />
                 <Text style={styles.speakButtonText}>
-                  {speakingMessageId === message.id ? 'Stop audio' : 'Play audio'}
+                  {speakingMessageId === message.id ? t('bri.stopAudio') : t('bri.playAudio')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -588,7 +593,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
               { color: palette.textMuted },
             ]}
           >
-            {isBri ? 'Bri' : 'You'} {'\u2022'} {message.time}
+            {isBri ? t('bri.title') : t('bri.you')} {'\u2022'} {message.time}
           </Text>
         </View>
         {!isBri && renderUserAvatar()}
@@ -601,11 +606,11 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       style={styles.headerAction}
       onPress={() => {
         Alert.alert(
-          'Delete conversation',
-          'Delete the current Bri conversation?',
+          t('bri.deleteConversation'),
+          t('bri.deleteConversationMessage'),
           [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: deleteActiveConversation },
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('bri.delete'), style: 'destructive', onPress: deleteActiveConversation },
           ]
         );
       }}
@@ -635,11 +640,11 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
             <Ionicons name="sparkles" size={20} color={colors.primary} />
           </View>
           <View style={styles.headerTitleGroup}>
-            <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Bri</Text>
+            <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>{t('bri.title')}</Text>
             <View style={styles.headerStatusRow}>
               <View style={styles.onlineDot} />
               <Text style={[styles.headerSubtitle, { color: palette.textSecondary }]}>
-                {isSending ? 'Thinking…' : 'Connected'}
+                {isSending ? t('bri.thinking') : t('bri.connected')}
               </Text>
             </View>
           </View>
@@ -750,7 +755,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
                   backgroundColor: palette.surfaceAlt,
                 },
               ]}
-              placeholder="Ask Bri anything..."
+              placeholder={t('bri.askBri')}
               placeholderTextColor={palette.textMuted}
               value={messageText}
               onChangeText={setMessageText}

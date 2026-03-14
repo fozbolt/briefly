@@ -26,6 +26,12 @@ describe('morningBriefingService', () => {
   });
 
   it('prioritizes literal phone calendar events for the morning briefing', async () => {
+    const today = new Date();
+    const morningEvent = new Date(today);
+    morningEvent.setHours(9, 0, 0, 0);
+    const lateMorningEvent = new Date(today);
+    lateMorningEvent.setHours(11, 0, 0, 0);
+
     serviceMocks.fetchPhoneCalendarTasks.mockResolvedValue([
       {
         id: 'calendar:1',
@@ -33,7 +39,7 @@ describe('morningBriefingService', () => {
         subtitle: 'Team room',
         time: '9:00 AM',
         done: false,
-        dueAt: '2026-03-11T09:00:00.000Z',
+        dueAt: morningEvent.toISOString(),
       },
       {
         id: 'calendar:2',
@@ -41,7 +47,7 @@ describe('morningBriefingService', () => {
         subtitle: 'Board room',
         time: '11:00 AM',
         done: false,
-        dueAt: '2026-03-11T11:00:00.000Z',
+        dueAt: lateMorningEvent.toISOString(),
       },
     ]);
     serviceMocks.getCommuteRoute.mockResolvedValue({
@@ -86,5 +92,34 @@ describe('morningBriefingService', () => {
     expect(data.primaryChipLabel).toBe('No events');
     expect(data.secondaryChipLabel).toBe('Add route');
     expect(data.secondaryChipAction).toBe('configure-route');
+  });
+
+  it('keeps the calendar clear message when there are no events today but a future event exists', async () => {
+    serviceMocks.fetchPhoneCalendarTasks.mockResolvedValue([
+      {
+        id: 'calendar:future',
+        title: 'Future workshop',
+        subtitle: 'Planning room',
+        time: '3:00 PM',
+        done: false,
+        dueAt: '2099-03-11T15:00:00.000Z',
+      },
+    ]);
+    serviceMocks.getCommuteRoute.mockResolvedValue(null);
+    serviceMocks.fetchCommuteTrafficSnapshot.mockResolvedValue({
+      routeLabel: '',
+      summary: 'Add a commute route in Settings to get live traffic checks.',
+      chipLabel: 'Add route',
+      trafficLevel: 'Traffic unavailable',
+      source: 'none',
+      requiresRouteConfiguration: true,
+    });
+
+    const data = await fetchMorningBriefingData();
+
+    expect(data.heading).toBe('Plan your day');
+    expect(data.body).toContain('Your calendar is clear today.');
+    expect(data.body).toContain('Next: Future workshop on');
+    expect(data.primaryChipLabel).toBe('No events');
   });
 });

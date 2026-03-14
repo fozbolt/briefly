@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Signal } from '../../types';
@@ -20,6 +21,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
   onOpenItem,
 }) => {
   const { palette } = useAppPalette();
+  const { t } = useTranslation();
   const isUnavailableItem = (item: Signal): boolean =>
     item.title.trim().toLowerCase() === 'live feeds are currently unavailable';
   const handleOpenItem = (item: Signal) => {
@@ -32,7 +34,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="3 things you must know today" />
+      <SectionHeader title={t('widgets.threeThings')} />
       {items.map((item) => (
         <TouchableOpacity
           key={item.id}

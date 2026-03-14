@@ -26,9 +26,10 @@ interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   const { isDark, palette } = useAppPalette();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
   const [isLoadingApple, setIsLoadingApple] = useState(false);
+  const isCroatian = i18n.language?.toLowerCase().startsWith('hr');
 
   const resetToMainTabs = () => {
     navigation.dispatch(
@@ -45,7 +46,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       await loginWithOAuth('google');
       resetToMainTabs();
     } catch {
-      Alert.alert('Sign-in failed', 'Google sign-in could not be completed.');
+      Alert.alert(t('auth.login.signInFailed'), t('auth.login.googleSignInError'));
     } finally {
       setIsLoadingGoogle(false);
     }
@@ -57,7 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       await loginWithOAuth('apple');
       resetToMainTabs();
     } catch {
-      Alert.alert('Sign-in failed', 'Apple sign-in could not be completed.');
+      Alert.alert(t('auth.login.signInFailed'), t('auth.login.appleSignInError'));
     } finally {
       setIsLoadingApple(false);
     }
@@ -98,14 +99,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
         <View style={styles.content}>
           <Text style={styles.brandTitle}>Briefly</Text>
           <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-            The age of using 5 apps is over. All that's important to you in one
-            place, scrollable in 1 minute.
+            {t('auth.login.subtitle')}
           </Text>
 
           {/* Social Buttons */}
           <View style={styles.buttonsContainer}>
             <Button
-              title="Continue with Google"
+              title={t('auth.login.continueWithGoogle')}
               onPress={handleContinueWithGoogle}
               variant="social"
               loading={isLoadingGoogle}
@@ -119,7 +119,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
             />
 
             <Button
-              title="Continue with Apple"
+              title={t('auth.login.continueWithApple')}
               onPress={handleContinueWithApple}
               variant="social"
               loading={isLoadingApple}
@@ -133,13 +133,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
             {/* Divider */}
             <View style={styles.dividerContainer}>
               <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
-              <Text style={[styles.dividerText, { color: palette.textMuted }]}>or</Text>
+              <Text style={[styles.dividerText, { color: palette.textMuted }]}>{t('auth.login.or')}</Text>
               <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
             </View>
 
             {/* Email Button */}
             <Button
-              title="Continue with Email"
+              title={t('auth.login.continueWithEmail')}
               onPress={handleContinueWithEmail}
               variant="primary"
               icon={
@@ -155,9 +155,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
           {/* Footer */}
           <Text style={[styles.footer, { color: palette.textMuted }]}>
-            By continuing, you agree to our{' '}
-            <Text style={styles.footerLink}>Terms of Service</Text> and{' '}
-            <Text style={styles.footerLink}>Privacy Policy</Text>
+            {isCroatian ? 'Nastavkom se slažete s našim ' : 'By continuing, you agree to our '}
+            <Text style={styles.footerLink}>{t('settings.termsOfService')}</Text>
+            {isCroatian ? ' i ' : ' and '}
+            <Text style={styles.footerLink}>{t('settings.privacyPolicy')}</Text>
           </Text>
         </View>
       </ScrollView>
@@ -172,12 +173,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    minHeight: height,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.lg,
   },
   imageContainer: {
     width: width,
-    height: Math.min(height * 0.22, 190),
+    height: Math.min(height * 0.17, 150),
     overflow: 'hidden',
   },
   heroImage: {
@@ -191,10 +191,10 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: spacing['3xl'],
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
   },
   brandTitle: {
     ...typography.headingXL,
@@ -207,14 +207,14 @@ const styles = StyleSheet.create({
     ...typography.bodyL,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     lineHeight: 24,
     paddingHorizontal: spacing.sm,
   },
   buttonsContainer: {
     width: '100%',
     maxWidth: 420,
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   socialButton: {
     borderRadius: borderRadius.full,
@@ -252,9 +252,9 @@ const styles = StyleSheet.create({
     ...typography.bodyS,
     color: colors.textMuted,
     textAlign: 'center',
-    marginTop: spacing.md,
+    marginTop: spacing.lg,
     lineHeight: 18,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
   },
   footerLink: {
     color: colors.primary,

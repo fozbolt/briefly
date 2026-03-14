@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Email } from '../../types';
 import { getExpandableListState } from '../../utils/expandableList';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateExpandableAction, translateRelativeTimeText } from '../../utils/uiLabels';
 
 interface EmailSummariesWidgetProps {
   emails: Email[];
@@ -12,6 +14,7 @@ interface EmailSummariesWidgetProps {
 
 export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emails }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { visibleItems, actionText } = getExpandableListState(emails, expanded);
 
@@ -24,16 +27,14 @@ export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emai
   return (
     <View style={styles.section}>
       <SectionHeader
-        title="Smart Email Summaries"
-        actionText={actionText}
+        title={t('widgets.emailSummaries')}
+        actionText={translateExpandableAction(t, actionText)}
         onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       {emails.length === 0 ? (
         <Card style={styles.emptyEmailCard}>
-          <Text style={styles.emptyTitle}>No unread emails</Text>
-          <Text style={styles.emptySubtitle}>
-            Connect Gmail or Outlook in Integrations to load inbox summaries.
-          </Text>
+          <Text style={styles.emptyTitle}>{t('widgets.noUnreadEmails')}</Text>
+          <Text style={styles.emptySubtitle}>{t('widgets.connectGmail')}</Text>
         </Card>
       ) : (
         visibleItems.map((email) => (
@@ -46,7 +47,7 @@ export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emai
                   { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
                 ]}
               >
-                <Text style={styles.emailTimeText}>{email.time}</Text>
+                <Text style={styles.emailTimeText}>{translateRelativeTimeText(t, email.time)}</Text>
               </View>
             </View>
             <Text style={[styles.emailSender, { color: palette.textMuted }]}>{email.sender}</Text>

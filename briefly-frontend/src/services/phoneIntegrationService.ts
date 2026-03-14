@@ -403,6 +403,7 @@ function toTask(candidate: DeviceTaskCandidate): Task {
     time: candidate.dueAt ? formatTaskTime(candidate.dueAt) : '',
     done: false,
     dueAt: candidate.dueAt?.toISOString(),
+    source: candidate.id.startsWith('reminder:') ? 'reminder' : 'calendar',
   };
 }
 

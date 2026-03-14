@@ -6,11 +6,15 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Linking,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar } from '../../components/common';
@@ -42,6 +46,11 @@ import {
 
 interface IntegrationsScreenProps {
   navigation: any;
+  route?: {
+    params?: {
+      source?: 'settings' | 'onboarding';
+    };
+  };
 }
 
 interface SetupModalState {
@@ -137,12 +146,109 @@ const SETUP_FIELDS: Record<IntegrationProvider, SetupField[]> = {
   ],
 };
 
+const SETUP_HELP_URLS: Partial<Record<IntegrationProvider, { label: string; url: string }>> = {
+  gmail: {
+    label: 'Open Google Cloud Console',
+    url: 'https://console.cloud.google.com/apis/credentials',
+  },
+  outlook: {
+    label: 'Open Microsoft App Registrations',
+    url: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+  },
+  slack: {
+    label: 'Open Slack App Settings',
+    url: 'https://api.slack.com/apps',
+  },
+  messenger: {
+    label: 'Open Meta App Dashboard',
+    url: 'https://developers.facebook.com/apps/',
+  },
+};
+
 function isPhoneIntegrationId(id: string): id is PhoneIntegrationId {
   return id === 'phone-schedule' || id === 'phone-todos';
 }
 
-export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigation }) => {
+function nonEmpty(value?: string): boolean {
+  return Boolean(value?.trim());
+}
+
+function titleCaseProvider(provider: IntegrationProvider): string {
+  switch (provider) {
+    case 'gmail':
+      return 'Gmail';
+    case 'outlook':
+      return 'Outlook';
+    case 'slack':
+      return 'Slack';
+    case 'messenger':
+      return 'Messenger';
+    default:
+      return provider;
+  }
+}
+
+function requiresAppOwnerOauthSetup(provider: IntegrationProvider): boolean {
+  return provider === 'gmail' || provider === 'outlook';
+}
+
+function getProviderDraftStatus(
+  provider: IntegrationProvider,
+  credentials: ProviderCredentials
+): { ready: boolean; missing: string[] } {
+  if (provider === 'gmail') {
+    const clientId =
+      credentials.googleClientId ?? process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID ?? '';
+    const missing = nonEmpty(clientId) ? [] : ['Google OAuth Client ID'];
+    return { ready: missing.length === 0, missing };
+  }
+
+  if (provider === 'outlook') {
+    const clientId =
+      credentials.microsoftClientId ?? process.env.EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID ?? '';
+    const missing = nonEmpty(clientId) ? [] : ['Microsoft OAuth Client ID'];
+    return { ready: missing.length === 0, missing };
+  }
+
+  if (provider === 'slack') {
+    const token = credentials.slackUserToken ?? process.env.EXPO_PUBLIC_SLACK_USER_TOKEN ?? '';
+    if (nonEmpty(token)) {
+      return { ready: true, missing: [] };
+    }
+    const clientId = credentials.slackClientId ?? process.env.EXPO_PUBLIC_SLACK_CLIENT_ID ?? '';
+    const clientSecret =
+      credentials.slackClientSecret ?? process.env.EXPO_PUBLIC_SLACK_CLIENT_SECRET ?? '';
+    const missing = [
+      nonEmpty(clientId) ? null : 'Slack Client ID',
+      nonEmpty(clientSecret) ? null : 'Slack Client Secret',
+    ].filter((item): item is string => Boolean(item));
+    return { ready: missing.length === 0, missing };
+  }
+
+  const pageToken =
+    credentials.messengerPageToken ?? process.env.EXPO_PUBLIC_MESSENGER_PAGE_TOKEN ?? '';
+  const pageId = credentials.messengerPageId ?? process.env.EXPO_PUBLIC_MESSENGER_PAGE_ID ?? '';
+  if (nonEmpty(pageToken) && nonEmpty(pageId)) {
+    return { ready: true, missing: [] };
+  }
+
+  const appId = credentials.facebookAppId ?? process.env.EXPO_PUBLIC_FACEBOOK_APP_ID ?? '';
+  const appSecret =
+    credentials.facebookAppSecret ?? process.env.EXPO_PUBLIC_FACEBOOK_APP_SECRET ?? '';
+  const missing = [
+    nonEmpty(appId) ? null : 'Facebook App ID',
+    nonEmpty(appSecret) ? null : 'Facebook App Secret',
+  ].filter((item): item is string => Boolean(item));
+  return { ready: missing.length === 0, missing };
+}
+
+export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
+  navigation,
+  route,
+}) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
+  const openedFromSettings = route?.params?.source === 'settings';
   const [activeTab, setActiveTab] = useState<IntegrationCategory>('all');
   const [connectedIds, setConnectedIds] = useState<string[]>([]);
   const [providerState, setProviderState] = useState<
@@ -160,6 +266,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
     integrationId: null,
   });
   const [setupForm, setSetupForm] = useState<ProviderCredentials>({});
+  const [setupError, setSetupError] = useState<string | null>(null);
 
   const visibleIntegrations = useMemo(
     () =>
@@ -216,6 +323,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   const openSetupModal = async (provider: IntegrationProvider, integrationId: string) => {
     const credentials = await getProviderCredentials(provider);
     setSetupForm(credentials);
+    setSetupError(null);
     setSetupModal({
       visible: true,
       provider,
@@ -230,6 +338,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
       integrationId: null,
     });
     setSetupForm({});
+    setSetupError(null);
   };
 
   const handleToggleConnect = (id: string) => {
@@ -241,8 +350,8 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   const handleConnectWithChecks = (id: string, connectionType: 'oauth' | 'api' | 'native') => {
     if (connectionType === 'api' && !process.env.EXPO_PUBLIC_API_BASE_URL) {
       Alert.alert(
-        'API Ready',
-        'This integration is wired for API mode. Set EXPO_PUBLIC_API_BASE_URL to use your backend.'
+        t('onboarding.integrations.apiReady'),
+        t('onboarding.integrations.apiReadyMessage')
       );
     }
     handleToggleConnect(id);
@@ -262,7 +371,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
       await loadPhoneState();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Permission request failed.';
-      Alert.alert('Phone permission', message);
+      Alert.alert(t('onboarding.integrations.permissionTitle'), message);
     } finally {
       setBusyId(null);
     }
@@ -274,28 +383,16 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
     currentlyConnected: boolean
   ) => {
     if (!currentlyConnected) {
-      Alert.alert(
-        'Provider Authorization',
-        'You will be redirected to the provider sign-in popup. Continue?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Continue',
-            onPress: async () => {
-              try {
-                setBusyId(id);
-                await connectIntegration(provider);
-                await Promise.all([loadProviderState(), loadSetupStatus()]);
-              } catch (error) {
-                const message = error instanceof Error ? error.message : 'Connection failed.';
-                Alert.alert('Integration error', message);
-              } finally {
-                setBusyId(null);
-              }
-            },
-          },
-        ]
-      );
+      try {
+        setBusyId(id);
+        await connectIntegration(provider);
+        await Promise.all([loadProviderState(), loadSetupStatus()]);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Connection failed.';
+        Alert.alert(t('onboarding.integrations.integrationError'), message);
+      } finally {
+        setBusyId(null);
+      }
       return;
     }
 
@@ -305,7 +402,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
       await Promise.all([loadProviderState(), loadSetupStatus()]);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Connection failed.';
-      Alert.alert('Integration error', message);
+      Alert.alert(t('onboarding.integrations.integrationError'), message);
     } finally {
       setBusyId(null);
     }
@@ -318,15 +415,30 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
   ) => {
     const status = await getProviderSetupStatus(provider);
     if (!currentlyConnected && !status.ready) {
+      if (requiresAppOwnerOauthSetup(provider)) {
+        Alert.alert(
+          t('onboarding.integrations.providerSetupUnavailableTitle'),
+          t('onboarding.integrations.providerSetupUnavailableMessage', {
+            provider: titleCaseProvider(provider),
+          })
+        );
+        return;
+      }
       await openSetupModal(provider, id);
       return;
     }
     await connectProviderFlow(id, provider, currentlyConnected);
   };
 
-  const handleSaveSetup = async (connectAfterSave: boolean) => {
+  const handleSaveSetup = async () => {
     const provider = setupModal.provider;
     if (!provider) {
+      return;
+    }
+
+    const draftStatus = getProviderDraftStatus(provider, setupForm);
+    if (!draftStatus.ready) {
+      setSetupError(`Required: ${draftStatus.missing.join(', ')}`);
       return;
     }
 
@@ -338,28 +450,44 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
     }));
 
     if (!status.ready) {
-      Alert.alert('Missing setup fields', status.missing.join('\n'));
+      setSetupError(`Required: ${status.missing.join(', ')}`);
       return;
     }
 
+    const integrationId = setupModal.integrationId;
     closeSetupModal();
 
-    if (connectAfterSave && setupModal.integrationId) {
-      await connectProviderFlow(setupModal.integrationId, provider, false);
+    if (integrationId) {
+      await connectProviderFlow(integrationId, provider, false);
     }
   };
 
   const handleFinish = () => {
+    if (openedFromSettings) {
+      navigation.goBack();
+      return;
+    }
     navigation.navigate('MarketPortfolio');
   };
 
   const handleSkip = () => {
+    if (openedFromSettings) {
+      navigation.goBack();
+      return;
+    }
     navigation.navigate('MarketPortfolio');
   };
 
   const handleBack = () => {
     navigation.goBack();
   };
+
+  const modalProvider = setupModal.provider;
+  const modalFields = modalProvider ? SETUP_FIELDS[modalProvider] : [];
+  const modalHelp = modalProvider ? SETUP_HELP_URLS[modalProvider] : undefined;
+  const draftStatus = modalProvider
+    ? getProviderDraftStatus(modalProvider, setupForm)
+    : { ready: false, missing: [] as string[] };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
@@ -372,7 +500,11 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Step 3: Connect Integrations</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>
+          {openedFromSettings
+            ? t('settings.connectedAccounts')
+            : t('onboarding.integrations.step')}
+        </Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -423,15 +555,19 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
           })}
         </ScrollView>
 
-        <ProgressBar
-          step={3}
-          totalSteps={6}
-          label="ONBOARDING PROGRESS"
-        />
+        {!openedFromSettings ? (
+          <ProgressBar
+            step={3}
+            totalSteps={6}
+            label={t('onboarding.integrations.onboardingProgress')}
+          />
+        ) : null}
 
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>Connect Your Tools</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>
+          {t('onboarding.integrations.heading')}
+        </Text>
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Configure OAuth/API keys or grant phone permissions, then authorize each provider. Gmail and Outlook open a browser consent popup. For the most reliable OAuth redirects, use a development build instead of Expo Go.
+          {t('onboarding.integrations.subtitle')}
         </Text>
 
         {visibleIntegrations.map((item) => {
@@ -460,13 +596,15 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                 <Text style={[styles.integrationTitle, { color: palette.textPrimary }]}>{item.title}</Text>
                 <Text style={[styles.integrationDescription, { color: palette.textSecondary }]}>{item.description}</Text>
                 <Text style={[styles.integrationMode, { color: palette.textMuted }]}>
-                  Mode: {item.connectionType.toUpperCase()}
+                  {t('onboarding.integrations.mode')}: {item.connectionType.toUpperCase()}
                 </Text>
                 {item.provider && providerSetup && (
                   <Text style={[styles.setupStatusText, providerSetup.ready ? styles.setupReady : styles.setupMissing]}>
                     {providerSetup.ready
-                      ? `Setup ready (${providerSetup.mode.toUpperCase()})`
-                      : `Setup required: ${providerSetup.missing.join(', ')}`}
+                      ? `${t('onboarding.integrations.setupReady')} (${providerSetup.mode.toUpperCase()})`
+                      : requiresAppOwnerOauthSetup(item.provider)
+                        ? t('onboarding.integrations.providerConfiguredByApp')
+                        : `${t('onboarding.integrations.setupRequired')}: ${providerSetup.missing.join(', ')}`}
                   </Text>
                 )}
                 {isPhoneItem && phoneConnection && (
@@ -477,14 +615,16 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                     ]}
                   >
                     {phoneConnection.permission === 'granted'
-                      ? 'Permission granted'
+                      ? t('onboarding.integrations.permissionGranted')
                       : phoneConnection.permission === 'denied'
-                      ? 'Permission denied'
-                      : 'Permission not requested'}
+                      ? t('onboarding.integrations.permissionDenied')
+                      : t('onboarding.integrations.permissionNotRequested')}
                   </Text>
                 )}
                 {connected && accountLabel ? (
-                  <Text style={styles.connectedAccount}>Connected as {accountLabel}</Text>
+                  <Text style={styles.connectedAccount}>
+                    {t('onboarding.integrations.connectedAs')} {accountLabel}
+                  </Text>
                 ) : null}
               </View>
               <TouchableOpacity
@@ -512,11 +652,17 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                 activeOpacity={0.7}
               >
                 {isBusy ? (
-                  <Text style={styles.connectText}>Working...</Text>
+                  <Text style={styles.connectText}>{t('onboarding.integrations.working')}</Text>
                 ) : connected ? (
-                  <Text style={styles.connectedText}>Disconnect</Text>
+                  <Text style={styles.connectedText}>{t('onboarding.integrations.disconnect')}</Text>
+                ) : item.provider && providerSetup && !providerSetup.ready ? (
+                  <Text style={styles.connectText}>
+                    {requiresAppOwnerOauthSetup(item.provider)
+                      ? t('onboarding.integrations.appSetupNeeded')
+                      : t('onboarding.integrations.enterOauthId')}
+                  </Text>
                 ) : (
-                  <Text style={styles.connectText}>Authorize</Text>
+                  <Text style={styles.connectText}>{t('onboarding.integrations.authorize')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -524,41 +670,96 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
         })}
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomContainer,
-          { backgroundColor: palette.surface, borderTopColor: palette.divider },
-        ]}
-      >
-        <Button
-          title="Continue to Market Setup >"
-          onPress={handleFinish}
-          variant="primary"
-        />
-        <TouchableOpacity onPress={handleSkip} style={styles.skipButton}>
-          <Text style={styles.skipText}>Skip for now</Text>
-        </TouchableOpacity>
-      </View>
+      {!openedFromSettings ? (
+        <View
+          style={[
+            styles.bottomContainer,
+            { backgroundColor: palette.surface, borderTopColor: palette.divider },
+          ]}
+        >
+          <Button
+            title={t('onboarding.integrations.continueToMarket')}
+            onPress={handleFinish}
+            variant="primary"
+          />
+          <TouchableOpacity onPress={handleSkip} style={styles.skipButton}>
+            <Text style={styles.skipText}>{t('onboarding.integrations.skipForNow')}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <Modal visible={setupModal.visible} animationType="slide" transparent>
         <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
-              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-                {setupModal.provider ? `Setup ${setupModal.provider}` : 'Provider Setup'}
+          <KeyboardAvoidingView
+            style={styles.modalKeyboardWrap}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={16}
+          >
+            <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+              <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
+                <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
+                  {modalProvider
+                    ? t('onboarding.integrations.providerSetupFor', {
+                        provider: titleCaseProvider(modalProvider),
+                      })
+                    : t('onboarding.integrations.providerSetup')}
+                </Text>
+                <TouchableOpacity onPress={closeSetupModal}>
+                  <Ionicons name="close" size={22} color={palette.textPrimary} />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[styles.modalSubtitle, { color: palette.textSecondary }]}>
+                {modalProvider
+                  ? t('onboarding.integrations.setupIntroProvider', {
+                      provider: titleCaseProvider(modalProvider),
+                    })
+                  : t('onboarding.integrations.setupInstructions')}
               </Text>
-              <TouchableOpacity onPress={closeSetupModal}>
-                <Ionicons name="close" size={22} color={palette.textPrimary} />
-              </TouchableOpacity>
-            </View>
 
-            <Text style={[styles.modalSubtitle, { color: palette.textSecondary }]}>
-              Enter OAuth/API credentials. This is required before the provider consent popup opens.
-            </Text>
+              {modalHelp ? (
+                <TouchableOpacity
+                  style={[
+                    styles.helpLinkButton,
+                    {
+                      backgroundColor: isDark ? 'rgba(59,130,246,0.14)' : colors.primaryLight,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                  onPress={() => {
+                    Linking.openURL(modalHelp.url).catch(() => {
+                      Alert.alert(t('onboarding.integrations.unableToOpenLink'), modalHelp.url);
+                    });
+                  }}
+                >
+                  <Ionicons name="open-outline" size={16} color={colors.primary} />
+                  <Text style={styles.helpLinkText}>
+                    {t('onboarding.integrations.openProviderPortal', { provider: titleCaseProvider(modalProvider!) })}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
 
-            <ScrollView style={styles.modalFields} showsVerticalScrollIndicator={false}>
-              {setupModal.provider &&
-                SETUP_FIELDS[setupModal.provider].map((field) => (
+              {setupError ? (
+                <View
+                  style={[
+                    styles.inlineErrorBox,
+                    {
+                      backgroundColor: isDark ? 'rgba(239,68,68,0.16)' : '#FEF2F2',
+                      borderColor: isDark ? 'rgba(248,113,113,0.42)' : '#FECACA',
+                    },
+                  ]}
+                >
+                  <Text style={styles.inlineErrorText}>{setupError}</Text>
+                </View>
+              ) : null}
+
+              <ScrollView
+                style={styles.modalFields}
+                contentContainerStyle={styles.modalFieldsContent}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {modalFields.map((field) => (
                   <View key={field.key} style={styles.fieldGroup}>
                     <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>{field.label}</Text>
                     <TextInput
@@ -573,33 +774,56 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({ navigati
                       placeholder={field.placeholder}
                       placeholderTextColor={palette.textMuted}
                       secureTextEntry={Boolean(field.secure)}
+                      autoCapitalize="none"
+                      autoCorrect={false}
                       value={(setupForm[field.key] as string | undefined) ?? ''}
-                      onChangeText={(value) =>
+                      onChangeText={(value) => {
+                        setSetupError(null);
                         setSetupForm((prev) => ({
                           ...prev,
                           [field.key]: value,
-                        }))
-                      }
+                        }));
+                      }}
                     />
                   </View>
                 ))}
-            </ScrollView>
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[
-                  styles.modalSecondary,
-                  { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
-                ]}
-                onPress={() => handleSaveSetup(false)}
-              >
-                <Text style={[styles.modalSecondaryText, { color: palette.textPrimary }]}>Save</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalPrimary} onPress={() => handleSaveSetup(true)}>
-                <Text style={styles.modalPrimaryText}>Save & Authorize</Text>
-              </TouchableOpacity>
+                {!draftStatus.ready ? (
+                  <Text style={[styles.helperText, { color: palette.textMuted }]}>
+                    {t('onboarding.integrations.missingPrefix')} {draftStatus.missing.join(', ')}
+                  </Text>
+                ) : (
+                  <Text style={[styles.helperText, { color: colors.success }]}>
+                    {t('onboarding.integrations.readyNextOauth')}
+                  </Text>
+                )}
+              </ScrollView>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[
+                    styles.modalSecondary,
+                    { backgroundColor: palette.surfaceAlt, borderColor: palette.border },
+                  ]}
+                  onPress={closeSetupModal}
+                >
+                  <Text style={[styles.modalSecondaryText, { color: palette.textPrimary }]}>
+                    {t('onboarding.integrations.cancel')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.modalPrimary,
+                    !draftStatus.ready && styles.modalPrimaryDisabled,
+                  ]}
+                  onPress={handleSaveSetup}
+                  disabled={!draftStatus.ready}
+                >
+                  <Text style={styles.modalPrimaryText}>{t('onboarding.integrations.continueToOauth')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -794,6 +1018,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xl,
   },
+  modalKeyboardWrap: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -813,8 +1041,27 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: spacing.md,
   },
+  helpLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  helpLinkText: {
+    ...typography.bodyS,
+    color: colors.primary,
+    fontWeight: '600',
+    marginLeft: spacing.xs,
+  },
   modalFields: {
-    flex: 1,
+    maxHeight: 320,
+  },
+  modalFieldsContent: {
+    paddingBottom: spacing.sm,
   },
   fieldGroup: {
     marginBottom: spacing.md,
@@ -833,6 +1080,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.white,
+  },
+  helperText: {
+    ...typography.caption,
+    marginTop: spacing.xs,
+  },
+  inlineErrorBox: {
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  inlineErrorText: {
+    ...typography.bodyS,
+    color: colors.error,
   },
   modalActions: {
     flexDirection: 'row',
@@ -861,6 +1123,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: 'center',
     marginLeft: spacing.sm,
+  },
+  modalPrimaryDisabled: {
+    opacity: 0.45,
   },
   modalPrimaryText: {
     ...typography.bodyM,

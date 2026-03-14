@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { colors, shadows } from '../theme';
+import { useAppPalette } from '../theme/useAppPalette';
 import { MainTabParamList } from './types';
 
 // Lazy imports - screens will be created by agents
@@ -28,9 +29,10 @@ const HomeTabIcon = ({ focused }: { focused: boolean }) => (
 
 export const MainTabNavigator = () => {
   const { t } = useTranslation();
+  const { palette } = useAppPalette();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 10 : 8);
-  const tabBarHeight = Platform.OS === 'ios' ? 64 + bottomInset : 62 + bottomInset;
+  const tabBarHeight = Platform.OS === 'ios' ? 74 + bottomInset : 68 + bottomInset;
 
   return (
     <Tab.Navigator
@@ -42,13 +44,26 @@ export const MainTabNavigator = () => {
         tabBarStyle: [
           styles.tabBar,
           {
+            backgroundColor: palette.surface,
             height: tabBarHeight,
             paddingBottom: bottomInset,
-            paddingTop: Platform.OS === 'ios' ? 6 : 7,
+            paddingTop: Platform.OS === 'ios' ? 10 : 8,
+            borderTopColor: palette.divider,
           },
         ],
         tabBarItemStyle: styles.tabItem,
         tabBarLabelStyle: styles.tabLabel,
+        tabBarBackground: () => (
+          <View
+            style={[
+              StyleSheet.absoluteFillObject,
+              { backgroundColor: palette.surface, borderTopColor: palette.divider, borderTopWidth: 1 },
+            ]}
+          />
+        ),
+        sceneStyle: {
+          backgroundColor: palette.background,
+        },
       }}
     >
       <Tab.Screen
@@ -121,7 +136,7 @@ export const MainTabNavigator = () => {
 const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: colors.white,
-    borderTopWidth: 0,
+    borderTopWidth: 1,
     ...shadows.bottomTab,
   },
   tabItem: {
@@ -131,17 +146,17 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 12,
     fontWeight: '600',
-    marginTop: 0,
+    marginTop: 2,
     marginBottom: Platform.OS === 'ios' ? 0 : 1,
   },
   homeIconContainer: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -14,
+    marginTop: 0,
   },
   homeIconActive: {
     backgroundColor: colors.primary,

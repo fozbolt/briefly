@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
@@ -18,7 +20,8 @@ import { CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { borderRadius, colors, shadows, spacing, typography } from '../../theme';
-import { applyLanguagePreference, APP_LANGUAGE_OPTIONS, LANGUAGE_LABELS, type AppLanguage } from '../../i18n';
+import { applyLanguagePreference, APP_LANGUAGE_OPTIONS, LANGUAGE_LABELS } from '../../i18n';
+import type { AppLanguage } from '../../i18n';
 import {
   deleteCurrentAccount,
   getPreferredDisplayName,
@@ -30,7 +33,12 @@ import {
   clearCommuteRoute,
   getAppTheme,
   getCommuteRoute,
+  getDigestSchedule,
+  getFocusAreaSelections,
   getLanguage,
+  getNewsCategoryPreferences,
+  getQuoteFactPreferences,
+  getSocialPulsePreferences,
   getTemperatureUnit,
   getWidgetLayoutPreferences,
   getWidgetOrderPreferences,
@@ -46,6 +54,9 @@ import {
   type WidgetPreferenceKey,
 } from '../../services/preferencesService';
 import { sendPriceAlertTestNotification } from '../../services/notificationService';
+import { getSavedItems } from '../../services/savedItemsService';
+import { getDigestHistory } from '../../services/digestHistoryService';
+import { buildInsightsSnapshot } from '../../services/insightsMetricsService';
 
 interface SettingsScreenProps {
   navigation: any;
@@ -146,14 +157,8 @@ const WIDGET_METADATA: Record<
   dailyFact: { labelKey: 'settings.dailyFact', icon: 'bulb-outline' },
 };
 
-const PRIVACY_POLICY_SUMMARY =
-  'Briefly collects the account, preference, and connected-provider data needed to generate your daily digest, saved items, and Bri features. We use that information to personalize summaries, sync integrations you explicitly connect, and improve app reliability. Briefly does not sell your personal data, and you can disconnect providers, export your data, or request account deletion from Settings.';
-
-const TERMS_SUMMARY =
-  'By using Briefly, you agree to use the app lawfully, keep your account credentials secure, and connect only services you are authorized to access. Briefly provides digest and AI features on a best-effort basis for personal productivity and information support. Availability, third-party integrations, and external data sources may change over time.';
-
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, route }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const systemScheme = useColorScheme();
   const [theme, setThemeState] = useState<AppTheme>('system');
   const [language, setLanguageState] = useState<AppLanguage>('en');
@@ -339,7 +344,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         ],
       },
     ],
-    [commuteRouteLabel, languageLabel, t, temperatureUnit, themeLabel]
+    [commuteRouteLabel, i18n.language, languageLabel, temperatureUnit, themeLabel, t]
   );
 
   const moveWidget = async (key: WidgetPreferenceKey, direction: -1 | 1) => {
@@ -371,7 +376,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
   const handleSaveProfile = async () => {
     const nextName = profileName.trim();
     if (nextName.length < 2) {
-      Alert.alert('Invalid name', 'Name must have at least 2 characters.');
+      Alert.alert(
+        t('settings.invalidName', { defaultValue: 'Invalid name' }),
+        t('settings.invalidNameMessage', { defaultValue: 'Name must have at least 2 characters.' })
+      );
       return;
     }
     await updateCurrentUserProfile({ fullName: nextName });
@@ -425,7 +433,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         navigation.navigate('EmailLogin');
         return;
       case 'accounts':
-        navigation.navigate('Integrations');
+        navigation.navigate('Integrations', { source: 'settings' });
         return;
       case 'categories':
         navigation.navigate('InterestsDiscovery', { source: 'settings' });
@@ -461,27 +469,93 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         setWidgetModalVisible(true);
         return;
       case 'data-export':
+        {
+          const user = await getCurrentUserProfile();
+          const [
+            savedItems,
+            digestHistory,
+            newsCategoryPreferences,
+            quoteFactPreferences,
+            focusAreaSelections,
+            socialPulsePreferences,
+            digestSchedule,
+          ] = await Promise.all([
+            getSavedItems(),
+            getDigestHistory(user?.id ?? 'guest'),
+            getNewsCategoryPreferences(),
+            getQuoteFactPreferences(),
+            getFocusAreaSelections(),
+            getSocialPulsePreferences(),
+            getDigestSchedule(),
+          ]);
+
+          const insights = buildInsightsSnapshot({
+            history: digestHistory,
+            savedItems,
+            inboxCount: 0,
+            newsPreferences: newsCategoryPreferences,
+            quoteFactPreferences,
+            focusAreas: focusAreaSelections,
+          });
+
+          const topSections = Array.from(
+            digestHistory.reduce((acc, event) => {
+              const key = event.topic?.trim() || event.section.trim();
+              acc.set(key, (acc.get(key) ?? 0) + 1);
+              return acc;
+            }, new Map<string, number>())
+          )
+            .sort((left, right) => right[1] - left[1])
+            .slice(0, 10)
+            .map(([name, count]) => ({ name, count }));
+
         await Share.share({
           title: t('settings.dataExportTitle'),
           message: JSON.stringify(
             {
               exportedAt: new Date().toISOString(),
+              profile: user
+                ? {
+                    id: user.id,
+                    email: user.email,
+                    fullName: user.fullName,
+                    displayName: getPreferredDisplayName(user),
+                  }
+                : null,
               theme,
               language,
               temperatureUnit,
               commuteRoute,
+              digestSchedule,
+              socialPulsePreferences,
+              focusAreaSelections,
+              newsCategoryPreferences,
+              quoteFactPreferences,
               widgetLayout,
               widgetOrder,
+              insights,
+              activity: {
+                historyEvents: digestHistory.length,
+                savedItemsCount: savedItems.length,
+                topSections,
+                recentSavedItems: savedItems.slice(0, 10).map((item) => ({
+                  id: item.id,
+                  type: item.type,
+                  title: item.title,
+                  savedAt: item.savedAt,
+                })),
+              },
             },
             null,
             2
           ),
         });
         return;
+        }
       case 'delete-account':
         Alert.alert(
           t('settings.deleteAccountTitle'),
-          'This action is irreversible and will sign you out.',
+          t('settings.deleteAccountMessage'),
           [
             { text: t('settings.cancel'), style: 'cancel' },
             {
@@ -501,10 +575,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         );
         return;
       case 'privacy':
-        Alert.alert(t('settings.privacyPolicy'), PRIVACY_POLICY_SUMMARY);
+        Alert.alert(t('settings.privacyPolicy'), t('settings.privacyPolicyMessage'));
         return;
       case 'terms':
-        Alert.alert(t('settings.termsOfService'), TERMS_SUMMARY);
+        Alert.alert(t('settings.termsOfService'), t('settings.termsMessage'));
         return;
       case 'theme':
         await cycleTheme();
@@ -588,38 +662,44 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
 
       <Modal visible={profileModalVisible} animationType="slide" transparent>
         <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: palette.surface }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
-              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('settings.editProfile')}</Text>
-              <TouchableOpacity onPress={() => setProfileModalVisible(false)}>
-                <Ionicons name="close" size={24} color={palette.textPrimary} />
-              </TouchableOpacity>
+          <KeyboardAvoidingView
+            style={styles.modalKeyboardWrap}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={12}
+          >
+            <View style={[styles.modalContent, { backgroundColor: palette.surface }]}>
+              <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
+                <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('settings.editProfile')}</Text>
+                <TouchableOpacity onPress={() => setProfileModalVisible(false)}>
+                  <Ionicons name="close" size={24} color={palette.textPrimary} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.modalBody}>
+                <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.displayName')}</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
+                  value={profileName}
+                  onChangeText={setProfileName}
+                  placeholder={t('settings.yourNamePlaceholder')}
+                  placeholderTextColor={palette.textMuted}
+                />
+                <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.email')}</Text>
+                <TextInput
+                  style={[
+                    styles.modalInput,
+                    styles.inputDisabled,
+                    { backgroundColor: palette.surfaceAlt, color: palette.textMuted, borderColor: palette.border },
+                  ]}
+                  value={profileEmail}
+                  editable={false}
+                  placeholderTextColor={palette.textMuted}
+                />
+                <TouchableOpacity style={styles.modalSaveButton} onPress={() => void handleSaveProfile()}>
+                  <Text style={styles.modalSaveText}>{t('settings.saveChanges')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.modalBody}>
-              <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.displayName')}</Text>
-              <TextInput
-                style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
-                value={profileName}
-                onChangeText={setProfileName}
-                placeholder={t('settings.yourNamePlaceholder')}
-                placeholderTextColor={palette.textMuted}
-              />
-              <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.email')}</Text>
-              <TextInput
-                style={[
-                  styles.modalInput,
-                  styles.inputDisabled,
-                  { backgroundColor: palette.surfaceAlt, color: palette.textMuted, borderColor: palette.border },
-                ]}
-                value={profileEmail}
-                editable={false}
-                placeholderTextColor={palette.textMuted}
-              />
-              <TouchableOpacity style={styles.modalSaveButton} onPress={() => void handleSaveProfile()}>
-                <Text style={styles.modalSaveText}>{t('settings.saveChanges')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -635,7 +715,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
 
             <ScrollView style={styles.widgetModalScroll} contentContainerStyle={styles.widgetModalContent} showsVerticalScrollIndicator={false}>
               <Text style={[styles.widgetHint, { color: palette.textSecondary }]}>
-                Toggle widgets and move them up or down to change Home order.
+                {t('settings.widgetHint', {
+                  defaultValue: 'Toggle widgets and move them up or down to change Home order.',
+                })}
               </Text>
 
               {widgetOrder.map((widgetKey, index) => {
@@ -688,38 +770,44 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
 
       <Modal visible={commuteModalVisible} animationType="slide" transparent>
         <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
-          <View style={[styles.modalContent, { backgroundColor: palette.surface }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
-              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('settings.commuteRoute')}</Text>
-              <TouchableOpacity onPress={() => setCommuteModalVisible(false)}>
-                <Ionicons name="close" size={24} color={palette.textPrimary} />
-              </TouchableOpacity>
+          <KeyboardAvoidingView
+            style={styles.modalKeyboardWrap}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={12}
+          >
+            <View style={[styles.modalContent, { backgroundColor: palette.surface }]}>
+              <View style={[styles.modalHeader, { borderBottomColor: palette.divider }]}>
+                <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('settings.commuteRoute')}</Text>
+                <TouchableOpacity onPress={() => setCommuteModalVisible(false)}>
+                  <Ionicons name="close" size={24} color={palette.textPrimary} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.modalBody}>
+                <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.origin')}</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
+                  value={commuteOriginInput}
+                  onChangeText={setCommuteOriginInput}
+                  placeholder={t('settings.originPlaceholder')}
+                  placeholderTextColor={palette.textMuted}
+                />
+                <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.destination')}</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
+                  value={commuteDestinationInput}
+                  onChangeText={setCommuteDestinationInput}
+                  placeholder={t('settings.destinationPlaceholder')}
+                  placeholderTextColor={palette.textMuted}
+                />
+                <TouchableOpacity style={styles.modalSaveButton} onPress={() => void handleSaveCommuteRoute()}>
+                  <Text style={styles.modalSaveText}>{t('settings.saveRoute')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.modalClearButton, { borderColor: palette.border }]} onPress={() => void handleClearCommuteRoute()}>
+                  <Text style={[styles.modalClearText, { color: palette.textSecondary }]}>{t('settings.clearRoute')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.modalBody}>
-              <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.origin')}</Text>
-              <TextInput
-                style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
-                value={commuteOriginInput}
-                onChangeText={setCommuteOriginInput}
-                placeholder={t('settings.originPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-              />
-              <Text style={[styles.inputLabel, { color: palette.textSecondary }]}>{t('settings.destination')}</Text>
-              <TextInput
-                style={[styles.modalInput, { color: palette.textPrimary, backgroundColor: palette.surface, borderColor: palette.border }]}
-                value={commuteDestinationInput}
-                onChangeText={setCommuteDestinationInput}
-                placeholder={t('settings.destinationPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-              />
-              <TouchableOpacity style={styles.modalSaveButton} onPress={() => void handleSaveCommuteRoute()}>
-                <Text style={styles.modalSaveText}>{t('settings.saveRoute')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalClearButton, { borderColor: palette.border }]} onPress={() => void handleClearCommuteRoute()}>
-                <Text style={[styles.modalClearText, { color: palette.textSecondary }]}>{t('settings.clearRoute')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -839,6 +927,10 @@ const styles = StyleSheet.create({
     marginLeft: spacing.sm,
   },
   modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modalKeyboardWrap: {
     flex: 1,
     justifyContent: 'flex-end',
   },

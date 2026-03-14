@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing } from '../../theme';
 import { Card } from '../common';
 import type { PersonalizedNewsItem, PersonalizedNewsSection } from '../../services/personalizedNewsService';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface PersonalizedNewsSectionsWidgetProps {
   sections: PersonalizedNewsSection[];
@@ -16,6 +18,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
   onOpenItem,
 }) => {
   const { palette } = useAppPalette();
+  const { t } = useTranslation();
   if (sections.length === 0) {
     return null;
   }
@@ -30,7 +33,9 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
               size={20}
               color={colors.primary}
             />
-            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{section.title}</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+              {translateUiLabel(t, section.title)}
+            </Text>
           </View>
           {section.items.map((item) => (
             <TouchableOpacity
@@ -51,7 +56,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
                 </Text>
                 <View style={styles.metaRow}>
                   <Ionicons name="time-outline" size={13} color={colors.primary} />
-                  <Text style={styles.metaText}>{item.readMinutes} MIN READ</Text>
+                  <Text style={styles.metaText}>{t('common.minRead', { minutes: item.readMinutes })}</Text>
                 </View>
               </Card>
             </TouchableOpacity>

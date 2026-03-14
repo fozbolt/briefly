@@ -62,6 +62,34 @@ describe('preferencesService', () => {
     expect(await getWeatherLocations()).toEqual([]);
   });
 
+  it('clears the old built-in Ljubljana/London weather pair during migration', async () => {
+    const legacyAdapter = createMemoryAdapter();
+    setStorageAdapterForTests(legacyAdapter);
+    await legacyAdapter.setItem(
+      'briefly.preferences.v1',
+      JSON.stringify({
+        temperatureUnit: 'C',
+        weatherLocations: ['Ljubljana', 'London'],
+        commuteRoute: null,
+        newsCategoryPreferences: [],
+        focusAreaSelections: { selectedAreaIds: [], selectedSubcategoryIds: [] },
+        selectedPortfolioSymbols: [],
+        digestSchedule: [],
+        quoteFactPreferences: {
+          quoteCategories: [],
+          factCategories: [],
+          quotesPerDay: 1,
+          factsPerDay: 1,
+        },
+        widgetLayout: {},
+        widgetOrder: [],
+        appTheme: 'system',
+      })
+    );
+
+    expect(await getWeatherLocations()).toEqual([]);
+  });
+
   it('normalizes weather locations and enforces max 5 unique entries', async () => {
     await setWeatherLocations([
       'Ljubljana',

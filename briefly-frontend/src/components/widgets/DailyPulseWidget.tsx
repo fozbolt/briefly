@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { Weather } from '../../types';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateWeatherCondition, translateWeatherDescription } from '../../utils/uiLabels';
 
 interface DailyPulseWidgetProps {
   weatherCards: Weather[];
@@ -26,11 +28,12 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
   isWeatherSaved,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
 
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Daily Pulse</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('widgets.dailyPulse')}</Text>
         {onRefresh && (
           <TouchableOpacity
             style={[
@@ -47,7 +50,7 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
             ) : (
               <View style={styles.refreshContent}>
                 <Ionicons name="refresh" size={14} color={colors.primary} />
-                <Text style={styles.refreshButtonText}>Refresh</Text>
+                <Text style={styles.refreshButtonText}>{t('widgets.refresh')}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -63,7 +66,7 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
           <Card key={weather.location ?? weather.condition} style={styles.weatherCard}>
             <View style={styles.weatherHeader}>
               <Text style={[styles.weatherLocation, { color: palette.textMuted }]}>
-                {weather.location ?? 'Location'}
+                {weather.location ?? t('widgets.location')}
               </Text>
               {onToggleSaveWeather && (
                 <TouchableOpacity
@@ -85,7 +88,7 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
                   {weather.temp}{'\u00B0'}{weather.unit}
                 </Text>
                 <Text style={[styles.weatherDesc, { color: palette.textSecondary }]}>
-                  {weather.condition}. {weather.description}
+                  {translateWeatherCondition(t, weather.condition)}. {translateWeatherDescription(t, weather.description)}
                 </Text>
               </View>
             </View>
@@ -106,7 +109,7 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
         >
           <Text style={styles.addLocationPlus}>+</Text>
           <Text style={[styles.addLocationText, { color: palette.textSecondary }]}>
-            {canAddLocation ? 'Add location' : 'Max 5 locations'}
+            {canAddLocation ? t('widgets.addLocation') : t('widgets.maxLocations')}
           </Text>
         </TouchableOpacity>
       </ScrollView>

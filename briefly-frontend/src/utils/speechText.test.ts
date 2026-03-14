@@ -15,4 +15,10 @@ describe('speechText.normalizeTextForSpeech', () => {
       normalizeTextForSpeech('Nvidia (NVDA) beat the S&P 500 • details at https://example.com')
     ).toBe('Nvidia beat the S and P 500, details at');
   });
+
+  it('uses Croatian-friendly replacements and punctuation when hr is selected', () => {
+    expect(
+      normalizeTextForSpeech('AI & API: 12% rasta • detalji na https://example.com', 'hr')
+    ).toBe('umjetna inteligencija i api. 12 posto rasta, detalji na');
+  });
 });

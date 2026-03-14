@@ -7,12 +7,14 @@ import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { CommonActions } from '@react-navigation/native';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
+import { useTranslation } from 'react-i18next';
 
 interface SetupCompleteScreenProps {
   navigation: any;
 }
 
 export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
 
@@ -48,7 +50,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         </View>
 
         {/* Label */}
-        <Text style={[styles.label, { color: palette.textSecondary }]}>Setup Complete</Text>
+        <Text style={[styles.label, { color: palette.textSecondary }]}>{t('setup.complete.label')}</Text>
 
         {/* Celebration Image Area */}
         <View
@@ -69,16 +71,18 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
         </View>
 
         {/* Heading */}
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>You're all set, {displayName}!</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>
+          {t('setup.complete.heading', { displayName })}
+        </Text>
 
         {/* Subtitle */}
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Your first digest is ready for your morning briefing.
+          {t('setup.complete.subtitle')}
         </Text>
 
         {/* Dashboard Button */}
         <Button
-          title="Go to Dashboard"
+          title={t('setup.complete.goToDashboard')}
           onPress={handleGoToDashboard}
           variant="outline"
           style={styles.dashboardButton}
@@ -86,7 +90,7 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
 
         {/* Notifications Note */}
         <Text style={[styles.notificationText, { color: palette.textSecondary }]}>
-          {'🔔  Notifications are enabled'}
+          {`🔔  ${t('setup.complete.notificationsEnabled')}`}
         </Text>
       </View>
     </SafeAreaView>

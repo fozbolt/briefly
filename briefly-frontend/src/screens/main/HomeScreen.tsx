@@ -4,13 +4,16 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
   Modal,
   TextInput,
+  Linking,
+  Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { HomeTopBar, GreetingSection, DigestTabBar } from '../../components/home';
 import {
@@ -40,11 +43,13 @@ import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/a
 import { fetchConnectedEmails, fetchUnreadMessages } from '../../services/integrationService';
 import {
   buildDigestScheduleSummary,
+  ensureWeatherLocationsInitialized,
   getDigestSchedule,
   getFocusAreaSelections,
   getQuoteFactPreferences,
   getNewsCategoryPreferences,
   getSelectedPortfolioSymbols,
+  getSocialPulsePreferences,
   getTemperatureUnit,
   getWeatherLocations,
   getWidgetLayoutPreferences,
@@ -53,6 +58,7 @@ import {
   type FocusAreaSelections,
   type NewsCategoryPreference,
   type QuoteFactPreferences,
+  type SocialPulsePreferences,
   type WidgetPreferenceKey,
   type WidgetLayoutPreferences,
   type TemperatureUnit,
@@ -89,6 +95,7 @@ import {
   recordDigestSnapshot,
   trackDigestEvent,
 } from '../../services/digestHistoryService';
+import { translateContentValues } from '../../services/contentTranslationService';
 import { useAppPalette } from '../../theme/useAppPalette';
 import type {
   Book,
@@ -109,11 +116,17 @@ interface HomeScreenProps {
 
 const LOCATION_POOL = [
   'Ljubljana',
+  'Zagreb',
   'London',
+  'Washington, DC',
+  'Rome',
   'New York',
   'Tokyo',
   'Singapore',
   'Berlin',
+  'Beijing',
+  'Seoul',
+  'Ankara',
   'Sydney',
   'Paris',
   'Toronto',
@@ -125,10 +138,23 @@ const MAX_WEATHER_LOCATIONS = 5;
 const DIGEST_TABS = ['Digest', 'News', 'Finance', 'Social apps'] as const;
 type DigestTab = (typeof DIGEST_TABS)[number];
 
+type HomeDigestLocalizationInput = {
+  portfolio: Portfolio | null;
+  signals: Signal[];
+  socialPulse: SocialPulse | null;
+  recommendations: Recommendation[];
+  weatherCards: Weather[];
+  morningBriefing: MorningBriefingData | null;
+  personalizedNewsSections: PersonalizedNewsSection[];
+  wisdomItems: WisdomQuote[];
+  randomFacts: RandomFactItem[];
+  focusDrivenContent: { book: Book; careerTip: CareerTip } | null;
+};
+
 const FALLBACK_WEATHER: Weather[] = [];
 
 const FALLBACK_PORTFOLIO: Portfolio = {
-  total: '$42,850.40',
+  total: 'Your assets averaged +0.00% today',
   change: '+0.00%',
   stocks: [
     { name: 'S&P 500', change: '+0.00%', positive: true },
@@ -138,26 +164,34 @@ const FALLBACK_PORTFOLIO: Portfolio = {
 
 const FALLBACK_SOCIAL: SocialPulse = {
   twitter: {
+    id: 'twitter-fallback',
     text: '"Social feeds are syncing. Pull refresh to update."',
     author: '@briefly',
     time: 'now',
   },
   linkedin: {
+    id: 'linkedin-fallback',
     text: '"Business feeds are syncing. Pull refresh to update."',
     author: 'Briefly Team',
     time: 'now',
   },
+  twitterItems: [
+    {
+      id: 'twitter-fallback',
+      text: '"Social feeds are syncing. Pull refresh to update."',
+      author: '@briefly',
+      time: 'now',
+    },
+  ],
+  linkedinItems: [
+    {
+      id: 'linkedin-fallback',
+      text: '"Business feeds are syncing. Pull refresh to update."',
+      author: 'Briefly Team',
+      time: 'now',
+    },
+  ],
 };
-
-const FALLBACK_TASKS: Task[] = [
-  {
-    id: 'fallback-task-1',
-    title: 'Daily review',
-    subtitle: 'Open your top updates and priorities',
-    time: '9:00 AM',
-    done: false,
-  },
-];
 
 const FALLBACK_MORNING_BRIEFING: MorningBriefingData = {
   heading: 'Ready for your day?',
@@ -209,6 +243,36 @@ const DEFAULT_WIDGET_LAYOUT: WidgetLayoutPreferences = {
   quoteOfDay: true,
   dailyFact: true,
 };
+
+const DEFAULT_SOCIAL_PULSE_PREFERENCES: SocialPulsePreferences = {
+  twitterCount: 1,
+  linkedinCount: 1,
+};
+
+function limitSocialPulseItems(
+  socialPulse: SocialPulse | null,
+  preferences: SocialPulsePreferences
+): SocialPulse | null {
+  if (!socialPulse) {
+    return null;
+  }
+
+  const twitterItems = (socialPulse.twitterItems?.length
+    ? socialPulse.twitterItems
+    : [socialPulse.twitter]
+  ).slice(0, Math.max(0, preferences.twitterCount));
+  const linkedinItems = (socialPulse.linkedinItems?.length
+    ? socialPulse.linkedinItems
+    : [socialPulse.linkedin]
+  ).slice(0, Math.max(0, preferences.linkedinCount));
+
+  return {
+    twitter: twitterItems[0] ?? socialPulse.twitter,
+    linkedin: linkedinItems[0] ?? socialPulse.linkedin,
+    twitterItems,
+    linkedinItems,
+  };
+}
 const DEFAULT_WIDGET_ORDER: WidgetPreferenceKey[] = [
   'dailyPulse',
   'morningBriefing',
@@ -232,6 +296,157 @@ function estimateWordMinutes(value: string, wordsPerMinute = 180): number {
     return 0;
   }
   return Math.max(1, Math.ceil(wordCount / wordsPerMinute));
+}
+
+function normalizeLanguageCode(language: string | null | undefined): string {
+  if (!language) {
+    return 'en';
+  }
+  const normalized = language.trim().toLowerCase();
+  if (!normalized) {
+    return 'en';
+  }
+  return normalized.split(/[-_]/)[0] || 'en';
+}
+
+async function localizeHomeDigestContent(
+  language: string,
+  input: HomeDigestLocalizationInput
+): Promise<HomeDigestLocalizationInput> {
+  const normalizedLanguage = normalizeLanguageCode(language);
+  if (normalizedLanguage === 'en') {
+    return input;
+  }
+
+  const contentValues = [
+    input.portfolio?.total,
+    ...input.signals.flatMap((item) => [item.title, item.description]),
+    ...(input.socialPulse?.twitterItems?.map((item) => item.text) ?? [
+      input.socialPulse?.twitter.text,
+    ]),
+    ...(input.socialPulse?.linkedinItems?.map((item) => item.text) ?? [
+      input.socialPulse?.linkedin.text,
+    ]),
+    ...input.recommendations.flatMap((item) => [item.title, item.subtitle]),
+    ...input.weatherCards.flatMap((item) => [item.condition, item.description]),
+    input.morningBriefing?.heading,
+    input.morningBriefing?.body,
+    input.morningBriefing?.primaryChipLabel,
+    input.morningBriefing?.secondaryChipLabel,
+    ...input.personalizedNewsSections.flatMap((section) =>
+      section.items.flatMap((item) => [item.title, item.summary])
+    ),
+    ...input.wisdomItems.flatMap((item) => [item.quote, item.category]),
+    ...input.randomFacts.flatMap((item) => [item.title, item.body]),
+    input.focusDrivenContent?.book.title,
+    input.focusDrivenContent?.book.readTime,
+    input.focusDrivenContent?.careerTip.title,
+    input.focusDrivenContent?.careerTip.readTime,
+    input.focusDrivenContent?.careerTip.tag,
+  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+  if (contentValues.length === 0) {
+    return input;
+  }
+
+  const translations: Record<string, string> = await translateContentValues(
+    normalizedLanguage,
+    contentValues
+  ).catch(() => ({} as Record<string, string>));
+  const translateValue = (value?: string): string => {
+    if (!value) {
+      return value ?? '';
+    }
+    return translations[value] ?? value;
+  };
+
+  return {
+    portfolio: input.portfolio
+      ? {
+          ...input.portfolio,
+          total: translateValue(input.portfolio.total),
+        }
+      : null,
+    signals: input.signals.map((item) => ({
+      ...item,
+      title: translateValue(item.title),
+      description: translateValue(item.description),
+    })),
+    socialPulse: input.socialPulse
+      ? {
+          twitter: {
+            ...input.socialPulse.twitter,
+            text: translateValue(input.socialPulse.twitter.text),
+          },
+          linkedin: {
+            ...input.socialPulse.linkedin,
+            text: translateValue(input.socialPulse.linkedin.text),
+          },
+          twitterItems:
+            input.socialPulse.twitterItems?.map((item) => ({
+              ...item,
+              text: translateValue(item.text),
+            })) ?? undefined,
+          linkedinItems:
+            input.socialPulse.linkedinItems?.map((item) => ({
+              ...item,
+              text: translateValue(item.text),
+            })) ?? undefined,
+        }
+      : null,
+    recommendations: input.recommendations.map((item) => ({
+      ...item,
+      title: translateValue(item.title),
+      subtitle: translateValue(item.subtitle),
+    })),
+    weatherCards: input.weatherCards.map((item) => ({
+      ...item,
+      condition: translateValue(item.condition),
+      description: translateValue(item.description),
+    })),
+    morningBriefing: input.morningBriefing
+      ? {
+          ...input.morningBriefing,
+          heading: translateValue(input.morningBriefing.heading),
+          body: translateValue(input.morningBriefing.body),
+          primaryChipLabel: translateValue(input.morningBriefing.primaryChipLabel),
+          secondaryChipLabel: translateValue(input.morningBriefing.secondaryChipLabel),
+        }
+      : null,
+    personalizedNewsSections: input.personalizedNewsSections.map((section) => ({
+      ...section,
+      items: section.items.map((item) => ({
+        ...item,
+        title: translateValue(item.title),
+        summary: translateValue(item.summary),
+      })),
+    })),
+    wisdomItems: input.wisdomItems.map((item) => ({
+      ...item,
+      quote: translateValue(item.quote),
+      category: translateValue(item.category),
+    })),
+    randomFacts: input.randomFacts.map((item) => ({
+      ...item,
+      title: translateValue(item.title),
+      body: translateValue(item.body),
+    })),
+    focusDrivenContent: input.focusDrivenContent
+      ? {
+          book: {
+            ...input.focusDrivenContent.book,
+            title: translateValue(input.focusDrivenContent.book.title),
+            readTime: translateValue(input.focusDrivenContent.book.readTime),
+          },
+          careerTip: {
+            ...input.focusDrivenContent.careerTip,
+            title: translateValue(input.focusDrivenContent.careerTip.title),
+            readTime: translateValue(input.focusDrivenContent.careerTip.readTime),
+            tag: translateValue(input.focusDrivenContent.careerTip.tag),
+          },
+        }
+      : null,
+  };
 }
 
 function estimateDigestReadTime(input: {
@@ -282,6 +497,9 @@ function estimateDigestReadTime(input: {
       );
     }
     if (input.widgetLayout.threeThings) {
+      if (input.signals.length === 0) {
+        total += 0;
+      } else {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -289,8 +507,12 @@ function estimateDigestReadTime(input: {
           180
         )
       );
+      }
     }
     if (input.widgetLayout.personalizedNews) {
+      if (input.personalizedNewsSections.length === 0) {
+        total += 0;
+      } else {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -302,8 +524,9 @@ function estimateDigestReadTime(input: {
           190
         )
       );
+      }
     }
-    if (input.widgetLayout.quoteOfDay && input.showWisdomWidget) {
+    if (input.widgetLayout.quoteOfDay && input.showWisdomWidget && input.wisdomItems.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -312,7 +535,7 @@ function estimateDigestReadTime(input: {
         )
       );
     }
-    if (input.widgetLayout.dailyFact && input.showFactWidget) {
+    if (input.widgetLayout.dailyFact && input.showFactWidget && input.randomFacts.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -321,7 +544,7 @@ function estimateDigestReadTime(input: {
         )
       );
     }
-    if (input.widgetLayout.recommendations) {
+    if (input.widgetLayout.recommendations && input.recommendations.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -333,7 +556,7 @@ function estimateDigestReadTime(input: {
   }
 
   if (input.showSocial) {
-    if (input.widgetLayout.upcomingTasks) {
+    if (input.widgetLayout.upcomingTasks && input.tasks.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -342,7 +565,7 @@ function estimateDigestReadTime(input: {
         )
       );
     }
-    if (input.widgetLayout.emailDigest) {
+    if (input.widgetLayout.emailDigest && input.emails.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -351,7 +574,7 @@ function estimateDigestReadTime(input: {
         )
       );
     }
-    if (input.widgetLayout.unreadMessages) {
+    if (input.widgetLayout.unreadMessages && input.unreadMessages.length > 0) {
       total += Math.max(
         1,
         estimateWordMinutes(
@@ -366,7 +589,14 @@ function estimateDigestReadTime(input: {
       total += Math.max(
         1,
         estimateWordMinutes(
-          `${input.socialPulse.twitter.text} ${input.socialPulse.linkedin.text}`,
+          [
+            ...(input.socialPulse.twitterItems?.map((item) => item.text) ?? [
+              input.socialPulse.twitter.text,
+            ]),
+            ...(input.socialPulse.linkedinItems?.map((item) => item.text) ?? [
+              input.socialPulse.linkedin.text,
+            ]),
+          ].join(' '),
           220
         )
       );
@@ -395,7 +625,7 @@ function estimateDigestReadTime(input: {
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
   const [historyUserKey, setHistoryUserKey] = useState('guest');
@@ -406,7 +636,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [socialPulse, setSocialPulse] = useState<SocialPulse>(FALLBACK_SOCIAL);
   const [emails, setEmails] = useState<Email[]>([]);
   const [unreadMessages, setUnreadMessages] = useState<UnreadMessage[]>([]);
-  const [tasks, setTasks] = useState<Task[]>(FALLBACK_TASKS);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [weatherLocations, setWeatherLocationsState] = useState<string[]>([]);
   const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('C');
   const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
@@ -421,6 +651,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     quotesPerDay: 1,
     factsPerDay: 1,
   });
+  const [socialPulsePreferences, setSocialPulsePreferencesState] = useState<SocialPulsePreferences>(
+    DEFAULT_SOCIAL_PULSE_PREFERENCES
+  );
   const [scheduleSummary, setScheduleSummary] = useState('Updates daily at 08:30 AM');
   const [weatherCards, setWeatherCards] = useState<Weather[]>(FALLBACK_WEATHER);
   const [morningBriefing, setMorningBriefing] =
@@ -495,13 +728,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   };
 
   const loadPreferences = async () => {
-    const [unit, locations, symbols, schedule, focusAreas, quoteFact, savedWidgetLayout, savedWidgetOrder, newsPreferences] = await Promise.all([
+    const [unit, locations, symbols, schedule, focusAreas, quoteFact, socialCounts, savedWidgetLayout, savedWidgetOrder, newsPreferences] = await Promise.all([
       getTemperatureUnit(),
-      getWeatherLocations(),
+      ensureWeatherLocationsInitialized(),
       getSelectedPortfolioSymbols(),
       getDigestSchedule(),
       getFocusAreaSelections(),
       getQuoteFactPreferences(),
+      getSocialPulsePreferences(),
       getWidgetLayoutPreferences(),
       getWidgetOrderPreferences(),
       getNewsCategoryPreferences(),
@@ -512,6 +746,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     setScheduleSummary(buildDigestScheduleSummary(schedule));
     setFocusAreaSelectionsState(focusAreas);
     setQuoteFactPreferencesState(quoteFact);
+    setSocialPulsePreferencesState(socialCounts);
     setNewsCategoryPreferencesState(newsPreferences);
     setShowWisdomWidget(quoteFact.quoteCategories.length > 0 && quoteFact.quotesPerDay > 0);
     setShowFactWidget(quoteFact.factCategories.length > 0 && quoteFact.factsPerDay > 0);
@@ -549,7 +784,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           shouldLoadFinance
             ? fetchMarketSnapshot(selectedPortfolioSymbols, forceRefresh)
             : Promise.resolve(null),
-          shouldLoadNews ? fetchDigestSignals(tab) : Promise.resolve([]),
+          shouldLoadNews ? fetchDigestSignals(tab, newsCategoryPreferences) : Promise.resolve([]),
           shouldLoadSocial ? fetchSocialPulse() : Promise.resolve(null),
           shouldLoadNews ? fetchRecommendations() : Promise.resolve([]),
           shouldLoadNews
@@ -581,32 +816,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           shouldLoadFinance ? fetchFocusDrivenContent() : Promise.resolve(null),
         ]);
 
-      if (marketData) {
-        setPortfolio(marketData);
-      }
-
-      if (shouldLoadNews) {
-        const normalizedSignals = signalData.map((item) => ({
+      const localized = await localizeHomeDigestContent(i18n.language || 'en', {
+        portfolio: marketData,
+        signals: signalData.map((item) => ({
           id: item.id,
           title: item.title,
           description: item.description,
           icon: item.icon,
           url: item.url,
-        }));
+        })),
+        socialPulse: socialData
+          ? {
+              twitter: socialData.twitter,
+              linkedin: socialData.linkedin,
+            }
+          : null,
+        recommendations: recommendationData,
+        weatherCards: weatherData,
+        morningBriefing: briefingData,
+        personalizedNewsSections: personalizedSectionsData,
+        wisdomItems: wisdomData.length > 0 ? wisdomData : [FALLBACK_WISDOM],
+        randomFacts: factData.length > 0 ? factData : [FALLBACK_FACT],
+        focusDrivenContent,
+      });
+
+      if (localized.portfolio) {
+        setPortfolio(localized.portfolio);
+      }
+
+      if (shouldLoadNews) {
+        const normalizedSignals = localized.signals;
 
         setSignals(normalizedSignals);
-        setRecommendations(recommendationData);
-        setWeatherCards(weatherData);
-        setMorningBriefing(briefingData ?? FALLBACK_MORNING_BRIEFING);
-        setPersonalizedNewsSections(personalizedSectionsData);
-        setWisdomItems(wisdomData.length > 0 ? wisdomData : [FALLBACK_WISDOM]);
-        setRandomFacts(factData.length > 0 ? factData : [FALLBACK_FACT]);
+        setRecommendations(localized.recommendations);
+        setWeatherCards(localized.weatherCards);
+        setMorningBriefing(localized.morningBriefing ?? FALLBACK_MORNING_BRIEFING);
+        setPersonalizedNewsSections(localized.personalizedNewsSections);
+        setWisdomItems(localized.wisdomItems);
+        setRandomFacts(localized.randomFacts);
 
         await recordDigestSnapshot(historyUserKey, {
           tab,
           signals: normalizedSignals,
-          personalizedSections: personalizedSectionsData,
-          recommendations: recommendationData,
+          personalizedSections: localized.personalizedNewsSections,
+          recommendations: localized.recommendations,
         });
 
         void (async () => {
@@ -614,7 +867,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             const smartRecommendations = await generateRecommendedForUserByCategory(
               historyUserKey,
               newsCategoryPreferences,
-              recommendationData
+              localized.recommendations
             );
             if (refreshRequestId.current !== requestId) {
               return;
@@ -631,20 +884,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       }
 
       if (shouldLoadSocial) {
-        if (socialData) {
-          setSocialPulse({
-            twitter: socialData.twitter,
-            linkedin: socialData.linkedin,
-          });
+        if (localized.socialPulse) {
+          setSocialPulse(
+            limitSocialPulseItems(localized.socialPulse, socialPulsePreferences) ?? FALLBACK_SOCIAL
+          );
         }
         setEmails(emailData);
         setUnreadMessages(unreadData);
-        setTasks(taskData.length > 0 ? taskData : FALLBACK_TASKS);
+        setTasks(taskData);
       }
 
-      if (shouldLoadFinance && focusDrivenContent) {
-        setLearningBook(focusDrivenContent.book);
-        setCareerTip(focusDrivenContent.careerTip);
+      if (shouldLoadFinance && localized.focusDrivenContent) {
+        setLearningBook(localized.focusDrivenContent.book);
+        setCareerTip(localized.focusDrivenContent.careerTip);
       }
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load digest data. Tap to retry.');
@@ -748,6 +1000,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   }, [
     bootstrapReady,
     historyUserKey,
+    i18n.language,
     selectedTab,
     weatherLocations,
     temperatureUnit,
@@ -755,6 +1008,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     newsPreferencesKey,
     quoteFactPreferencesKey,
     focusAreaSelectionsKey,
+    socialPulsePreferences.twitterCount,
+    socialPulsePreferences.linkedinCount,
   ]);
 
   const hasFinanceInterest = selectedPortfolioSymbols.length > 0;
@@ -925,7 +1180,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           />
         ) : null;
       case 'upcomingTasks':
-        return showSocial ? <UpcomingTasksWidget tasks={tasks} /> : null;
+        return showSocial ? (
+          <UpcomingTasksWidget
+            tasks={tasks}
+            onOpenTask={async (task) => {
+              const targetDate = task.dueAt ? new Date(task.dueAt) : new Date();
+              try {
+                if (Platform.OS === 'ios') {
+                  const appleReferenceDateMs = Date.UTC(2001, 0, 1, 0, 0, 0, 0);
+                  const secondsFromReference = Math.floor(
+                    (targetDate.getTime() - appleReferenceDateMs) / 1000
+                  );
+                  await Linking.openURL(`calshow:${secondsFromReference}`);
+                  return;
+                }
+                if (Platform.OS === 'android') {
+                  await Linking.openURL(
+                    `content://com.android.calendar/time/${targetDate.getTime()}`
+                  );
+                  return;
+                }
+                await Linking.openURL('https://calendar.google.com');
+              } catch {
+                // Keep task rows safe if device calendar deep-linking is unavailable.
+              }
+            }}
+          />
+        ) : null;
       case 'emailDigest':
         return showSocial ? <EmailSummariesWidget emails={emails} /> : null;
       case 'unreadMessages':
@@ -934,16 +1215,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         return showSocial ? (
           <SocialPulseWidget
             socialPulse={socialPulse}
-            onToggleSave={() =>
+            onOpenItem={(platform, item) => {
+              if (item.url) {
+                void Linking.openURL(item.url).catch(() => {
+                  // keep social cards safe if source url is unavailable
+                });
+              }
+              void trackDigestEvent(historyUserKey, {
+                type: 'open',
+                section: `social-pulse:${platform}`,
+                itemId: `${platform}:${item.id}`,
+                title: item.text,
+                topic: platform,
+                url: item.url,
+              });
+            }}
+            onToggleSaveItem={(platform, item) =>
               handleToggleSaved({
-                id: 'widget:social-pulse',
+                id: `social:${platform}:${item.id}`,
                 type: 'SOCIAL',
-                title: 'Social Pulse',
-                subtitle: socialPulse.twitter.text,
-                color: '#06B6D4',
+                title: item.author,
+                subtitle: item.text,
+                color: platform === 'twitter' ? '#1D9BF0' : '#0A66C2',
+                link: item.url,
               })
             }
-            saved={isSaved('widget:social-pulse')}
+            isItemSaved={(platform, item) => isSaved(`social:${platform}:${item.id}`)}
           />
         ) : null;
       case 'financeOverview':
@@ -1112,90 +1409,100 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
       <Modal visible={locationPickerVisible} animationType="slide" transparent>
         <View style={[styles.modalOverlay, { backgroundColor: palette.overlay }]}>
-          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('home.weatherLocations')}</Text>
-              <TouchableOpacity onPress={() => setLocationPickerVisible(false)}>
-                <Ionicons name="close" size={22} color={palette.textPrimary} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.selectedRow}>
-              {weatherLocations.map((location) => (
-                <TouchableOpacity
-                  key={location}
-                  style={styles.selectedChip}
-                  onPress={() => handleRemoveLocation(location)}
-                >
-                  <Text style={styles.selectedChipText}>{location}</Text>
-                  <Ionicons name="close-circle" size={14} color={palette.textMuted} />
+          <KeyboardAvoidingView
+            style={styles.modalKeyboardWrap}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={12}
+          >
+            <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>{t('home.weatherLocations')}</Text>
+                <TouchableOpacity onPress={() => setLocationPickerVisible(false)}>
+                  <Ionicons name="close" size={22} color={palette.textPrimary} />
                 </TouchableOpacity>
-              ))}
-            </View>
+              </View>
 
-            <View style={[styles.searchRow, { borderColor: palette.border }]}>
-              <Ionicons name="search" size={16} color={palette.textMuted} />
-              <TextInput
-                style={[styles.searchInput, { color: palette.textPrimary }]}
-                placeholder={t('home.searchCity')}
-                placeholderTextColor={palette.textMuted}
-                value={locationQuery}
-                onChangeText={setLocationQuery}
-                onSubmitEditing={handleConfirmTypedLocation}
-                returnKeyType="done"
-                autoCapitalize="words"
-              />
-              <TouchableOpacity
-                style={[styles.searchAddButton, !canAddTypedLocation && styles.searchAddButtonDisabled]}
-                onPress={handleConfirmTypedLocation}
-                disabled={!canAddTypedLocation}
-              >
-                <Text
-                  style={[
-                    styles.searchAddButtonText,
-                    !canAddTypedLocation && styles.searchAddButtonTextDisabled,
-                  ]}
-                >
-                  {t('home.add')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+              <View style={styles.selectedRow}>
+                {weatherLocations.map((location) => (
+                  <TouchableOpacity
+                    key={location}
+                    style={styles.selectedChip}
+                    onPress={() => handleRemoveLocation(location)}
+                  >
+                    <Text style={styles.selectedChipText}>{location}</Text>
+                    <Ionicons name="close-circle" size={14} color={palette.textMuted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
 
-            <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
-              {availableLocations.map((location) => (
+              <View style={[styles.searchRow, { borderColor: palette.border }]}>
+                <Ionicons name="search" size={16} color={palette.textMuted} />
+                <TextInput
+                  style={[styles.searchInput, { color: palette.textPrimary }]}
+                  placeholder={t('home.searchCity')}
+                  placeholderTextColor={palette.textMuted}
+                  value={locationQuery}
+                  onChangeText={setLocationQuery}
+                  onSubmitEditing={handleConfirmTypedLocation}
+                  returnKeyType="done"
+                  autoCapitalize="words"
+                />
                 <TouchableOpacity
-                  key={location}
-                  style={styles.locationItem}
-                  onPress={() => handleSelectLocation(location)}
+                  style={[styles.searchAddButton, !canAddTypedLocation && styles.searchAddButtonDisabled]}
+                  onPress={handleConfirmTypedLocation}
+                  disabled={!canAddTypedLocation}
                 >
-                  <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>{location}</Text>
-                  <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-                </TouchableOpacity>
-              ))}
-              {availableLocations.length === 0 && canAddTypedLocation && normalizedLocationQuery.length > 0 && (
-                <TouchableOpacity style={styles.locationItem} onPress={handleConfirmTypedLocation}>
-                  <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>
-                    {t('home.add')} "{normalizedLocationQuery}"
+                  <Text
+                    style={[
+                      styles.searchAddButtonText,
+                      !canAddTypedLocation && styles.searchAddButtonTextDisabled,
+                    ]}
+                  >
+                    {t('home.add')}
                   </Text>
-                  <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
                 </TouchableOpacity>
-              )}
-              {availableLocations.length === 0 && !canAddTypedLocation && normalizedLocationQuery.length > 0 && (
-                <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
-                  {queryAlreadySelected
-                    ? t('home.locationAlreadyAdded')
-                    : weatherLocations.length >= MAX_WEATHER_LOCATIONS
-                      ? t('home.maxLocationsReached')
-                      : t('home.noMatchingLocations')}
-                </Text>
-              )}
-              {availableLocations.length === 0 && normalizedLocationQuery.length === 0 && (
-                <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
-                  {t('home.noMoreLocations')}
-                </Text>
-              )}
-            </ScrollView>
-          </View>
+              </View>
+
+              <ScrollView
+                style={styles.modalList}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {availableLocations.map((location) => (
+                  <TouchableOpacity
+                    key={location}
+                    style={styles.locationItem}
+                    onPress={() => handleSelectLocation(location)}
+                  >
+                    <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>{location}</Text>
+                    <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+                  </TouchableOpacity>
+                ))}
+                {availableLocations.length === 0 && canAddTypedLocation && normalizedLocationQuery.length > 0 && (
+                  <TouchableOpacity style={styles.locationItem} onPress={handleConfirmTypedLocation}>
+                    <Text style={[styles.locationItemText, { color: palette.textPrimary }]}>
+                      {t('home.add')} "{normalizedLocationQuery}"
+                    </Text>
+                    <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+                  </TouchableOpacity>
+                )}
+                {availableLocations.length === 0 && !canAddTypedLocation && normalizedLocationQuery.length > 0 && (
+                  <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
+                    {queryAlreadySelected
+                      ? t('home.locationAlreadyAdded')
+                      : weatherLocations.length >= MAX_WEATHER_LOCATIONS
+                        ? t('home.maxLocationsReached')
+                        : t('home.noMatchingLocations')}
+                  </Text>
+                )}
+                {availableLocations.length === 0 && normalizedLocationQuery.length === 0 && (
+                  <Text style={[styles.emptyLocationText, { color: palette.textMuted }]}>
+                    {t('home.noMoreLocations')}
+                  </Text>
+                )}
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -1260,6 +1567,10 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  modalKeyboardWrap: {
+    flex: 1,
     justifyContent: 'flex-end',
   },
   modalCard: {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
@@ -12,6 +13,7 @@ interface GoogleOAuthScreenProps {
 }
 
 export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -42,7 +44,7 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
         </TouchableOpacity>
 
         {/* Title */}
-        <Text style={[styles.title, { color: palette.textPrimary }]}>Sign in with Google</Text>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>{t('setup.googleOAuth.signIn')}</Text>
 
         {/* Logo Area */}
         <View style={styles.logoContainer}>
@@ -61,14 +63,14 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
 
         {/* Main Heading */}
         <Text style={[styles.heading, { color: palette.textPrimary }]}>
-          Briefly wants to access your Google Account
+          {t('setup.googleOAuth.heading')}
         </Text>
 
         {/* Email */}
         <Text style={[styles.emailText, { color: palette.textSecondary }]}>your-email@gmail.com</Text>
 
         {/* Permissions Section */}
-        <Text style={[styles.permissionsHeading, { color: palette.textPrimary }]}>Briefly will be able to:</Text>
+        <Text style={[styles.permissionsHeading, { color: palette.textPrimary }]}>{t('setup.googleOAuth.permissionsHeading')}</Text>
 
         {/* Permission Row 1 */}
         <View style={styles.permissionRow}>
@@ -81,9 +83,9 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
             <Ionicons name="mail" size={20} color={colors.primary} />
           </View>
           <View style={styles.permissionContent}>
-            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>Read your emails</Text>
+            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>{t('setup.googleOAuth.readEmails')}</Text>
             <Text style={[styles.permissionSubtitle, { color: palette.textSecondary }]}>
-              Allow Briefly to scan messages for summarization
+              {t('setup.googleOAuth.readEmailsSubtitle')}
             </Text>
           </View>
         </View>
@@ -99,9 +101,9 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
             <Ionicons name="calendar" size={20} color={colors.primary} />
           </View>
           <View style={styles.permissionContent}>
-            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>See your calendar events</Text>
+            <Text style={[styles.permissionTitle, { color: palette.textPrimary }]}>{t('setup.googleOAuth.seeCalendar')}</Text>
             <Text style={[styles.permissionSubtitle, { color: palette.textSecondary }]}>
-              Sync meeting schedules to your dashboard
+              {t('setup.googleOAuth.seeCalendarSubtitle')}
             </Text>
           </View>
         </View>
@@ -114,24 +116,20 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
           ]}
         >
           <Text style={[styles.legalText, { color: palette.textSecondary }]}>
-            By clicking Allow, you authorize Briefly to use your data in accordance with their{' '}
-            <Text style={styles.legalLink}>Terms of Service</Text>
-            {' '}and{' '}
-            <Text style={styles.legalLink}>Privacy Policy</Text>.
-            {' '}You can revoke access at any time in your Google Account settings.
+            {t('setup.googleOAuth.legalText')}
           </Text>
         </View>
 
         {/* Action Buttons */}
         <View style={styles.buttonContainer}>
           <Button
-            title="Cancel"
+            title={t('setup.googleOAuth.cancel')}
             onPress={handleCancel}
             variant="outline"
             style={styles.cancelButton}
           />
           <Button
-            title="Allow Access"
+            title={t('setup.googleOAuth.allowAccess')}
             onPress={handleAllow}
             variant="primary"
             loading={isLoading}
@@ -144,12 +142,12 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
         <View style={styles.footer}>
           <View style={styles.footerSecure}>
             <Ionicons name="lock-closed" size={14} color={palette.textMuted} />
-            <Text style={[styles.footerText, { color: palette.textMuted }]}>Secure connection</Text>
+            <Text style={[styles.footerText, { color: palette.textMuted }]}>{t('setup.googleOAuth.secureConnection')}</Text>
           </View>
           <View style={styles.footerLinks}>
-            <Text style={[styles.footerLink, { color: palette.textMuted }]}>Help</Text>
+            <Text style={[styles.footerLink, { color: palette.textMuted }]}>{t('setup.googleOAuth.help')}</Text>
             <Text style={[styles.footerDot, { color: palette.textMuted }]}>  ·  </Text>
-            <Text style={[styles.footerLink, { color: palette.textMuted }]}>Privacy</Text>
+            <Text style={[styles.footerLink, { color: palette.textMuted }]}>{t('setup.googleOAuth.privacy')}</Text>
           </View>
         </View>
       </ScrollView>

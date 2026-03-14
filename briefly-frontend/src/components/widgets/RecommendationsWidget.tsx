@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { Recommendation } from '../../types';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface RecommendationsWidgetProps {
   recommendations: Recommendation[];
@@ -20,6 +22,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   onOpenItem,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const handleOpenRecommendation = (item: Recommendation) => {
     onOpenItem?.(item);
     const { url } = item;
@@ -32,7 +35,9 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Recommended just for you</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+          {t('widgets.recommendations')}
+        </Text>
         <View
           style={[
             styles.interestBadge,
@@ -42,7 +47,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
             },
           ]}
         >
-          <Text style={styles.interestBadgeText}>FOR YOUR INTERESTS</Text>
+          <Text style={styles.interestBadgeText}>{t('widgets.forYourInterests')}</Text>
         </View>
       </View>
       {recommendations.map((rec) => (
@@ -60,7 +65,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
                   { backgroundColor: isDark ? palette.surfaceAlt : colors.primaryLight },
                 ]}
               >
-                <Text style={styles.recInterestTagText}>{rec.interest}</Text>
+                <Text style={styles.recInterestTagText}>{translateUiLabel(t, rec.interest)}</Text>
               </View>
               {onToggleSaveItem && (
                 <TouchableOpacity

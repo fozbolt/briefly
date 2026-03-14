@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, Toggle } from '../../components/common';
@@ -11,6 +12,7 @@ interface UtilitySocialScreenProps {
 }
 
 export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [dailyJobTips, setDailyJobTips] = useState(true);
   const [linkedInNewsletter, setLinkedInNewsletter] = useState(false);
@@ -18,7 +20,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
   const [taskAggregator, setTaskAggregator] = useState(true);
 
   const handleComplete = () => {
-    navigation.navigate('GoogleOAuth');
+    navigation.navigate('SetupComplete');
   };
 
   const handleBack = () => {
@@ -37,7 +39,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Onboarding Progress</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.title')}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -50,18 +52,18 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
         <ProgressBar
           step={3}
           totalSteps={3}
-          label="STEP 3 OF 3"
+          label={t('setup.utilitySocial.step')}
           showPercentage
         />
 
         {/* Heading */}
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>Utility & Social Settings</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>{t('setup.utilitySocial.heading')}</Text>
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Configure how we aggregate your professional feeds and personal productivity tools.
+          {t('setup.utilitySocial.subtitle')}
         </Text>
 
         {/* Top Social Mentions */}
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Top Social Mentions</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.topSocialMentions')}</Text>
 
         {/* Twitter Row */}
         <TouchableOpacity style={styles.row} activeOpacity={0.7}>
@@ -69,9 +71,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="logo-twitter" size={20} color="#1DA1F2" />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Twitter / X Keywords</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.twitterKeywords')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
-              #AI, #Web3, #ProductDesign, #SaaS
+              {t('setup.utilitySocial.twitterKeywordsSubtitle')}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={palette.textMuted} />
@@ -85,9 +87,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="logo-linkedin" size={20} color="#0A66C2" />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>LinkedIn Connections</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.linkedinConnections')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]} numberOfLines={1}>
-              Mentions from 1st-degree network...
+              {t('setup.utilitySocial.linkedinConnectionsSubtitle')}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={palette.textMuted} />
@@ -95,7 +97,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
 
         {/* Career & Productivity */}
         <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'], color: palette.textPrimary }]}>
-          Career & Productivity
+          {t('setup.utilitySocial.careerProductivity')}
         </Text>
 
         {/* Daily Job Tips */}
@@ -104,9 +106,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="briefcase-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Daily Job Tips</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.dailyJobTips')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
-              Career growth insights & interview prep
+              {t('setup.utilitySocial.dailyJobTipsSubtitle')}
             </Text>
           </View>
           <Toggle value={dailyJobTips} onToggle={() => setDailyJobTips(!dailyJobTips)} />
@@ -120,9 +122,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="mail-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>LinkedIn Newsletter Sync</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.linkedinNewsletter')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
-              Summarize subbed newsletters
+              {t('setup.utilitySocial.linkedinNewsletterSubtitle')}
             </Text>
           </View>
           <Toggle
@@ -133,7 +135,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
 
         {/* Personal Productivity */}
         <Text style={[styles.sectionTitle, { marginTop: spacing['2xl'], color: palette.textPrimary }]}>
-          Personal Productivity
+          {t('setup.utilitySocial.personalProductivity')}
         </Text>
 
         {/* Calendar Summaries */}
@@ -142,9 +144,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="calendar-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Calendar Summaries</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.calendarSummaries')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
-              Morning brief of your upcoming meetings
+              {t('setup.utilitySocial.calendarSummariesSubtitle')}
             </Text>
           </View>
           <Toggle
@@ -161,9 +163,9 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
             <Ionicons name="checkmark-circle-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>Task Aggregator</Text>
+            <Text style={[styles.rowTitle, { color: palette.textPrimary }]}>{t('setup.utilitySocial.taskAggregator')}</Text>
             <Text style={[styles.rowSubtitle, { color: palette.textSecondary }]}>
-              Sync Notion & Linear tasks to digest
+              {t('setup.utilitySocial.taskAggregatorSubtitle')}
             </Text>
           </View>
           <Toggle
@@ -181,7 +183,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
         ]}
       >
         <Button
-          title="Complete Setup  ✓"
+          title={t('setup.utilitySocial.completeSetup')}
           onPress={handleComplete}
           variant="primary"
         />

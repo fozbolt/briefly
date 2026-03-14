@@ -1,22 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
-import { buildListenDigest, type ListenSection } from '../../services/listenService';
+import { buildListenDigest } from '../../services/listenService';
+import type { ListenSection } from '../../services/listenService';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
-import { getLanguage } from '../../services/preferencesService';
+import { getLanguage, getWeatherLocations } from '../../services/preferencesService';
 import { normalizeTextForSpeech } from '../../utils/speechText';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface ListenScreenProps {
   navigation: any;
 }
 
-const WAVE_BAR_HEIGHTS = [8, 14, 22, 38, 64, 104, 140, 104, 64, 38, 22, 14, 8];
-const DEFAULT_LOCATIONS = ['Ljubljana', 'London'];
+const WAVE_BAR_HEIGHTS = [10, 14, 20, 30, 44, 60, 72, 60, 44, 30, 20, 14, 10];
 const LANGUAGE_TO_VOICE: Record<string, string> = {
   en: 'en-US',
   hr: 'hr-HR',
@@ -49,6 +51,7 @@ function formatClock(seconds: number): string {
 
 export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const { isDark, palette } = useAppPalette();
+  const { t, i18n } = useTranslation();
   const [displayName, setDisplayName] = useState('there');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -57,13 +60,15 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const [durationSec, setDurationSec] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [generatedAt, setGeneratedAt] = useState('');
-  const [playbackStatus, setPlaybackStatus] = useState('Ready');
+  const [playbackStatus, setPlaybackStatus] = useState('');
+  const [visualizerTick, setVisualizerTick] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const segmentsRef = useRef<string[]>([]);
   const currentSegmentRef = useRef(0);
   const activeSessionRef = useRef(0);
   const preferredVoiceRef = useRef<string | undefined>(undefined);
   const speechLanguageRef = useRef<string>('en-US');
+  const appLanguageRef = useRef<string>('en');
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -75,9 +80,11 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const buildSegments = (value: string): string[] => {
     const normalized = value.replace(/\s+/g, ' ').trim();
     if (!normalized) return [];
+    const appLanguage = appLanguageRef.current;
+    const maxSegmentLength = appLanguage === 'hr' ? 180 : 260;
 
     const sentences = normalized
-      .split(/(?<=[.!?])\s+/)
+      .split(/(?<=[.!?])\s+|(?<=[,:;])\s+/)
       .map((item) => item.trim())
       .filter(Boolean);
 
@@ -85,7 +92,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     let bucket = '';
 
     for (const sentence of sentences) {
-      if (`${bucket} ${sentence}`.trim().length > 260) {
+      if (`${bucket} ${sentence}`.trim().length > maxSegmentLength) {
         if (bucket.trim().length > 0) {
           segments.push(bucket.trim());
         }
@@ -103,19 +110,25 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const resolvePreferredVoice = async () => {
     try {
       const preferredLang = (await getLanguage())?.toLowerCase() ?? 'en';
+      appLanguageRef.current = preferredLang;
       const targetLocale = LANGUAGE_TO_VOICE[preferredLang] ?? `${preferredLang}-${preferredLang.toUpperCase()}`;
       speechLanguageRef.current = targetLocale;
       const voices = await Speech.getAvailableVoicesAsync();
       const preferredVoices = voices.filter((voice) =>
         typeof voice.language === 'string' && voice.language.toLowerCase().startsWith(preferredLang)
       );
-      const enhanced = preferredVoices.find((voice) =>
-        String(voice.quality ?? '').toLowerCase().includes('enhanced')
+      const exactLocaleVoices = preferredVoices.filter(
+        (voice) => voice.language?.toLowerCase() === targetLocale.toLowerCase()
       );
-      preferredVoiceRef.current = (enhanced ?? preferredVoices[0])?.identifier;
+      const enhanced = exactLocaleVoices.find((voice) =>
+        String(voice.quality ?? '').toLowerCase().includes('enhanced')
+      ) ?? preferredVoices.find((voice) => String(voice.quality ?? '').toLowerCase().includes('enhanced'));
+      const bestMatch = enhanced ?? exactLocaleVoices[0] ?? preferredVoices[0];
+      preferredVoiceRef.current = preferredLang === 'hr' ? undefined : bestMatch?.identifier;
     } catch {
       preferredVoiceRef.current = undefined;
       speechLanguageRef.current = 'en-US';
+      appLanguageRef.current = 'en';
     }
   };
 
@@ -131,7 +144,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     }, 1000);
   };
 
-  const stopPlayback = async (status = 'Stopped', clearPosition = true) => {
+  const stopPlayback = async (status = t('listen.stopped'), clearPosition = true) => {
     activeSessionRef.current += 1;
     await Speech.stop();
     if (clearPosition) {
@@ -166,17 +179,22 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
       setIsPlaying(false);
       clearTimer();
       setElapsedSec(targetDuration);
-      setPlaybackStatus('Completed');
+      setPlaybackStatus(t('listen.completed'));
       return;
     }
 
     currentSegmentRef.current = index;
-    setPlaybackStatus(`Speaking section ${index + 1}/${segmentsRef.current.length}`);
+    setPlaybackStatus(
+      t('listen.speakingSection', { current: index + 1, total: segmentsRef.current.length })
+    );
 
-    Speech.speak(normalizeTextForSpeech(nextSegment), {
+    const language = appLanguageRef.current;
+    const rate = language === 'hr' ? 0.84 : 0.95;
+
+    Speech.speak(normalizeTextForSpeech(nextSegment, language), {
       language: speechLanguageRef.current,
       voice: preferredVoiceRef.current,
-      rate: 0.95,
+      rate,
       pitch: 1,
       useApplicationAudioSession: true,
       onDone: () => speakSegment(sessionId, index + 1, targetDuration),
@@ -184,14 +202,14 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         if (sessionId === activeSessionRef.current) {
           setIsPlaying(false);
           clearTimer();
-          setPlaybackStatus('Stopped');
+          setPlaybackStatus(t('listen.stopped'));
         }
       },
       onError: () => {
         if (sessionId === activeSessionRef.current) {
           setIsPlaying(false);
           clearTimer();
-          setPlaybackStatus('Speech error');
+          setPlaybackStatus(t('listen.speechError'));
         }
       },
     });
@@ -200,7 +218,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
   const playScriptNow = async (scriptText: string, targetDuration: number) => {
     const segments = buildSegments(scriptText);
     if (segments.length === 0) {
-      setPlaybackStatus('No narration content');
+      setPlaybackStatus(t('listen.noContent'));
       return;
     }
 
@@ -220,7 +238,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     setElapsedSec(clamped);
 
     if (!playFromSeek) {
-      setPlaybackStatus(`Ready at ${formatClock(clamped)}`);
+      setPlaybackStatus(t('listen.readyAt', { time: formatClock(clamped) }));
       return;
     }
 
@@ -246,21 +264,28 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
   const loadNarration = async (autoPlay = false, nameOverride?: string) => {
     setIsLoading(true);
-    setPlaybackStatus('Loading');
+    setPlaybackStatus(t('listen.loading'));
     try {
-      const payload = await buildListenDigest(nameOverride ?? displayName, DEFAULT_LOCATIONS);
+      const savedLocations = await getWeatherLocations();
+      const preferredLang = (await getLanguage())?.toLowerCase() ?? appLanguageRef.current;
+      appLanguageRef.current = preferredLang;
+      const payload = await buildListenDigest(
+        nameOverride ?? displayName,
+        savedLocations,
+        preferredLang
+      );
       setScript(payload.script);
       setSections(payload.sections);
       setDurationSec(payload.estimatedDurationSec);
       setGeneratedAt(payload.generatedAtLabel);
       setElapsedSec(0);
-      setPlaybackStatus('Ready');
+      setPlaybackStatus(t('listen.ready'));
 
       if (autoPlay) {
         await playScriptNow(payload.script, payload.estimatedDurationSec);
       }
     } catch {
-      setPlaybackStatus('Load error');
+      setPlaybackStatus(t('listen.loadError'));
     } finally {
       setIsLoading(false);
     }
@@ -268,7 +293,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
   const handlePlayPause = async () => {
     if (isPlaying) {
-      await stopPlayback('Paused', false);
+      await stopPlayback(t('listen.paused'), false);
       return;
     }
 
@@ -309,6 +334,31 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isPlaying) {
+      setVisualizerTick(0);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setVisualizerTick((prev) => prev + 1);
+    }, 140);
+
+    return () => clearInterval(interval);
+  }, [isPlaying]);
+
+  const waveformHeights = useMemo(() => {
+    const progress = durationSec > 0 ? elapsedSec / durationSec : 0;
+    return WAVE_BAR_HEIGHTS.map((baseHeight, index) => {
+      const envelope = 0.45 + Math.sin((index / (WAVE_BAR_HEIGHTS.length - 1)) * Math.PI) * 0.95;
+      const motion = Math.abs(
+        Math.sin(visualizerTick * 0.45 + index * 0.72 + progress * Math.PI * 3)
+      );
+      const activity = isPlaying ? 0.55 + motion * 0.9 : 0.3 + motion * 0.15;
+      return Math.round(baseHeight + envelope * 34 * activity);
+    });
+  }, [durationSec, elapsedSec, isPlaying, visualizerTick]);
+
   const sectionWindow = sections.length > 0 ? durationSec / sections.length : 0;
   const currentSectionIndex = sectionWindow > 0 ? Math.floor(elapsedSec / sectionWindow) : 0;
 
@@ -323,7 +373,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         <TouchableOpacity style={styles.topBarButton} onPress={() => navigation?.goBack?.()}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>Daily Digest</Text>
+        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>{t('listen.title')}</Text>
         <TouchableOpacity
           style={styles.topBarButton}
           onPress={async () => {
@@ -348,7 +398,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         >
           <View style={styles.waveHalo} />
           <View style={styles.waveformTop}>
-            {WAVE_BAR_HEIGHTS.map((height, index) => (
+            {waveformHeights.map((height, index) => (
               <View
                 key={`top-${index}`}
                 style={[
@@ -362,7 +412,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
             ))}
           </View>
           <View style={styles.waveformBottom}>
-            {WAVE_BAR_HEIGHTS.map((height, index) => (
+            {waveformHeights.map((height, index) => (
               <View
                 key={`bottom-${index}`}
                 style={[
@@ -380,9 +430,15 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
 
         <View style={styles.trackInfo}>
           <Text style={[styles.trackTitle, { color: palette.textPrimary }]}>
-            Daily Briefing - {new Date().toLocaleDateString()}
+            {t('listen.dailyBriefing', {
+              date: new Date().toLocaleDateString(i18n.language || undefined),
+            })}
           </Text>
-          <Text style={styles.trackArtist}>Briefly AI Voice {generatedAt ? `• Updated ${generatedAt}` : ''}</Text>
+          <Text style={styles.trackArtist}>
+            {t('listen.brieflyAiVoice', {
+              generatedAt: generatedAt ? `• ${t('listen.updated')} ${generatedAt}` : '',
+            }).trim()}
+          </Text>
           <Text style={[styles.playbackStatus, { color: palette.textMuted }]}>{playbackStatus}</Text>
         </View>
 
@@ -416,7 +472,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
         <View style={styles.controlsRow}>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(-15)}>
             <Ionicons name="play-back-outline" size={22} color={palette.textSecondary} />
-            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>-15s</Text>
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>{t('listen.skip15s')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.playButton}
@@ -436,14 +492,16 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
           </TouchableOpacity>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={() => handleSkip(15)}>
             <Ionicons name="play-forward-outline" size={22} color={palette.textSecondary} />
-            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>+15s</Text>
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>
+              {t('listen.skip15sForward')}
+            </Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.secondaryControlsRow}>
           <TouchableOpacity style={styles.controlButtonSmall} onPress={async () => stopPlayback()}>
             <Ionicons name="stop-circle-outline" size={20} color={palette.textSecondary} />
-            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>Stop</Text>
+            <Text style={[styles.skipLabel, { color: palette.textSecondary }]}>{t('listen.stop')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -453,27 +511,27 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}
         >
-          <Text style={[styles.scriptTitle, { color: palette.textPrimary }]}>Narration Script</Text>
+          <Text style={[styles.scriptTitle, { color: palette.textPrimary }]}>{t('listen.narrationScript')}</Text>
           <Text style={[styles.scriptText, { color: palette.textSecondary }]} numberOfLines={6}>
-            {script || 'Preparing digest narration...'}
+            {script || t('listen.scriptPlaceholder')}
           </Text>
         </View>
 
         <View style={styles.sectionsHeader}>
-          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Today&apos;s Sections</Text>
+          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('listen.todaysSections')}</Text>
         </View>
 
         {sections.map((section, index) => {
           const status =
             isPlaying
-              ? index < currentSectionIndex
-                ? 'Played'
+                ? index < currentSectionIndex
+                ? t('listen.played')
                 : index === currentSectionIndex
-                ? 'Now Playing'
-                : 'Up Next'
+                ? t('listen.nowPlaying')
+                : t('listen.upNext')
               : elapsedSec > 0 && index <= currentSectionIndex
-              ? 'Played'
-              : section.status;
+              ? t('listen.played')
+              : translateUiLabel(t, section.status);
 
           const isCurrent = isPlaying && index === currentSectionIndex;
           return (
@@ -504,7 +562,9 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
                 <Text style={styles.sectionEmoji}>{section.icon}</Text>
               </View>
               <View style={styles.sectionInfo}>
-                <Text style={[styles.sectionName, { color: palette.textPrimary }]}>{section.name}</Text>
+                <Text style={[styles.sectionName, { color: palette.textPrimary }]}>
+                  {translateUiLabel(t, section.name)}
+                </Text>
                 <Text
                   style={[
                     styles.sectionStatus,

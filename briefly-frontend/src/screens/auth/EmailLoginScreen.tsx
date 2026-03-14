@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +11,9 @@ import {
   Alert,
   Linking,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommonActions } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Input, Header } from '../../components/common';
@@ -29,6 +30,7 @@ interface EmailLoginScreenProps {
 export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   navigation,
 }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,11 +41,11 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   const validateEmail = (value: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!value.trim()) {
-      setEmailError('Email is required');
+      setEmailError(t('auth.emailLogin.emailRequired'));
       return false;
     }
     if (!emailRegex.test(value)) {
-      setEmailError('Please enter a valid email address');
+      setEmailError(t('auth.emailLogin.emailInvalid'));
       return false;
     }
     setEmailError('');
@@ -52,11 +54,11 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
 
   const validatePassword = (value: string): boolean => {
     if (!value) {
-      setPasswordError('Password is required');
+      setPasswordError(t('auth.emailLogin.passwordRequired'));
       return false;
     }
     if (value.length < 8) {
-      setPasswordError('Password must be at least 8 characters');
+      setPasswordError(t('auth.emailLogin.passwordMinLength'));
       return false;
     }
     setPasswordError('');
@@ -84,11 +86,11 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
       } catch (error) {
         if (error instanceof AuthServiceError) {
           if (error.code === 'ACCOUNT_NOT_FOUND') {
-            setEmailError('Account does not exist. Please sign up first.');
+            setEmailError(t('auth.emailLogin.accountNotFound'));
             return;
           }
           if (error.code === 'INVALID_CREDENTIALS') {
-            setPasswordError('Invalid password. Please try again.');
+            setPasswordError(t('auth.emailLogin.invalidPassword'));
             return;
           }
           if (error.code === 'EMAIL_NOT_VERIFIED') {
@@ -98,38 +100,38 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
               style?: 'cancel' | 'default' | 'destructive';
             }> = [
               {
-                text: 'Resend',
+                text: t('auth.emailLogin.resendVerificationEmail'),
                 onPress: () => {
                   void (async () => {
                     try {
                       const resend = await resendVerificationEmail(email);
                       const followupActions: Array<{ text: string; onPress?: () => void }> = [
-                        { text: 'OK' },
+                        { text: t('common.ok') },
                       ];
                       if (resend.devVerificationUrl) {
                         followupActions.unshift({
-                          text: 'Open Dev Link',
+                          text: t('auth.emailLogin.openDevLink'),
                           onPress: () => {
                             void Linking.openURL(resend.devVerificationUrl!);
                           },
                         });
                       }
-                      Alert.alert('Verification sent', resend.message, followupActions);
+                      Alert.alert(t('auth.emailLogin.verificationSent'), resend.message, followupActions);
                     } catch {
                       Alert.alert(
-                        'Resend failed',
-                        'Unable to resend verification email right now.'
+                        t('auth.emailLogin.resendFailed'),
+                        t('auth.emailLogin.resendError')
                       );
                     }
                   })();
                 },
               },
-              { text: 'OK' },
+              { text: t('common.ok') },
             ];
 
             if (error.details?.devVerificationUrl) {
               actions.unshift({
-                text: 'Open Dev Link',
+                text: t('auth.emailLogin.openDevLink'),
                 onPress: () => {
                   void Linking.openURL(error.details!.devVerificationUrl!);
                 },
@@ -137,14 +139,14 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
             }
 
             Alert.alert(
-              'Email not verified',
-              error.message || 'Please verify your email before login.',
+              t('auth.emailLogin.emailNotVerified'),
+              error.message || t('auth.emailLogin.verifyEmailMessage'),
               actions
             );
             return;
           }
         }
-        Alert.alert('Sign-in failed', 'Unable to sign in with email right now.');
+        Alert.alert(t('auth.emailLogin.signInFailed'), t('auth.emailLogin.signInError'));
       } finally {
         setIsLoading(false);
       }
@@ -152,7 +154,7 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   };
 
   const handleForgotPassword = () => {
-    Alert.alert('Reset Password', 'Forgot-password flow is prepared for backend integration.');
+    Alert.alert(t('auth.emailLogin.resetPassword'), t('auth.emailLogin.resetPasswordMessage'));
   };
 
   const handleSignUp = () => {
@@ -183,17 +185,17 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
         >
           {/* Title Section */}
           <View style={styles.titleSection}>
-            <Text style={[styles.title, { color: palette.textPrimary }]}>Welcome Back</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>{t('auth.emailLogin.welcomeBack')}</Text>
             <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-              Sign in to your account
+              {t('auth.emailLogin.signInSubtitle')}
             </Text>
           </View>
 
           {/* Form Section */}
           <View style={styles.formSection}>
             <Input
-              label="Email"
-              placeholder="Enter your email"
+              label={t('auth.emailLogin.emailLabel')}
+              placeholder={t('auth.emailLogin.emailPlaceholder')}
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
@@ -207,8 +209,8 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
             />
 
             <Input
-              label="Password"
-              placeholder="Enter your password"
+              label={t('auth.emailLogin.passwordLabel')}
+              placeholder={t('auth.emailLogin.passwordPlaceholder')}
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
@@ -225,12 +227,12 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
               onPress={handleForgotPassword}
               style={styles.forgotPasswordContainer}
             >
-              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+              <Text style={styles.forgotPasswordText}>{t('auth.emailLogin.forgotPassword')}</Text>
             </TouchableOpacity>
 
             {/* Sign In Button */}
             <Button
-              title="Sign In"
+              title={t('auth.emailLogin.signIn')}
               onPress={handleSignIn}
               variant="primary"
               loading={isLoading}
@@ -242,10 +244,10 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
           {/* Sign Up Link */}
           <View style={styles.signUpContainer}>
             <Text style={[styles.signUpText, { color: palette.textSecondary }]}>
-              Don't have an account?{' '}
+              {t('auth.emailLogin.dontHaveAccount')}{' '}
             </Text>
             <TouchableOpacity onPress={handleSignUp}>
-              <Text style={styles.signUpLink}>Sign Up</Text>
+              <Text style={styles.signUpLink}>{t('auth.emailLogin.signUp')}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

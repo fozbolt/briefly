@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, typography, spacing } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar } from '../../components/common';
@@ -8,6 +10,7 @@ import {
   getQuoteFactPreferences,
   setQuoteFactPreferences,
 } from '../../services/preferencesService';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface QuotesFactsSetupScreenProps {
   navigation: any;
@@ -22,6 +25,7 @@ function toggleItem(list: string[], item: string): string[] {
 
 export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ navigation }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const [quoteCategories, setQuoteCategories] = useState<string[]>([]);
   const [factCategories, setFactCategories] = useState<string[]>([]);
 
@@ -60,18 +64,24 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Step 2: Facts & Quotes</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>
+          {t('onboarding.quotesFacts.headerTitle')}
+        </Text>
         <View style={styles.backButton} />
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <ProgressBar step={2} totalSteps={6} label="Step 2: Facts & Quotes" />
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>Choose optional quote and fact topics</Text>
+        <ProgressBar step={2} totalSteps={6} label={t('onboarding.quotesFacts.step')} />
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>
+          {t('onboarding.quotesFacts.heading')}
+        </Text>
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Select what you want to see in Daily Digest. Quantity is configured later in Feed Preferences.
+          {t('onboarding.quotesFacts.subtitle')}
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Quotes</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+          {t('onboarding.quotesFacts.quotes')}
+        </Text>
         <View style={styles.chipWrap}>
           {QUOTE_CATEGORIES.map((item) => {
             const selected = quoteCategories.includes(item);
@@ -101,14 +111,16 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
                     selected && styles.chipTextSelected,
                   ]}
                 >
-                  {item}
+                  {translateUiLabel(t, item)}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Facts</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+          {t('onboarding.quotesFacts.facts')}
+        </Text>
         <View style={styles.chipWrap}>
           {FACT_CATEGORIES.map((item) => {
             const selected = factCategories.includes(item);
@@ -138,7 +150,7 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
                     selected && styles.chipTextSelected,
                   ]}
                 >
-                  {item}
+                  {translateUiLabel(t, item)}
                 </Text>
               </TouchableOpacity>
             );
@@ -152,7 +164,7 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
           { backgroundColor: palette.surface, borderTopColor: palette.divider },
         ]}
       >
-        <Button title="Continue to Integrations >" onPress={handleContinue} variant="primary" />
+        <Button title={t('onboarding.quotesFacts.continue')} onPress={handleContinue} variant="primary" />
       </View>
     </SafeAreaView>
   );

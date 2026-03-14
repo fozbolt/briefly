@@ -4,18 +4,20 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Card, ProgressBar, Toggle } from '../../components/common';
 import { popularAssets } from '../../data/onboardingData';
-import { searchMarketAssets, type MarketAsset } from '../../services/marketService';
+import { searchMarketAssets } from '../../services/marketService';
+import type { MarketAsset } from '../../services/marketService';
 import {
   disablePriceAlerts,
   enablePriceAlerts,
@@ -35,6 +37,7 @@ interface MarketPortfolioScreenProps {
 const INITIAL_SELECTED: string[] = [];
 
 export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [searchQuery, setSearchQuery] = useState('');
   const [priceAlertsEnabled, setPriceAlertsEnabled] = useState(false);
@@ -117,8 +120,8 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
     if (selectedSymbols.length === 0) {
       Alert.alert(
-        'Track an asset first',
-        'Select at least one asset before enabling price alerts.'
+        t('onboarding.market.trackAssetFirst'),
+        t('onboarding.market.trackAssetFirstMessage')
       );
       return;
     }
@@ -129,7 +132,7 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
     });
     if (!result.enabled) {
       Alert.alert(
-        'Notifications Disabled',
+        t('onboarding.market.notificationsDisabled'),
         result.message || 'Enable notifications in system settings to receive price alerts.'
       );
       return;
@@ -137,7 +140,7 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
     setPriceAlertsEnabled(true);
     Alert.alert(
-      'Price Alerts Enabled',
+      t('onboarding.market.priceAlertsEnabled'),
       result.synced
         ? `You will receive push alerts when tracked assets move more than ${priceAlertThreshold.toFixed(1)}%.`
         : result.message || 'Alerts are enabled locally and will sync after sign-in.'
@@ -168,7 +171,9 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Market & Portfolio Config</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>
+          {t('onboarding.market.headerTitle')}
+        </Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -178,22 +183,24 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.onboardingProgressRow}>
-          <Text style={styles.onboardingProgressLabel}>Onboarding Progress</Text>
-          <Text style={styles.onboardingProgressValue}>4 of 6</Text>
+          <Text style={styles.onboardingProgressLabel}>{t('onboarding.market.onboardingProgress')}</Text>
+          <Text style={styles.onboardingProgressValue}>{t('onboarding.market.progressValue')}</Text>
         </View>
 
         <ProgressBar
           step={4}
           totalSteps={6}
-          label="Step 4: Market & Portfolio"
+          label={t('onboarding.market.step')}
         />
 
         <View style={styles.sectionHeaderRow}>
           <Ionicons name="briefcase-outline" size={24} color={colors.primary} />
-          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>Portfolio Tracker</Text>
+          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>
+            {t('onboarding.market.portfolioTracker')}
+          </Text>
         </View>
         <Text style={[styles.sectionSubtitle, { color: palette.textSecondary }]}>
-          Search the web for any asset symbol (stocks, ETFs, crypto) or browse popular picks.
+          {t('onboarding.market.portfolioSubtitle')}
         </Text>
 
         <View
@@ -205,7 +212,7 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
           <Ionicons name="search-outline" size={20} color={palette.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: palette.textPrimary }]}
-            placeholder="Search assets globally (e.g. emerging markets ETF)"
+            placeholder={t('onboarding.market.searchPlaceholder')}
             placeholderTextColor={palette.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -223,7 +230,9 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
         </View>
 
         <Text style={[styles.listLabel, { color: palette.textMuted }]}>
-          {searchQuery.trim() ? 'Search Results' : 'Popular Assets'}
+          {searchQuery.trim()
+            ? t('onboarding.market.searchResults')
+            : t('onboarding.market.popularAssets')}
         </Text>
 
         {shownAssets.map((asset) => {
@@ -264,7 +273,7 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
                       added && styles.addedButtonText,
                     ]}
                   >
-                    {added ? 'Added' : 'Add'}
+                    {added ? t('onboarding.market.added') : t('onboarding.market.add')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -274,15 +283,19 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
 
         <View style={styles.cryptoSectionHeader}>
           <Ionicons name="notifications-outline" size={22} color={colors.primary} />
-          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>Price Alerts</Text>
+          <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>
+            {t('onboarding.market.priceAlerts')}
+          </Text>
         </View>
 
         <Card style={styles.toggleCard}>
           <View style={styles.toggleRow}>
             <View style={styles.toggleInfo}>
-              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>Enable Price Alerts</Text>
+              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>
+                {t('onboarding.market.enablePriceAlerts')}
+              </Text>
               <Text style={[styles.toggleSubtitle, { color: palette.textSecondary }]}>
-                Receive real push alerts when tracked assets move beyond your threshold.
+                {t('onboarding.market.priceAlertsSubtitle')}
               </Text>
             </View>
             <Toggle
@@ -292,9 +305,11 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
           </View>
           <View style={[styles.thresholdRow, { borderTopColor: palette.border }]}>
             <View style={styles.thresholdCopy}>
-              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>Alert threshold</Text>
+              <Text style={[styles.toggleTitle, { color: palette.textPrimary }]}>
+                {t('onboarding.market.alertThreshold')}
+              </Text>
               <Text style={[styles.toggleSubtitle, { color: palette.textSecondary }]}>
-                Trigger a push when any tracked asset rises or falls more than this percent from its last alert baseline.
+                {t('onboarding.market.alertThresholdSubtitle')}
               </Text>
             </View>
             <View style={styles.thresholdStepper}>
@@ -329,7 +344,7 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
         ]}
       >
         <Button
-          title="Continue to Growth Setup >"
+          title={t('onboarding.market.continueToGrowth')}
           onPress={handleContinue}
           variant="primary"
         />

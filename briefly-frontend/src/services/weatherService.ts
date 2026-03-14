@@ -1,9 +1,11 @@
 import { fetchJson } from './http';
 import type { TemperatureUnit } from './preferencesService';
-import {
-  aggregateWeatherWithBri,
-  type BriWeatherObservation,
-} from './chatService';
+
+interface BriWeatherObservation {
+  source: string;
+  tempC?: number;
+  condition?: string;
+}
 
 interface Coordinates {
   latitude: number;
@@ -64,6 +66,13 @@ interface BrightSkyResponse {
 interface NominatimResult {
   lat?: string;
   lon?: string;
+}
+
+interface OpenMeteoGeocodeResponse {
+  results?: Array<{
+    latitude?: number;
+    longitude?: number;
+  }>;
 }
 
 export interface WeatherCardData {
@@ -216,36 +225,72 @@ function normalizeLocationKey(location: string): string {
   return location.trim().toLowerCase().replace(/\s+/g, '');
 }
 
+function buildGeocodeQueries(location: string): string[] {
+  const trimmed = location.trim().replace(/\s+/g, ' ');
+  if (!trimmed) {
+    return [];
+  }
+
+  const deAccented = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const withoutPostal = trimmed.replace(/\b\d{4,6}\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const queries = [trimmed, withoutPostal, deAccented, deAccented.replace(/\b\d{4,6}\b/g, ' ').replace(/\s+/g, ' ').trim()];
+  return queries.filter((value, index, list) => value.length > 0 && list.indexOf(value) === index);
+}
+
 function getKnownCoordinates(location: string): Coordinates | null {
   return LOCATION_COORDS[normalizeLocationKey(location)] ?? null;
 }
 
 async function geocodeLocation(location: string): Promise<Coordinates | null> {
-  try {
-    const results = await fetchJson<NominatimResult[]>(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-        location
-      )}&format=jsonv2&limit=1`,
-      {
-        headers: {
-          'User-Agent': NOMINATIM_USER_AGENT,
-          'Accept-Language': 'en',
+  for (const query of buildGeocodeQueries(location)) {
+    try {
+      const openMeteo = await fetchJson<OpenMeteoGeocodeResponse>(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+          query
+        )}&count=1&language=en&format=json`,
+        {
+          headers: {
+            Accept: 'application/json',
+          },
         },
-      },
-      WEATHER_GEOCODE_TIMEOUT_MS
-    );
-
-    const first = results[0];
-    const latitude = Number(first?.lat ?? NaN);
-    const longitude = Number(first?.lon ?? NaN);
-    if (Number.isNaN(latitude) || Number.isNaN(longitude)) {
-      return null;
+        WEATHER_GEOCODE_TIMEOUT_MS
+      );
+      const hit = openMeteo.results?.[0];
+      const latitude = Number(hit?.latitude ?? NaN);
+      const longitude = Number(hit?.longitude ?? NaN);
+      if (!Number.isNaN(latitude) && !Number.isNaN(longitude)) {
+        return { latitude, longitude };
+      }
+    } catch {
+      // try next source
     }
 
-    return { latitude, longitude };
-  } catch {
-    return null;
+    try {
+      const results = await fetchJson<NominatimResult[]>(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+          query
+        )}&format=jsonv2&limit=1`,
+        {
+          headers: {
+            'User-Agent': NOMINATIM_USER_AGENT,
+            'Accept-Language': 'en',
+          },
+        },
+        WEATHER_GEOCODE_TIMEOUT_MS
+      );
+
+      const first = results[0];
+      const latitude = Number(first?.lat ?? NaN);
+      const longitude = Number(first?.lon ?? NaN);
+      if (!Number.isNaN(latitude) && !Number.isNaN(longitude)) {
+        return { latitude, longitude };
+      }
+    } catch {
+      // try next query
+    }
   }
+
+  return null;
 }
 
 async function resolveCoordinates(location: string): Promise<Coordinates | null> {
@@ -539,7 +584,9 @@ export async function fetchAggregatedWeather(
   const fallbackTempC = fallbackAverageTempC(temperaturesC);
   const fallbackCondition = fallbackConsensusCondition(conditions);
 
-  const briAggregation = await aggregateWeatherWithBri(location, observations);
+  const briAggregation = await import('./chatService')
+    .then(({ aggregateWeatherWithBri }) => aggregateWeatherWithBri(location, observations))
+    .catch(() => null);
   const avgTempC = briAggregation?.averageTempC ?? fallbackTempC;
   const safeCondition = normalizeConditionLabel(
     briAggregation?.condition ?? fallbackCondition

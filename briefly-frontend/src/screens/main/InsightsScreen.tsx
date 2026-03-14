@@ -2,13 +2,30 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
-import { fetchDigestSignals } from '../../services/digestService';
 import { fetchConnectedEmails, fetchUnreadMessages } from '../../services/integrationService';
 import { getSavedItems } from '../../services/savedItemsService';
 import { getUserInitials } from '../../utils/profile';
+import {
+  getFocusAreaSelections,
+  getNewsCategoryPreferences,
+  getQuoteFactPreferences,
+  type FocusAreaSelections,
+  type NewsCategoryPreference,
+  type QuoteFactPreferences,
+} from '../../services/preferencesService';
+import { getDigestHistory, type DigestHistoryEvent } from '../../services/digestHistoryService';
+import {
+  buildInsightsSnapshot,
+  getDisplayLevel,
+  getNextLevel,
+  toTimeSaved,
+} from '../../services/insightsMetricsService';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface InsightsScreenProps {
   navigation: any;
@@ -23,14 +40,102 @@ interface InterestMetric {
 
 const INTEREST_COLORS = ['#2196F3', '#FF9800', '#009688'];
 
-function toTimeSaved(totalItems: number): string {
-  const minutes = Math.max(15, totalItems * 7);
-  const hours = Math.floor(minutes / 60);
-  const rem = minutes % 60;
-  return `${hours}h ${String(rem).padStart(2, '0')}m`;
+function translateLevel(
+  t: TFunction,
+  level: string
+): string {
+  if (level === 'Explorer') return t('insights.levelExplorer');
+  if (level === 'Strategist') return t('insights.levelStrategist');
+  if (level === 'Scholar') return t('insights.levelScholar');
+  if (level === 'Mastery') return t('insights.levelMastery');
+  return level;
+}
+
+function normalizeTopic(value?: string): string {
+  return value?.trim().toLowerCase() ?? '';
+}
+
+function buildInterestMetrics(
+  history: DigestHistoryEvent[],
+  newsPreferences: NewsCategoryPreference[],
+  quoteFactPreferences: QuoteFactPreferences,
+  focusAreas: FocusAreaSelections
+): InterestMetric[] {
+  const scoreByCategory = new Map<string, { name: string; score: number }>();
+
+  newsPreferences
+    .filter((item) => item.quantity > 0)
+    .forEach((item) => {
+      scoreByCategory.set(item.id, {
+        name: item.name,
+        score: Math.max(8, item.quantity * 10),
+      });
+    });
+
+  quoteFactPreferences.quoteCategories.forEach((category) => {
+    const key = category.toLowerCase();
+    const current = scoreByCategory.get(key);
+    scoreByCategory.set(key, {
+      name: category,
+      score: (current?.score ?? 0) + 12,
+    });
+  });
+
+  quoteFactPreferences.factCategories.forEach((category) => {
+    const key = category.toLowerCase();
+    const current = scoreByCategory.get(key);
+    scoreByCategory.set(key, {
+      name: category,
+      score: (current?.score ?? 0) + 10,
+    });
+  });
+
+  focusAreas.selectedAreaIds.forEach((area) => {
+    const key = area.toLowerCase();
+    const current = scoreByCategory.get(key);
+    scoreByCategory.set(key, {
+      name: area,
+      score: (current?.score ?? 0) + 8,
+    });
+  });
+
+  history.forEach((event) => {
+    const haystack = `${normalizeTopic(event.section)} ${normalizeTopic(event.topic)} ${normalizeTopic(
+      event.title
+    )}`;
+    scoreByCategory.forEach((entry, key) => {
+      if (haystack.includes(key) || haystack.includes(entry.name.toLowerCase())) {
+        const scoreDelta =
+          event.type === 'snapshot' ? 1 : event.type === 'click' ? 3 : event.type === 'open' ? 4 : 6;
+        entry.score += scoreDelta;
+      }
+    });
+  });
+
+  const ranked = [...scoreByCategory.entries()]
+    .map(([id, value]) => ({ id, ...value }))
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 3);
+
+  if (ranked.length === 0) {
+    return [
+      { id: 'curiosity-news', name: 'News', percentage: 40, color: INTEREST_COLORS[0] },
+      { id: 'curiosity-learning', name: 'Learning', percentage: 35, color: INTEREST_COLORS[1] },
+      { id: 'curiosity-finance', name: 'Finance', percentage: 25, color: INTEREST_COLORS[2] },
+    ];
+  }
+
+  const total = ranked.reduce((sum, item) => sum + item.score, 0) || 1;
+  return ranked.map((item, index) => ({
+    id: item.id,
+    name: item.name,
+    percentage: Math.max(10, Math.round((item.score / total) * 100)),
+    color: INTEREST_COLORS[index] ?? '#64748B',
+  }));
 }
 
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [displayName, setDisplayName] = useState('there');
   const [displayInitials, setDisplayInitials] = useState('BR');
@@ -38,46 +143,45 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
   const [timeSaved, setTimeSaved] = useState('0h 00m');
   const [streak, setStreak] = useState(1);
   const [interests, setInterests] = useState<InterestMetric[]>([]);
+  const [levelXp, setLevelXp] = useState(0);
 
   useEffect(() => {
     let mounted = true;
     const load = async () => {
-      const [user, signals, emails, unread, saved] = await Promise.all([
-        getCurrentUserProfile(),
-        fetchDigestSignals('Digest'),
-        fetchConnectedEmails(6),
-        fetchUnreadMessages(6),
-        getSavedItems(),
-      ]);
+      const user = await getCurrentUserProfile();
+      const preferredDisplayName = getPreferredDisplayName(user);
+      const [emails, unread, saved, newsPreferences, quoteFactPreferences, focusAreas, history] =
+        await Promise.all([
+          fetchConnectedEmails(6),
+          fetchUnreadMessages(6),
+          getSavedItems(),
+          getNewsCategoryPreferences(),
+          getQuoteFactPreferences(),
+          getFocusAreaSelections(),
+          getDigestHistory(user?.id ?? 'guest').catch(() => []),
+        ]);
 
       if (!mounted) return;
 
-      const totalSummaries = signals.length + emails.length + unread.length;
-      const preferredDisplayName = getPreferredDisplayName(user);
+      const inboxCount = emails.length + unread.length;
+      const snapshot = buildInsightsSnapshot({
+        history,
+        savedItems: saved,
+        inboxCount,
+        newsPreferences,
+        quoteFactPreferences,
+        focusAreas,
+      });
+
       setDisplayName(preferredDisplayName);
       setDisplayInitials(getUserInitials(preferredDisplayName, user?.email));
-      setSummariesCount(totalSummaries);
-      setTimeSaved(toTimeSaved(totalSummaries + saved.length));
-      setStreak(Math.max(1, Math.min(30, saved.length + 2)));
-
-      const top = signals.slice(0, 3);
-      if (top.length > 0) {
-        const weight = [45, 33, 22];
-        setInterests(
-          top.map((signal, index) => ({
-            id: signal.id,
-            name: signal.title.slice(0, 28),
-            percentage: weight[index] ?? 15,
-            color: INTEREST_COLORS[index] ?? '#64748B',
-          }))
-        );
-      } else {
-        setInterests([
-          { id: 'i1', name: 'World News', percentage: 40, color: '#2196F3' },
-          { id: 'i2', name: 'Finance', percentage: 35, color: '#FF9800' },
-          { id: 'i3', name: 'Technology', percentage: 25, color: '#009688' },
-        ]);
-      }
+      setSummariesCount(snapshot.summariesCount);
+      setTimeSaved(toTimeSaved(snapshot.timeSavedMinutes));
+      setStreak(snapshot.streak);
+      setInterests(
+        buildInterestMetrics(history, newsPreferences, quoteFactPreferences, focusAreas)
+      );
+      setLevelXp(snapshot.xp);
     };
 
     load();
@@ -88,8 +192,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
     };
   }, [navigation]);
 
-  const xp = useMemo(() => Math.min(1000, summariesCount * 20 + streak * 15), [summariesCount, streak]);
-  const nextLevel = xp >= 700 ? 'Scholar' : 'Strategist';
+  const xp = useMemo(() => levelXp, [levelXp]);
+  const currentLevel = useMemo(() => getDisplayLevel(xp), [xp]);
+  const nextLevel = useMemo(() => getNextLevel(xp), [xp]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.background }]}>
@@ -100,7 +205,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
         ]}
       >
         <View style={styles.topBarPlaceholder} />
-        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>Insights</Text>
+        <Text style={[styles.topBarTitle, { color: palette.textPrimary }]}>{t('insights.title')}</Text>
         <TouchableOpacity
           style={styles.topBarButton}
           onPress={() => navigation?.navigate?.('NotificationSchedule', { context: 'app' })}
@@ -126,30 +231,32 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
           <Text style={[styles.userName, { color: palette.textPrimary }]}>{displayName}</Text>
           <View style={styles.levelBadge}>
             <Ionicons name="checkmark-circle" size={16} color={colors.white} />
-            <Text style={styles.levelBadgeText}>Explorer Level</Text>
+            <Text style={styles.levelBadgeText}>{t('insights.levelBadge')}</Text>
           </View>
         </View>
 
         <View style={styles.statCardsRow}>
           <View style={[styles.statCard, shadows.card, { backgroundColor: palette.surface }]}>
-            <Text style={[styles.statLabel, { color: palette.textMuted }]}>SUMMARIES</Text>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>{t('insights.summaries')}</Text>
             <Text style={[styles.statValue, { color: palette.textPrimary }]}>{summariesCount}</Text>
           </View>
           <View style={[styles.statCard, shadows.card, { backgroundColor: palette.surface }]}>
-            <Text style={[styles.statLabel, { color: palette.textMuted }]}>TIME SAVED</Text>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>{t('insights.timeSaved')}</Text>
             <Text style={[styles.statValue, { color: palette.textPrimary }]}>{timeSaved}</Text>
           </View>
         </View>
 
         <View style={styles.section}>
           <View style={[styles.streakCard, shadows.card, { backgroundColor: palette.surface }]}>
-            <Text style={[styles.statLabel, { color: palette.textMuted }]}>STREAK</Text>
-            <Text style={[styles.statValue, { color: palette.textPrimary }]}>{streak} days</Text>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>{t('insights.streak')}</Text>
+            <Text style={[styles.statValue, { color: palette.textPrimary }]}>
+              {streak} {t('insights.days')}
+            </Text>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Top Interests</Text>
+          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('insights.topInterests')}</Text>
           {interests.map((interest) => (
             <View key={interest.id} style={styles.interestRow}>
               <View style={[styles.interestIcon, { backgroundColor: `${interest.color}20` }]}>
@@ -157,7 +264,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
               </View>
               <View style={styles.interestInfo}>
                 <View style={styles.interestNameRow}>
-                  <Text style={[styles.interestName, { color: palette.textPrimary }]}>{interest.name}</Text>
+                  <Text style={[styles.interestName, { color: palette.textPrimary }]}>
+                    {translateUiLabel(t, interest.name)}
+                  </Text>
                   <Text style={[styles.interestPercentage, { color: interest.color }]}>
                     {interest.percentage}%
                   </Text>
@@ -180,9 +289,9 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
 
         <View style={styles.section}>
           <View style={styles.curiosityHeader}>
-            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Curiosity Progress</Text>
+            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('insights.curiosityProgress')}</Text>
             <Text style={styles.xpText}>
-              {xp} / 1000 XP
+              {t('insights.xpFormat', { xp })}
             </Text>
           </View>
           <View style={[styles.curiosityCard, shadows.card, { backgroundColor: palette.surface }]}>
@@ -193,9 +302,11 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
                   { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
                 ]}
               >
-                <Text style={styles.currentLevelText}>EXPLORER</Text>
+                <Text style={styles.currentLevelText}>{translateLevel(t, currentLevel).toUpperCase()}</Text>
               </View>
-              <Text style={[styles.nextLevelText, { color: palette.textMuted }]}>{nextLevel}</Text>
+              <Text style={[styles.nextLevelText, { color: palette.textMuted }]}>
+                {translateLevel(t, nextLevel)}
+              </Text>
             </View>
             <View style={[styles.curiosityBarBackground, { backgroundColor: palette.surfaceAlt }]}>
               <View
@@ -206,7 +317,10 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigation }) =>
               />
             </View>
             <Text style={[styles.curiosityRemainingText, { color: palette.textSecondary }]}>
-              {Math.max(0, 1000 - xp)} XP away from becoming a {nextLevel}
+              {t('insights.becomeLevel', {
+                xp: Math.max(0, 1000 - xp),
+                nextLevel: translateLevel(t, nextLevel),
+              })}
             </Text>
           </View>
         </View>

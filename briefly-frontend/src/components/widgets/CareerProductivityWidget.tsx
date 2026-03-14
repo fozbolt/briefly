@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { CareerTip } from '../../types';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateReadTimeText, translateUiLabel } from '../../utils/uiLabels';
 
 interface CareerProductivityWidgetProps {
   tip: CareerTip;
@@ -20,6 +22,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
   onOpenSource,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const handleOpenSource = () => {
     onOpenSource?.();
     if (!tip.sourceUrl) {
@@ -30,7 +33,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Career & Productivity" />
+      <SectionHeader title={t('widgets.career')} />
       <TouchableOpacity
         activeOpacity={tip.sourceUrl ? 0.85 : 1}
         onPress={handleOpenSource}
@@ -44,7 +47,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
               { backgroundColor: isDark ? palette.surfaceAlt : '#E3F2FD' },
             ]}
           >
-            <Text style={styles.proTipBadgeText}>{tip.tag}</Text>
+            <Text style={styles.proTipBadgeText}>{translateUiLabel(t, tip.tag)}</Text>
           </View>
           {onToggleSave && (
             <TouchableOpacity
@@ -63,7 +66,9 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
           )}
         </View>
         <Text style={[styles.careerTitle, { color: palette.textPrimary }]}>{tip.title}</Text>
-        <Text style={[styles.careerReadTime, { color: palette.textSecondary }]}>{tip.readTime}</Text>
+        <Text style={[styles.careerReadTime, { color: palette.textSecondary }]}>
+          {translateReadTimeText(t, tip.readTime)}
+        </Text>
         </Card>
       </TouchableOpacity>
     </View>

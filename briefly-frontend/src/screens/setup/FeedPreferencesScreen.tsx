@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   StatusBar,
@@ -14,13 +13,19 @@ import { colors, typography, spacing, borderRadius, shadows } from '../../theme'
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Card, Header, ProgressBar } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import {
   getQuoteFactPreferences,
   getNewsCategoryPreferences,
+  getSocialPulsePreferences,
   setQuoteFactPreferences,
   setNewsCategoryPreferences,
+  setSocialPulsePreferences,
   type NewsCategoryPreference,
+  type SocialPulsePreferences,
 } from '../../services/preferencesService';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface CategoryItem {
   id: string;
@@ -46,6 +51,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   navigation,
   route,
 }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const openedFromSettings = route?.params?.source === 'settings';
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -54,13 +60,18 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   const [factsPerDay, setFactsPerDay] = useState(1);
   const [hasQuoteCategories, setHasQuoteCategories] = useState(false);
   const [hasFactCategories, setHasFactCategories] = useState(false);
+  const [socialPulsePreferences, setSocialPulsePreferencesState] = useState<SocialPulsePreferences>({
+    twitterCount: 1,
+    linkedinCount: 1,
+  });
 
   useEffect(() => {
     let mounted = true;
     const loadPreferences = async () => {
-      const [saved, quoteFact] = await Promise.all([
+      const [saved, quoteFact, socialCounts] = await Promise.all([
         getNewsCategoryPreferences(),
         getQuoteFactPreferences(),
+        getSocialPulsePreferences(),
       ]);
       if (!mounted) {
         return;
@@ -81,17 +92,13 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
       setFactsPerDay(quoteFact.factsPerDay);
       setHasQuoteCategories(quoteFact.quoteCategories.length > 0);
       setHasFactCategories(quoteFact.factCategories.length > 0);
+      setSocialPulsePreferencesState(socialCounts);
     };
     loadPreferences();
     return () => {
       mounted = false;
     };
   }, []);
-
-  const totalUpdates = useMemo(
-    () => categories.reduce((total, category) => total + category.value, 0),
-    [categories]
-  );
 
   const handleSliderChange = (id: string, newValue: number) => {
     setCategories((prev) =>
@@ -132,52 +139,6 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
     handleSliderChange(id, max);
   };
 
-  const handleIncrementTotal = () => {
-    setCategories((prev) => {
-      const candidates = [...prev]
-        .map((item, index) => ({ item, index }))
-        .filter(({ item }) => item.value < item.max)
-        .sort((left, right) => {
-          if (left.item.value !== right.item.value) {
-            return left.item.value - right.item.value;
-          }
-          return right.item.max - left.item.max;
-        });
-      const target = candidates[0];
-      if (!target) {
-        return prev;
-      }
-      return prev.map((item, itemIndex) =>
-        itemIndex === target.index
-          ? { ...item, value: Math.min(item.max, item.value + 1) }
-          : item
-      );
-    });
-  };
-
-  const handleDecrementTotal = () => {
-    setCategories((prev) => {
-      const candidates = [...prev]
-        .map((item, index) => ({ item, index }))
-        .filter(({ item }) => item.value > 0)
-        .sort((left, right) => {
-          if (left.item.value !== right.item.value) {
-            return right.item.value - left.item.value;
-          }
-          return left.index - right.index;
-        });
-      const target = candidates[0];
-      if (!target) {
-        return prev;
-      }
-      return prev.map((item, itemIndex) =>
-        itemIndex === target.index
-          ? { ...item, value: Math.max(0, item.value - 1) }
-          : item
-      );
-    });
-  };
-
   const persistCategories = async () => {
     const payload: NewsCategoryPreference[] = categories.map((item) => ({
       id: item.id,
@@ -196,6 +157,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
         quotesPerDay,
         factsPerDay,
       }),
+      setSocialPulsePreferences(socialPulsePreferences),
     ]);
   };
 
@@ -223,9 +185,9 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
   const getSliderLabel = (value: number, max: number): string => {
     const ratio = value / max;
-    if (ratio <= 0.3) return 'RARELY';
-    if (ratio <= 0.7) return 'MODERATE';
-    return 'FREQUENT';
+    if (ratio <= 0.3) return t('setup.feedPreferences.rarely');
+    if (ratio <= 0.7) return t('setup.feedPreferences.moderate');
+    return t('setup.feedPreferences.frequent');
   };
 
   return (
@@ -235,9 +197,9 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
         backgroundColor={palette.surface}
       />
       <Header
-        title="Feed Preferences"
+        title={t('setup.feedPreferences.title')}
         onBack={handleBack}
-        rightText="Save"
+        rightText={t('common.save')}
         onRightPress={handleSave}
       />
       <ScrollView
@@ -249,7 +211,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           <ProgressBar
             step={2}
             totalSteps={3}
-            label="PERSONALIZATION PROGRESS"
+            label={t('setup.feedPreferences.personalizationProgress')}
           />
         )}
 
@@ -260,14 +222,13 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
             { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
           ]}
         >
-          <Text style={styles.personalizationText}>PERSONALIZATION</Text>
+          <Text style={styles.personalizationText}>{t('setup.feedPreferences.personalization')}</Text>
         </View>
 
         {/* Heading */}
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>Tailor your daily digest</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>{t('setup.feedPreferences.heading')}</Text>
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Adjust the frequency of content from your favorite categories to match
-          your reading habits.
+          {t('setup.feedPreferences.subtitle')}
         </Text>
 
         {/* Category Cards */}
@@ -280,9 +241,11 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                   style={styles.categoryImage}
                 />
                 <View style={styles.categoryInfo}>
-                  <Text style={[styles.categoryName, { color: palette.textPrimary }]}>{category.name}</Text>
+                  <Text style={[styles.categoryName, { color: palette.textPrimary }]}>
+                    {translateUiLabel(t, category.name)}
+                  </Text>
                   <Text style={[styles.categorySubtitle, { color: palette.textSecondary }]}>
-                    {category.subtitle}
+                    {translateUiLabel(t, category.subtitle)}
                   </Text>
                 </View>
                 <View style={styles.categoryControls}>
@@ -353,7 +316,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                           styles.sliderLabelActive,
                       ]}
                     >
-                      RARELY
+                      {t('setup.feedPreferences.rarely')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -370,7 +333,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                           styles.sliderLabelActive,
                       ]}
                     >
-                      MODERATE
+                      {t('setup.feedPreferences.moderate')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -384,7 +347,7 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
                           styles.sliderLabelActive,
                       ]}
                     >
-                      FREQUENT
+                      {t('setup.feedPreferences.frequent')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -393,27 +356,79 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           ))}
         </View>
 
-        {/* Total Updates Row */}
         <Card style={styles.totalCard}>
           <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>News updates per day</Text>
+            <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>
+              {t('settings.socialPulse')}
+            </Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>
+              {t('widgets.twitter')}
+            </Text>
             <View style={styles.totalControls}>
               <TouchableOpacity
                 style={[
                   styles.totalButton,
                   { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
                 ]}
-                onPress={handleDecrementTotal}
+                onPress={() =>
+                  setSocialPulsePreferencesState((prev) => ({
+                    ...prev,
+                    twitterCount: Math.max(0, prev.twitterCount - 1),
+                  }))
+                }
               >
                 <Ionicons name="remove" size={20} color={colors.primary} />
               </TouchableOpacity>
-              <Text style={styles.totalValue}>{totalUpdates}</Text>
+              <Text style={styles.totalValue}>{socialPulsePreferences.twitterCount}</Text>
               <TouchableOpacity
                 style={[
                   styles.totalButton,
                   { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
                 ]}
-                onPress={handleIncrementTotal}
+                onPress={() =>
+                  setSocialPulsePreferencesState((prev) => ({
+                    ...prev,
+                    twitterCount: Math.min(5, prev.twitterCount + 1),
+                  }))
+                }
+              >
+                <Ionicons name="add" size={20} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={[styles.totalRow, { marginTop: spacing.md }]}>
+            <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>
+              {t('widgets.linkedin')}
+            </Text>
+            <View style={styles.totalControls}>
+              <TouchableOpacity
+                style={[
+                  styles.totalButton,
+                  { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                ]}
+                onPress={() =>
+                  setSocialPulsePreferencesState((prev) => ({
+                    ...prev,
+                    linkedinCount: Math.max(0, prev.linkedinCount - 1),
+                  }))
+                }
+              >
+                <Ionicons name="remove" size={20} color={colors.primary} />
+              </TouchableOpacity>
+              <Text style={styles.totalValue}>{socialPulsePreferences.linkedinCount}</Text>
+              <TouchableOpacity
+                style={[
+                  styles.totalButton,
+                  { backgroundColor: isDark ? 'rgba(59,130,246,0.18)' : colors.primaryLight },
+                ]}
+                onPress={() =>
+                  setSocialPulsePreferencesState((prev) => ({
+                    ...prev,
+                    linkedinCount: Math.min(5, prev.linkedinCount + 1),
+                  }))
+                }
               >
                 <Ionicons name="add" size={20} color={colors.primary} />
               </TouchableOpacity>
@@ -421,17 +436,13 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
           </View>
         </Card>
 
-        {/* Note */}
-        <Text style={[styles.note, { color: palette.textSecondary }]}>
-          This is the combined total across your news categories. Quotes and
-          facts are configured separately below.
-        </Text>
-
         {(hasQuoteCategories || hasFactCategories) && (
           <Card style={styles.totalCard}>
             {hasQuoteCategories && (
               <View style={styles.totalRow}>
-                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>Quotes per day</Text>
+                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>
+                  {t('setup.feedPreferences.quotesPerDay', { defaultValue: 'Quotes per day' })}
+                </Text>
                 <View style={styles.totalControls}>
                   <TouchableOpacity
                     style={[
@@ -457,7 +468,9 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
             )}
             {hasFactCategories && (
               <View style={[styles.totalRow, hasQuoteCategories && { marginTop: spacing.md }]}>
-                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>Facts per day</Text>
+                <Text style={[styles.totalLabel, { color: palette.textPrimary }]}>
+                  {t('setup.feedPreferences.factsPerDay', { defaultValue: 'Facts per day' })}
+                </Text>
                 <View style={styles.totalControls}>
                   <TouchableOpacity
                     style={[
@@ -486,7 +499,11 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
 
         {/* Next Button */}
         <Button
-          title={openedFromSettings ? 'Save changes' : 'Next Step  \u2192'}
+          title={
+            openedFromSettings
+              ? t('common.save')
+              : t('setup.feedPreferences.nextStep')
+          }
           onPress={handleNext}
           variant="primary"
         />

@@ -1,14 +1,15 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { getLocales } from 'expo-localization';
 import en from '../locales/en.json';
 import hr from '../locales/hr.json';
 import { getLanguage, setLanguage } from '../services/preferencesService';
+import { getOrCreateDynamicLanguagePack } from '../services/languagePackService';
+import { getDeviceLocales } from '../services/deviceLocaleService';
 
-const resources = { en: { translation: en }, hr: { translation: hr } } as const;
+const STATIC_RESOURCES = { en: { translation: en }, hr: { translation: hr } } as const;
+const STATIC_LANGUAGES = Object.keys(STATIC_RESOURCES) as StaticLanguage[];
 
-export const SUPPORTED_LANGUAGES = Object.keys(resources) as SupportedLanguage[];
-export type SupportedLanguage = keyof typeof resources;
+type StaticLanguage = keyof typeof STATIC_RESOURCES;
 
 export const APP_LANGUAGE_OPTIONS = [
   'en',
@@ -33,6 +34,8 @@ export const APP_LANGUAGE_OPTIONS = [
   'zh',
 ] as const;
 export type AppLanguage = (typeof APP_LANGUAGE_OPTIONS)[number];
+export const SUPPORTED_LANGUAGES = [...APP_LANGUAGE_OPTIONS];
+export type SupportedLanguage = AppLanguage;
 
 export const LANGUAGE_LABELS: Record<AppLanguage, string> = {
   en: 'English',
@@ -69,7 +72,7 @@ function normalizeLanguageCode(language: string | null | undefined): string {
 }
 
 function getDeviceLanguage(): AppLanguage {
-  const deviceLang = normalizeLanguageCode(getLocales()[0]?.languageCode ?? 'en');
+  const deviceLang = normalizeLanguageCode(getDeviceLocales()[0]?.languageCode ?? 'en');
   return (APP_LANGUAGE_OPTIONS as readonly string[]).includes(deviceLang)
     ? (deviceLang as AppLanguage)
     : 'en';
@@ -77,24 +80,48 @@ function getDeviceLanguage(): AppLanguage {
 
 function toI18nLanguage(language: string): SupportedLanguage {
   const normalized = normalizeLanguageCode(language);
-  return SUPPORTED_LANGUAGES.includes(normalized as SupportedLanguage)
+  return APP_LANGUAGE_OPTIONS.includes(normalized as AppLanguage)
     ? (normalized as SupportedLanguage)
     : 'en';
 }
 
+function isStaticLanguage(language: string): language is StaticLanguage {
+  return STATIC_LANGUAGES.includes(language as StaticLanguage);
+}
+
+async function loadLanguageResources(
+  language: SupportedLanguage
+): Promise<Record<string, string> | null> {
+  if (isStaticLanguage(language)) {
+    return null;
+  }
+  return getOrCreateDynamicLanguagePack(language, en as Record<string, string>);
+}
+
 export async function applyLanguagePreference(language: string): Promise<void> {
-  const normalized = normalizeLanguageCode(language);
+  const normalized = toI18nLanguage(language);
   await setLanguage(normalized);
+  const dynamicPack = await loadLanguageResources(normalized);
   if (i18n.isInitialized) {
-    await i18n.changeLanguage(toI18nLanguage(normalized));
+    if (dynamicPack) {
+      i18n.addResourceBundle(normalized, 'translation', dynamicPack, true, true);
+    }
+    await i18n.changeLanguage(dynamicPack || isStaticLanguage(normalized) ? normalized : 'en');
   }
 }
 
 export async function initI18n(): Promise<void> {
   const persisted = await getLanguage();
   const preferred = persisted ?? getDeviceLanguage();
-  const normalizedPreferred = normalizeLanguageCode(preferred);
-  const lng = toI18nLanguage(normalizedPreferred);
+  const normalizedPreferred = toI18nLanguage(preferred);
+  const dynamicPack = await loadLanguageResources(normalizedPreferred);
+  const resources = dynamicPack
+    ? {
+        ...STATIC_RESOURCES,
+        [normalizedPreferred]: { translation: dynamicPack },
+      }
+    : STATIC_RESOURCES;
+  const lng = dynamicPack || isStaticLanguage(normalizedPreferred) ? normalizedPreferred : 'en';
 
   await i18n.use(initReactI18next).init({
     resources,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card } from '../common';
 import type { RandomFactItem } from '../../services/wisdomFactService';
@@ -18,6 +19,7 @@ export const RandomFactWidget: React.FC<RandomFactWidgetProps> = ({
   isItemSaved,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
   const cardGap = spacing.sm;
@@ -79,7 +81,7 @@ export const RandomFactWidget: React.FC<RandomFactWidgetProps> = ({
     <View style={styles.section}>
       <View style={styles.headerRow}>
         <Ionicons name="flask-outline" size={20} color={colors.primary} />
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Random Fact</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('widgets.randomFact')}</Text>
       </View>
       {items.length === 1 ? (
         renderCard(items[0], 0)

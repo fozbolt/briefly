@@ -86,6 +86,18 @@ const FALLBACK_NEWS_TEMPLATES: Record<
       readMinutes: 4,
     },
   ],
+  stoicism: [
+    {
+      title: 'Modern Stoic practices gain traction',
+      summary: 'Writers and practitioners are translating Stoic ideas into practical routines for focus and resilience.',
+      readMinutes: 4,
+    },
+    {
+      title: 'Marcus Aurelius lessons reappear in leadership debates',
+      summary: 'Recent essays connect Stoic self-command with decision-making under pressure.',
+      readMinutes: 3,
+    },
+  ],
 };
 const PERSONALIZED_NEWS_TIMEOUT_MS = 4500;
 

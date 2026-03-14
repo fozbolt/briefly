@@ -142,4 +142,17 @@ describe('listenService.buildListenDigest', () => {
       expect(section.status).toBe('Included');
     }
   });
+
+  it('builds Croatian narration wrappers when the selected language is hr', async () => {
+    const result = await buildListenDigest('Alex', ['Ljubljana'], 'hr');
+
+    expect(result.script).toMatch(/Dobro jutro|Dobar dan|Dobra večer/);
+    expect(result.script).toContain('Danas je');
+    expect(result.script).toContain('Vremenska prognoza.');
+    expect(result.script).toContain('Jutarnji pregled.');
+    expect(result.script).toContain('Nadolazeći zadaci.');
+    expect(result.script).toContain('Sažeci e-pošte.');
+    expect(result.script).toContain('Nepročitane poruke.');
+    expect(result.script).toContain('To je vaš današnji Briefly pregled.');
+  });
 });

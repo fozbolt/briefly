@@ -1,7 +1,10 @@
 import { mockDigestSchedule } from '../data/mockData';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
+import { getCurrentUserProfile } from './authService';
+import { getDeviceLocales } from './deviceLocaleService';
 
 const PREFERENCES_KEY = 'briefly.preferences.v1';
+const GUEST_PREFERENCES_KEY = `${PREFERENCES_KEY}:guest`;
 const preferenceListeners = new Set<(preferences: UserPreferences) => void>();
 
 export type TemperatureUnit = 'F' | 'C';
@@ -35,6 +38,11 @@ export interface QuoteFactPreferences {
   factsPerDay: number;
 }
 
+export interface SocialPulsePreferences {
+  twitterCount: number;
+  linkedinCount: number;
+}
+
 export interface WidgetLayoutPreferences {
   morningBriefing: boolean;
   dailyPulse: boolean;
@@ -66,12 +74,14 @@ export interface DigestScheduleItem {
 export interface UserPreferences {
   temperatureUnit: TemperatureUnit;
   weatherLocations: string[];
+  weatherLocationsConfigured?: boolean;
   commuteRoute: CommuteRoute | null;
   newsCategoryPreferences: NewsCategoryPreference[];
   focusAreaSelections: FocusAreaSelections;
   selectedPortfolioSymbols: string[];
   digestSchedule: DigestScheduleItem[];
   quoteFactPreferences: QuoteFactPreferences;
+  socialPulsePreferences: SocialPulsePreferences;
   widgetLayout: WidgetLayoutPreferences;
   widgetOrder: WidgetPreferenceKey[];
   appTheme: AppTheme;
@@ -94,6 +104,52 @@ const DEFAULT_WIDGET_ORDER: WidgetPreferenceKey[] = [
   'careerProductivity',
   'recommendations',
 ];
+
+const DEFAULT_CAPITAL_BY_REGION: Record<string, string> = {
+  AR: 'Buenos Aires',
+  AT: 'Vienna',
+  AU: 'Canberra',
+  BE: 'Brussels',
+  BR: 'Brasilia',
+  CA: 'Ottawa',
+  CH: 'Bern',
+  CN: 'Beijing',
+  CZ: 'Prague',
+  DE: 'Berlin',
+  DK: 'Copenhagen',
+  EG: 'Cairo',
+  ES: 'Madrid',
+  FI: 'Helsinki',
+  FR: 'Paris',
+  GB: 'London',
+  GR: 'Athens',
+  HR: 'Zagreb',
+  HU: 'Budapest',
+  ID: 'Jakarta',
+  IE: 'Dublin',
+  IN: 'New Delhi',
+  IT: 'Rome',
+  JP: 'Tokyo',
+  KR: 'Seoul',
+  MX: 'Mexico City',
+  NL: 'Amsterdam',
+  NO: 'Oslo',
+  NZ: 'Wellington',
+  PL: 'Warsaw',
+  PT: 'Lisbon',
+  RO: 'Bucharest',
+  RS: 'Belgrade',
+  RU: 'Moscow',
+  SE: 'Stockholm',
+  SG: 'Singapore',
+  SI: 'Ljubljana',
+  SK: 'Bratislava',
+  TH: 'Bangkok',
+  TR: 'Ankara',
+  UA: 'Kyiv',
+  US: 'Washington, DC',
+  ZA: 'Pretoria',
+};
 
 const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
   {
@@ -125,6 +181,16 @@ const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
     quantity: 1,
     max: 5,
     sourceSubreddits: ['science'],
+  },
+  {
+    id: 'stoicism',
+    name: 'Stoicism',
+    subtitle: 'Classical wisdom and modern practice',
+    icon: 'book-outline',
+    image: 'https://images.unsplash.com/photo-1583500178450-e59a4309b539?w=200&h=200&fit=crop',
+    quantity: 0,
+    max: 5,
+    sourceSubreddits: ['Stoicism', 'philosophy'],
   },
   {
     id: 'finance',
@@ -181,6 +247,7 @@ const DEFAULT_NEWS_CATEGORY_PREFERENCES: NewsCategoryPreference[] = [
 const DEFAULT_PREFERENCES: UserPreferences = {
   temperatureUnit: 'C',
   weatherLocations: [],
+  weatherLocationsConfigured: false,
   commuteRoute: null,
   newsCategoryPreferences: DEFAULT_NEWS_CATEGORY_PREFERENCES.map((item) => ({ ...item })),
   focusAreaSelections: {
@@ -194,6 +261,10 @@ const DEFAULT_PREFERENCES: UserPreferences = {
     factCategories: [],
     quotesPerDay: 1,
     factsPerDay: 1,
+  },
+  socialPulsePreferences: {
+    twitterCount: 1,
+    linkedinCount: 1,
   },
   widgetLayout: {
     morningBriefing: true,
@@ -227,6 +298,17 @@ function normalizeLocations(raw: unknown): string[] {
     .slice(0, 5);
 
   return unique;
+}
+
+function isLegacyDefaultWeatherLocations(locations: string[]): boolean {
+  if (locations.length !== 2) {
+    return false;
+  }
+
+  return (
+    locations[0]?.trim().toLowerCase() === 'ljubljana' &&
+    locations[1]?.trim().toLowerCase() === 'london'
+  );
 }
 
 function normalizeSymbols(raw: unknown): string[] {
@@ -333,6 +415,25 @@ function normalizeQuoteFactPreferences(raw: unknown): QuoteFactPreferences {
   };
 }
 
+function normalizeSocialPulsePreferences(raw: unknown): SocialPulsePreferences {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_PREFERENCES.socialPulsePreferences };
+  }
+
+  const candidate = raw as Partial<SocialPulsePreferences>;
+  const twitterCount = Number(candidate.twitterCount);
+  const linkedinCount = Number(candidate.linkedinCount);
+
+  return {
+    twitterCount: Number.isFinite(twitterCount)
+      ? Math.max(0, Math.min(5, Math.round(twitterCount)))
+      : DEFAULT_PREFERENCES.socialPulsePreferences.twitterCount,
+    linkedinCount: Number.isFinite(linkedinCount)
+      ? Math.max(0, Math.min(5, Math.round(linkedinCount)))
+      : DEFAULT_PREFERENCES.socialPulsePreferences.linkedinCount,
+  };
+}
+
 function normalizeWidgetLayoutPreferences(raw: unknown): WidgetLayoutPreferences {
   const defaults = DEFAULT_PREFERENCES.widgetLayout;
   if (!raw || typeof raw !== 'object') {
@@ -418,6 +519,14 @@ function normalizeLanguage(raw: unknown): string | undefined {
   return normalized || undefined;
 }
 
+function getDeviceCapitalCity(): string | null {
+  const regionCode = getDeviceLocales()[0]?.regionCode?.trim().toUpperCase();
+  if (!regionCode) {
+    return null;
+  }
+  return DEFAULT_CAPITAL_BY_REGION[regionCode] ?? null;
+}
+
 function normalizeAppTheme(raw: unknown): AppTheme {
   return raw === 'dark' || raw === 'light' ? raw : 'system';
 }
@@ -479,15 +588,27 @@ function normalizePreferences(raw: unknown): UserPreferences {
   }
 
   const parsed = raw as Partial<UserPreferences>;
+  const normalizedWeatherLocations = normalizeLocations(parsed.weatherLocations);
+  const weatherLocationsConfigured =
+    typeof parsed.weatherLocationsConfigured === 'boolean'
+      ? parsed.weatherLocationsConfigured
+      : false;
+  const weatherLocations =
+    !weatherLocationsConfigured && isLegacyDefaultWeatherLocations(normalizedWeatherLocations)
+      ? []
+      : normalizedWeatherLocations;
+
   return {
     temperatureUnit: normalizeTemperatureUnit(parsed.temperatureUnit),
-    weatherLocations: normalizeLocations(parsed.weatherLocations),
+    weatherLocations,
+    weatherLocationsConfigured,
     commuteRoute: normalizeCommuteRoute(parsed.commuteRoute),
     newsCategoryPreferences: normalizeNewsCategoryPreferences(parsed.newsCategoryPreferences),
     focusAreaSelections: normalizeFocusAreaSelections(parsed.focusAreaSelections),
     selectedPortfolioSymbols: normalizeSymbols(parsed.selectedPortfolioSymbols),
     digestSchedule: normalizeSchedule(parsed.digestSchedule),
     quoteFactPreferences: normalizeQuoteFactPreferences(parsed.quoteFactPreferences),
+    socialPulsePreferences: normalizeSocialPulsePreferences(parsed.socialPulsePreferences),
     widgetLayout: normalizeWidgetLayoutPreferences(parsed.widgetLayout),
     widgetOrder: normalizeWidgetOrder(parsed.widgetOrder),
     appTheme: normalizeAppTheme(parsed.appTheme),
@@ -496,7 +617,21 @@ function normalizePreferences(raw: unknown): UserPreferences {
 }
 
 async function writePreferences(preferences: UserPreferences): Promise<void> {
-  await storageSetItem(PREFERENCES_KEY, JSON.stringify(preferences));
+  const key = await resolvePreferencesStorageKey();
+  await storageSetItem(key, JSON.stringify(preferences));
+}
+
+function getScopedPreferencesKey(scope: string): string {
+  return `${PREFERENCES_KEY}:${scope}`;
+}
+
+async function resolvePreferencesStorageKey(): Promise<string> {
+  const currentUser = await getCurrentUserProfile().catch(() => null);
+  const scopeId = currentUser?.email?.trim().toLowerCase() || currentUser?.id?.trim();
+  if (!scopeId) {
+    return GUEST_PREFERENCES_KEY;
+  }
+  return getScopedPreferencesKey(`user:${scopeId}`);
 }
 
 function notifyPreferenceListeners(preferences: UserPreferences): void {
@@ -510,18 +645,32 @@ function notifyPreferenceListeners(preferences: UserPreferences): void {
 }
 
 export async function getUserPreferences(): Promise<UserPreferences> {
-  const raw = await storageGetItem(PREFERENCES_KEY);
+  const scopedKey = await resolvePreferencesStorageKey();
+  const raw = await storageGetItem(scopedKey);
   if (!raw) {
-    await writePreferences(DEFAULT_PREFERENCES);
+    if (scopedKey === GUEST_PREFERENCES_KEY) {
+      const legacyRaw = await storageGetItem(PREFERENCES_KEY);
+      if (legacyRaw) {
+        try {
+          const normalized = normalizePreferences(JSON.parse(legacyRaw));
+          await storageSetItem(scopedKey, JSON.stringify(normalized));
+          return normalized;
+        } catch {
+          // Fall through to defaults.
+        }
+      }
+    }
+
+    await storageSetItem(scopedKey, JSON.stringify(DEFAULT_PREFERENCES));
     return { ...DEFAULT_PREFERENCES };
   }
 
   try {
     const normalized = normalizePreferences(JSON.parse(raw));
-    await writePreferences(normalized);
+    await storageSetItem(scopedKey, JSON.stringify(normalized));
     return normalized;
   } catch {
-    await writePreferences(DEFAULT_PREFERENCES);
+    await storageSetItem(scopedKey, JSON.stringify(DEFAULT_PREFERENCES));
     return { ...DEFAULT_PREFERENCES };
   }
 }
@@ -562,8 +711,50 @@ export async function getWeatherLocations(): Promise<string[]> {
   return preferences.weatherLocations;
 }
 
+export async function ensureWeatherLocationsInitialized(): Promise<string[]> {
+  const preferences = await getUserPreferences();
+  const capitalCity = getDeviceCapitalCity();
+
+  if (
+    preferences.weatherLocationsConfigured &&
+    preferences.weatherLocations.length === 1 &&
+    preferences.weatherLocations[0] === 'Ljubljana' &&
+    capitalCity &&
+    capitalCity !== 'Ljubljana'
+  ) {
+    const migrated = normalizePreferences({
+      ...preferences,
+      weatherLocations: [capitalCity],
+      weatherLocationsConfigured: true,
+    });
+    await writePreferences(migrated);
+    notifyPreferenceListeners(migrated);
+    return migrated.weatherLocations;
+  }
+
+  if (preferences.weatherLocations.length > 0 || preferences.weatherLocationsConfigured) {
+    return preferences.weatherLocations;
+  }
+
+  if (!capitalCity) {
+    return preferences.weatherLocations;
+  }
+
+  const next = normalizePreferences({
+    ...preferences,
+    weatherLocations: [capitalCity],
+    weatherLocationsConfigured: true,
+  });
+  await writePreferences(next);
+  notifyPreferenceListeners(next);
+  return next.weatherLocations;
+}
+
 export async function setWeatherLocations(locations: string[]): Promise<UserPreferences> {
-  return updateUserPreferences({ weatherLocations: locations });
+  return updateUserPreferences({
+    weatherLocations: locations,
+    weatherLocationsConfigured: true,
+  });
 }
 
 export async function getCommuteRoute(): Promise<CommuteRoute | null> {
@@ -630,6 +821,19 @@ export async function setQuoteFactPreferences(
   value: QuoteFactPreferences
 ): Promise<UserPreferences> {
   return updateUserPreferences({ quoteFactPreferences: normalizeQuoteFactPreferences(value) });
+}
+
+export async function getSocialPulsePreferences(): Promise<SocialPulsePreferences> {
+  const preferences = await getUserPreferences();
+  return preferences.socialPulsePreferences;
+}
+
+export async function setSocialPulsePreferences(
+  value: SocialPulsePreferences
+): Promise<UserPreferences> {
+  return updateUserPreferences({
+    socialPulsePreferences: normalizeSocialPulsePreferences(value),
+  });
 }
 
 export async function getWidgetLayoutPreferences(): Promise<WidgetLayoutPreferences> {
@@ -727,4 +931,9 @@ export async function setLanguage(lang: string): Promise<UserPreferences> {
 
 export async function clearUserPreferencesForTests(): Promise<void> {
   await storageRemoveItem(PREFERENCES_KEY);
+  await storageRemoveItem(GUEST_PREFERENCES_KEY);
+  const scopedKey = await resolvePreferencesStorageKey().catch(() => null);
+  if (scopedKey) {
+    await storageRemoveItem(scopedKey);
+  }
 }

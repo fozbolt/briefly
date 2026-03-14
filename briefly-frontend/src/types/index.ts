@@ -17,6 +17,7 @@ export interface Task {
   time: string;
   done: boolean;
   dueAt?: string;
+  source?: 'calendar' | 'reminder' | 'backend';
 }
 
 export interface Email {
@@ -63,14 +64,18 @@ export interface CareerTip {
 }
 
 export interface SocialPost {
+  id: string;
   text: string;
   author: string;
   time: string;
+  url?: string;
 }
 
 export interface SocialPulse {
   twitter: SocialPost;
   linkedin: SocialPost;
+  twitterItems?: SocialPost[];
+  linkedinItems?: SocialPost[];
 }
 
 export interface UnreadMessage {

@@ -44,6 +44,15 @@ interface MarketSnapshotCacheEntry {
   snapshot: MarketSnapshot;
 }
 
+function toPercentLabel(value: number): string {
+  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+}
+
+function parsePercentValue(value: string): number | null {
+  const parsed = Number(value.replace(/[^0-9+-.]/g, ''));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function mapQuoteType(quoteType?: string): string {
   switch (quoteType) {
     case 'EQUITY':
@@ -125,7 +134,8 @@ const FALLBACK_SNAPSHOT: MarketSnapshot = {
 
 async function fetchViaBackend(symbols: string[]): Promise<MarketSnapshot> {
   const params = symbols.length > 0 ? `?symbols=${symbols.join(',')}` : '';
-  return fetchJson<MarketSnapshot>(`${API_BASE_URL}/finance/portfolio${params}`);
+  const snapshot = await fetchJson<MarketSnapshot>(`${API_BASE_URL}/finance/portfolio${params}`);
+  return normalizeSnapshot(snapshot);
 }
 
 async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
@@ -163,9 +173,28 @@ async function fetchViaYahoo(symbols: string[]): Promise<MarketSnapshot> {
   const avgChange = rows.length ? totalChange / rows.length : 0;
 
   return {
-    total: `Your assets averaged ${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(2)}% today`,
-    change: `${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(2)}%`,
+    total: `Your assets averaged ${toPercentLabel(avgChange)} today`,
+    change: toPercentLabel(avgChange),
     stocks: rows.slice(0, 6),
+  };
+}
+
+function normalizeSnapshot(snapshot: MarketSnapshot): MarketSnapshot {
+  const rowChanges = snapshot.stocks
+    .map((stock) => parsePercentValue(stock.change))
+    .filter((value): value is number => value !== null);
+
+  const derivedAverage =
+    rowChanges.length > 0
+      ? rowChanges.reduce((sum, value) => sum + value, 0) / rowChanges.length
+      : null;
+  const snapshotChange = parsePercentValue(snapshot.change);
+  const finalChange = snapshotChange ?? derivedAverage ?? 0;
+
+  return {
+    total: `Your assets averaged ${toPercentLabel(finalChange)} today`,
+    change: toPercentLabel(finalChange),
+    stocks: snapshot.stocks,
   };
 }
 

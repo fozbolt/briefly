@@ -1,16 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Task } from '../../types';
 import { getExpandableListState } from '../../utils/expandableList';
+import { translateExpandableAction } from '../../utils/uiLabels';
 
 interface UpcomingTasksWidgetProps {
   tasks: Task[];
+  onOpenTask?: (task: Task) => void;
 }
 
-export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({ tasks }) => {
+export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({
+  tasks,
+  onOpenTask,
+}) => {
+  const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { visibleItems, actionText } = getExpandableListState(tasks, expanded);
 
@@ -20,22 +27,48 @@ export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({ tasks 
     }
   }, [tasks.length, expanded]);
 
+  if (tasks.length === 0) {
+    return null;
+  }
+
+  const formatTaskDate = (dueAt?: string): string | null => {
+    if (!dueAt) {
+      return null;
+    }
+    const date = new Date(dueAt);
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+    return date.toLocaleDateString(i18n.language || undefined, {
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+
   return (
     <View style={styles.section}>
       <SectionHeader
-        title="Upcoming Tasks"
-        actionText={actionText}
+        title={t('widgets.upcomingTasks')}
+        actionText={translateExpandableAction(t, actionText)}
         onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       <Card>
         {visibleItems.map((task, index) => (
-          <View
+          <TouchableOpacity
             key={task.id}
+            activeOpacity={onOpenTask ? 0.75 : 1}
+            disabled={!onOpenTask}
+            onPress={() => onOpenTask?.(task)}
             style={[styles.taskRow, index < visibleItems.length - 1 && styles.taskBorder]}
           >
             <View style={styles.taskTimeContainer}>
               {task.time ? (
-                <Text style={styles.taskTime}>{task.time}</Text>
+                <>
+                  <Text style={styles.taskTime}>{task.time}</Text>
+                  {formatTaskDate(task.dueAt) ? (
+                    <Text style={styles.taskDate}>{formatTaskDate(task.dueAt)}</Text>
+                  ) : null}
+                </>
               ) : (
                 <Ionicons name="ellipse-outline" size={18} color={colors.textMuted} />
               )}
@@ -44,7 +77,10 @@ export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({ tasks 
               <Text style={styles.taskTitle}>{task.title}</Text>
               <Text style={styles.taskSubtitle}>{task.subtitle}</Text>
             </View>
-          </View>
+            {onOpenTask ? (
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            ) : null}
+          </TouchableOpacity>
         ))}
       </Card>
     </View>
@@ -74,6 +110,11 @@ const styles = StyleSheet.create({
     ...typography.bodyM,
     fontWeight: '600',
     color: colors.primary,
+  },
+  taskDate: {
+    ...typography.caption,
+    color: colors.textMuted,
+    marginTop: 2,
   },
   taskInfo: {
     flex: 1,

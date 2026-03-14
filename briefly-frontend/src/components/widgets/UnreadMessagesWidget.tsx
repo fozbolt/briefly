@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { UnreadMessage } from '../../types';
 import { getExpandableListState } from '../../utils/expandableList';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateExpandableAction, translateRelativeTimeText, translateUiLabel } from '../../utils/uiLabels';
 
 interface UnreadMessagesWidgetProps {
   messages: UnreadMessage[];
@@ -20,6 +22,7 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
   messages,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { visibleItems, actionText } = getExpandableListState(messages, expanded);
 
@@ -32,16 +35,14 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
   return (
     <View style={styles.section}>
       <SectionHeader
-        title="Unread Messages"
-        actionText={actionText}
+        title={t('widgets.unreadMessages')}
+        actionText={translateExpandableAction(t, actionText)}
         onAction={actionText ? () => setExpanded((prev) => !prev) : undefined}
       />
       {messages.length === 0 ? (
         <Card style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>No unread messages</Text>
-          <Text style={styles.emptySubtitle}>
-            Connect Slack or Messenger in Integrations to populate this section.
-          </Text>
+          <Text style={styles.emptyTitle}>{t('widgets.noMessages')}</Text>
+          <Text style={styles.emptySubtitle}>{t('widgets.connectSlack')}</Text>
         </Card>
       ) : (
         visibleItems.map((message) => (
@@ -61,7 +62,9 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
                   />
                 </View>
                 <View>
-                  <Text style={[styles.platformText, { color: palette.textMuted }]}>{message.platform}</Text>
+                  <Text style={[styles.platformText, { color: palette.textMuted }]}>
+                    {translateUiLabel(t, message.platform)}
+                  </Text>
                   <Text style={[styles.senderText, { color: palette.textPrimary }]}>{message.sender}</Text>
                 </View>
               </View>
@@ -77,7 +80,9 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
                 >
                   <Text style={styles.countText}>{message.unreadCount}</Text>
                 </View>
-                <Text style={[styles.timeText, { color: palette.textMuted }]}>{message.time}</Text>
+                <Text style={[styles.timeText, { color: palette.textMuted }]}>
+                  {translateRelativeTimeText(t, message.time)}
+                </Text>
               </View>
             </View>
             <Text style={[styles.previewText, { color: palette.textSecondary }]} numberOfLines={2}>

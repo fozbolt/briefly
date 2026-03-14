@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing } from '../../theme';
 import { Card } from '../common';
 import type { WisdomQuote } from '../../services/wisdomFactService';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateUiLabel } from '../../utils/uiLabels';
 
 interface DailyWisdomWidgetProps {
   wisdomItems: WisdomQuote[];
@@ -18,6 +20,7 @@ export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = ({
   isItemSaved,
 }) => {
   const { isDark, palette } = useAppPalette();
+  const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
   const cardGap = spacing.sm;
@@ -55,7 +58,9 @@ export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = ({
         <Text style={[styles.quote, { color: palette.textPrimary }]}>{wisdom.quote}</Text>
         <View style={styles.metaRow}>
           <Text style={styles.author}>{wisdom.author.toUpperCase()}</Text>
-          <Text style={[styles.category, { color: palette.textMuted }]}>{wisdom.category.toUpperCase()}</Text>
+          <Text style={[styles.category, { color: palette.textMuted }]}>
+            {translateUiLabel(t, wisdom.category).toUpperCase()}
+          </Text>
         </View>
       </Card>
     </View>
@@ -65,7 +70,7 @@ export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = ({
     <View style={styles.section}>
       <View style={styles.headerRow}>
         <Ionicons name="book-outline" size={20} color={colors.primary} />
-        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Daily Wisdom</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{t('widgets.dailyWisdom')}</Text>
       </View>
       {items.length === 1 ? (
         renderCard(items[0], 0)

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Portfolio } from '../../types';
@@ -18,6 +19,7 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
   saved = false,
 }) => {
   const { palette } = useAppPalette();
+  const { t } = useTranslation();
   const totalColor =
     portfolio.change.startsWith('-')
       ? colors.error
@@ -28,7 +30,7 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <SectionHeader title="Finance & Economy" />
+        <SectionHeader title={t('finance.sectionTitle')} />
         {onToggleSave && (
           <TouchableOpacity onPress={onToggleSave} style={styles.saveButton}>
             <Ionicons
@@ -40,7 +42,9 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
         )}
       </View>
       <Card>
-        <Text style={[styles.portfolioLabel, { color: palette.textMuted }]}>TRACKED ASSETS</Text>
+        <Text style={[styles.portfolioLabel, { color: palette.textMuted }]}>
+          {t('finance.trackedAssets')}
+        </Text>
         <Text style={[styles.portfolioTotal, { color: totalColor }]}>{portfolio.total}</Text>
         <View style={[styles.stockDivider, { backgroundColor: palette.divider }]} />
         {portfolio.stocks.map((stock, index) => (

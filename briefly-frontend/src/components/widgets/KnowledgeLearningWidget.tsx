@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { Card, SectionHeader } from '../common';
 import type { Book } from '../../types';
 import { useAppPalette } from '../../theme/useAppPalette';
+import { translateReadTimeText } from '../../utils/uiLabels';
 
 interface KnowledgeLearningWidgetProps {
   book: Book;
@@ -20,6 +22,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
   onOpenSource,
 }) => {
   const { palette } = useAppPalette();
+  const { t } = useTranslation();
   const handleOpenSource = () => {
     onOpenSource?.();
     if (!book.sourceUrl) {
@@ -30,7 +33,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Knowledge & Learning" />
+      <SectionHeader title={t('widgets.knowledge')} />
       <TouchableOpacity
         activeOpacity={book.sourceUrl ? 0.85 : 1}
         onPress={handleOpenSource}
@@ -38,7 +41,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
       >
         <Card>
         <View style={styles.headerRow}>
-          <Text style={styles.bookRecLabel}>BOOK REC</Text>
+          <Text style={styles.bookRecLabel}>{t('widgets.bookRec')}</Text>
           {onToggleSave && (
             <TouchableOpacity
               onPress={(event) => {
@@ -62,7 +65,9 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
           />
           <View style={styles.bookInfo}>
             <Text style={[styles.bookTitle, { color: palette.textPrimary }]}>{book.title}</Text>
-            <Text style={[styles.bookReadTime, { color: palette.textSecondary }]}>{book.readTime}</Text>
+            <Text style={[styles.bookReadTime, { color: palette.textSecondary }]}>
+              {translateReadTimeText(t, book.readTime)}
+            </Text>
           </View>
         </View>
         </Card>

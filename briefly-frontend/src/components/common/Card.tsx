@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { colors, borderRadius, shadows, spacing } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 

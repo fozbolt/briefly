@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.fozbolt.briefly",
+      "bundleIdentifier": "com.filipozbolt.briefly.dev",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -28,7 +28,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.fozbolt.briefly"
+      "package": "com.filipozbolt.briefly.dev"
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -1,6 +1,10 @@
 import type { Email, UnreadMessage } from '../types';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
-import { getProviderCredentials } from './integrationCredentialsService';
+import {
+  getProviderCredentials,
+  type ProviderCredentials,
+} from './integrationCredentialsService';
+import { getPublicAppConfig, type PublicAppConfig } from './appConfigService';
 import {
   secureStoreGetItem,
   secureStoreRemoveItem,
@@ -43,6 +47,13 @@ type VolatileTokenState = Record<
 
 const SENSITIVE_METADATA_KEYS = ['pageAccessToken'] as const;
 const INTEGRATION_FETCH_TIMEOUT_MS = 5000;
+const EMPTY_PUBLIC_APP_CONFIG: PublicAppConfig = {
+  oauth: {},
+  traffic: {
+    provider: 'fallback' as const,
+    liveTrafficEnabled: false,
+  },
+};
 
 interface GmailListResponse {
   messages?: Array<{ id?: string }>;
@@ -432,13 +443,72 @@ function getEnv(name: string): string | undefined {
   return value || undefined;
 }
 
+async function getResolvedProviderCredentials(
+  provider: IntegrationProvider,
+): Promise<ProviderCredentials> {
+  const [credentials, publicConfig] = await Promise.all([
+    getProviderCredentials(provider),
+    getPublicAppConfig().catch(() => EMPTY_PUBLIC_APP_CONFIG),
+  ]);
+
+  if (provider === 'gmail') {
+    return {
+      ...credentials,
+      googleClientId:
+        credentials.googleClientId ??
+        getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID') ??
+        publicConfig.oauth.googleClientId,
+    };
+  }
+
+  if (provider === 'outlook') {
+    return {
+      ...credentials,
+      microsoftClientId:
+        credentials.microsoftClientId ??
+        getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID') ??
+        publicConfig.oauth.microsoftClientId,
+      microsoftTenantId:
+        credentials.microsoftTenantId ??
+        getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ??
+        publicConfig.oauth.microsoftTenantId,
+    };
+  }
+
+  if (provider === 'slack') {
+    return {
+      ...credentials,
+      slackClientId:
+        credentials.slackClientId ??
+        getEnv('EXPO_PUBLIC_SLACK_CLIENT_ID') ??
+        publicConfig.oauth.slackClientId,
+      slackScopes:
+        credentials.slackScopes ??
+        getEnv('EXPO_PUBLIC_SLACK_SCOPES') ??
+        publicConfig.oauth.slackScopes,
+    };
+  }
+
+  return {
+    ...credentials,
+    facebookAppId:
+      credentials.facebookAppId ??
+      getEnv('EXPO_PUBLIC_FACEBOOK_APP_ID') ??
+      publicConfig.oauth.facebookAppId,
+    facebookScopes:
+      credentials.facebookScopes ??
+      getEnv('EXPO_PUBLIC_FACEBOOK_SCOPES') ??
+      publicConfig.oauth.facebookScopes,
+  };
+}
+
 export async function getProviderSetupStatus(
   provider: IntegrationProvider
 ): Promise<ProviderSetupStatus> {
-  const credentials = await getProviderCredentials(provider);
+  const credentials = await getResolvedProviderCredentials(provider);
 
   if (provider === 'gmail') {
-    const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+    const clientId = credentials.googleClientId;
     const missing = nonEmpty(clientId) ? [] : ['Google OAuth Client ID'];
     return {
       provider,
@@ -450,7 +520,7 @@ export async function getProviderSetupStatus(
   }
 
   if (provider === 'outlook') {
-    const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
+    const clientId = credentials.microsoftClientId;
     const missing = nonEmpty(clientId) ? [] : ['Microsoft OAuth Client ID'];
     return {
       provider,
@@ -472,7 +542,7 @@ export async function getProviderSetupStatus(
         hint: 'Using direct Slack token mode.',
       };
     }
-    const clientId = credentials.slackClientId ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_ID');
+    const clientId = credentials.slackClientId;
     const clientSecret = credentials.slackClientSecret ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_SECRET');
     const missing = [
       !nonEmpty(clientId) ? 'Slack Client ID' : null,
@@ -499,7 +569,7 @@ export async function getProviderSetupStatus(
     };
   }
 
-  const appId = credentials.facebookAppId ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_ID');
+  const appId = credentials.facebookAppId;
   const appSecret = credentials.facebookAppSecret ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_SECRET');
   const missing = [
     !nonEmpty(appId) ? 'Facebook App ID' : null,
@@ -624,8 +694,8 @@ interface TokenRefreshResponse {
 
 async function refreshGoogleAccessToken(connection: IntegrationConnection): Promise<IntegrationConnection> {
   const refreshToken = connection.refreshToken;
-  const credentials = await getProviderCredentials('gmail');
-  const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+  const credentials = await getResolvedProviderCredentials('gmail');
+  const clientId = credentials.googleClientId;
   if (!clientId || !refreshToken) {
     throw new Error('Google refresh requires a client ID and refresh token.');
   }
@@ -661,9 +731,9 @@ async function refreshGoogleAccessToken(connection: IntegrationConnection): Prom
 
 async function refreshMicrosoftAccessToken(connection: IntegrationConnection): Promise<IntegrationConnection> {
   const refreshToken = connection.refreshToken;
-  const credentials = await getProviderCredentials('outlook');
-  const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
-  const tenantId = credentials.microsoftTenantId ?? getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ?? 'common';
+  const credentials = await getResolvedProviderCredentials('outlook');
+  const clientId = credentials.microsoftClientId;
+  const tenantId = credentials.microsoftTenantId ?? 'common';
   if (!clientId || !refreshToken) {
     throw new Error('Microsoft refresh requires a client ID and refresh token.');
   }
@@ -875,9 +945,6 @@ async function fetchMessengerUnreadMessages(
 export async function fetchConnectedEmails(maxResults = 6): Promise<Email[]> {
   const state = await readState();
   const jobs: Array<Promise<Email[]>> = [];
-  const hasConnectedProvider =
-    Boolean(state.gmail.connected && state.gmail.accessToken) ||
-    Boolean(state.outlook.connected && state.outlook.accessToken);
 
   if (state.gmail.connected) {
     jobs.push(fetchGmailEmails(state.gmail, maxResults).catch(() => []));
@@ -890,34 +957,12 @@ export async function fetchConnectedEmails(maxResults = 6): Promise<Email[]> {
   if (flattened.length > 0) {
     return flattened.slice(0, maxResults);
   }
-  if (hasConnectedProvider) {
-    return [];
-  }
-
-  return [
-    {
-      id: 'demo-email-1',
-      title: 'Welcome to Smart Email Summaries',
-      sender: 'Briefly',
-      time: 'now',
-      preview: 'Connect Gmail or Outlook to replace this demo card with your real unread emails.',
-    },
-    {
-      id: 'demo-email-2',
-      title: 'Integration Status',
-      sender: 'System',
-      time: 'now',
-      preview: 'OAuth setup is ready. Once connected, this section auto-loads your unread messages.',
-    },
-  ].slice(0, maxResults);
+  return [];
 }
 
 export async function fetchUnreadMessages(maxResults = 6): Promise<UnreadMessage[]> {
   const state = await readState();
   const jobs: Array<Promise<UnreadMessage[]>> = [];
-  const hasConnectedProvider =
-    Boolean(state.slack.connected && state.slack.accessToken) ||
-    Boolean(state.messenger.connected && state.messenger.accessToken);
 
   if (state.slack.connected && state.slack.accessToken) {
     jobs.push(fetchSlackUnreadMessages(state.slack.accessToken, maxResults).catch(() => []));
@@ -930,30 +975,7 @@ export async function fetchUnreadMessages(maxResults = 6): Promise<UnreadMessage
   if (flattened.length > 0) {
     return flattened.slice(0, maxResults);
   }
-  if (hasConnectedProvider) {
-    return [];
-  }
-
-  const demoMessages: UnreadMessage[] = [
-    {
-      id: 'demo-unread-1',
-      platform: 'Slack',
-      sender: '#briefly-updates',
-      preview: 'Connect Slack to load your unread channels and direct messages.',
-      time: 'now',
-      unreadCount: 1,
-    },
-    {
-      id: 'demo-unread-2',
-      platform: 'Messenger',
-      sender: 'Page Messenger Inbox',
-      preview: 'Connect a Facebook Page Messenger inbox to show unread conversations here.',
-      time: 'now',
-      unreadCount: 1,
-    },
-  ];
-
-  return demoMessages.slice(0, maxResults);
+  return [];
 }
 
 function expiresAtFromNow(expiresIn?: number): string | undefined {
@@ -964,8 +986,8 @@ function expiresAtFromNow(expiresIn?: number): string | undefined {
 }
 
 async function connectGoogleGmail(): Promise<IntegrationConnection> {
-  const credentials = await getProviderCredentials('gmail');
-  const clientId = credentials.googleClientId ?? getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID');
+  const credentials = await getResolvedProviderCredentials('gmail');
+  const clientId = credentials.googleClientId;
   if (!clientId) {
     throw new Error('Google OAuth Client ID is missing. Open setup and enter it first.');
   }
@@ -1031,8 +1053,8 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
 }
 
 async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
-  const credentials = await getProviderCredentials('outlook');
-  const clientId = credentials.microsoftClientId ?? getEnv('EXPO_PUBLIC_MICROSOFT_OAUTH_CLIENT_ID');
+  const credentials = await getResolvedProviderCredentials('outlook');
+  const clientId = credentials.microsoftClientId;
   if (!clientId) {
     throw new Error('Microsoft OAuth Client ID is missing. Open setup and enter it first.');
   }
@@ -1042,9 +1064,7 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
   WebBrowser.maybeCompleteAuthSession();
 
   const tenantId =
-    credentials.microsoftTenantId ??
-    getEnv('EXPO_PUBLIC_MICROSOFT_TENANT_ID') ??
-    'common';
+    credentials.microsoftTenantId ?? 'common';
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
   const discovery = {
     authorizationEndpoint: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize`,
@@ -1103,8 +1123,8 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
 }
 
 async function connectSlack(): Promise<IntegrationConnection> {
-  const credentials = await getProviderCredentials('slack');
-  const clientId = credentials.slackClientId ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_ID');
+  const credentials = await getResolvedProviderCredentials('slack');
+  const clientId = credentials.slackClientId;
   const clientSecret = credentials.slackClientSecret ?? getEnv('EXPO_PUBLIC_SLACK_CLIENT_SECRET');
   const presetToken = credentials.slackUserToken ?? getEnv('EXPO_PUBLIC_SLACK_USER_TOKEN');
 
@@ -1128,7 +1148,6 @@ async function connectSlack(): Promise<IntegrationConnection> {
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
     credentials.slackScopes ||
-    getEnv('EXPO_PUBLIC_SLACK_SCOPES') ||
     'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history';
   const oauthState = createOAuthState();
 
@@ -1191,8 +1210,8 @@ async function connectSlack(): Promise<IntegrationConnection> {
 }
 
 async function connectMessenger(): Promise<IntegrationConnection> {
-  const credentials = await getProviderCredentials('messenger');
-  const clientId = credentials.facebookAppId ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_ID');
+  const credentials = await getResolvedProviderCredentials('messenger');
+  const clientId = credentials.facebookAppId;
   const clientSecret = credentials.facebookAppSecret ?? getEnv('EXPO_PUBLIC_FACEBOOK_APP_SECRET');
   const presetToken = credentials.messengerPageToken ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_TOKEN');
   const presetPageId = credentials.messengerPageId ?? getEnv('EXPO_PUBLIC_MESSENGER_PAGE_ID');
@@ -1222,7 +1241,6 @@ async function connectMessenger(): Promise<IntegrationConnection> {
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
     credentials.facebookScopes ||
-    getEnv('EXPO_PUBLIC_FACEBOOK_SCOPES') ||
     'pages_show_list,pages_read_engagement,pages_messaging';
   const oauthState = createOAuthState();
 

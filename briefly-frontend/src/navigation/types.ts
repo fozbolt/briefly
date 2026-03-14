@@ -7,7 +7,7 @@ export type RootStackParamList = {
   // Onboarding (pre-registration)
   InterestsDiscovery: { source?: 'settings' | 'onboarding' } | undefined;
   QuotesFactsSetup: undefined;
-  Integrations: undefined;
+  Integrations: { source?: 'settings' | 'onboarding' } | undefined;
   MarketPortfolio: undefined;
   PersonalizeGrowth: undefined;
 
@@ -16,7 +16,6 @@ export type RootStackParamList = {
   NotificationSchedule: { context?: 'setup' | 'app' } | undefined;
   FeedPreferences: { source?: 'settings' | 'setup' } | undefined;
   UtilitySocial: undefined;
-  GoogleOAuth: undefined;
   SetupComplete: undefined;
 
   // Main app
@@ -38,7 +37,7 @@ export type OnboardingStackParamList = {
   QuotesFactsSetup: undefined;
   MarketPortfolio: undefined;
   PersonalizeGrowth: undefined;
-  Integrations: undefined;
+  Integrations: { source?: 'settings' | 'onboarding' } | undefined;
   Registration: undefined;
 };
 
@@ -46,6 +45,5 @@ export type SetupStackParamList = {
   NotificationSchedule: { context?: 'setup' | 'app' } | undefined;
   FeedPreferences: { source?: 'settings' | 'setup' } | undefined;
   UtilitySocial: undefined;
-  GoogleOAuth: undefined;
   SetupComplete: undefined;
 };

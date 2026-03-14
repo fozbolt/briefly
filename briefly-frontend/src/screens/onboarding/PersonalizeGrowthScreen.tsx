@@ -4,14 +4,16 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, CircleSelect } from '../../components/common';
 import { focusSections } from '../../data/onboardingData';
+import { translateUiLabel } from '../../utils/uiLabels';
 import {
   getFocusAreaSelections,
   setFocusAreaSelections,
@@ -22,6 +24,7 @@ interface PersonalizeGrowthScreenProps {
 }
 
 export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = ({ navigation }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>([]);
   const [selectedSubcategoryIds, setSelectedSubcategoryIds] = useState<string[]>([]);
@@ -87,7 +90,9 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={palette.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>Personalize Your Growth</Text>
+        <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>
+          {t('onboarding.personalize.headerTitle')}
+        </Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -97,33 +102,37 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.onboardingProgressRow}>
-          <Text style={styles.onboardingProgressLabel}>Onboarding Progress</Text>
-          <Text style={styles.onboardingProgressValue}>5 of 6</Text>
+          <Text style={styles.onboardingProgressLabel}>{t('onboarding.market.onboardingProgress')}</Text>
+          <Text style={styles.onboardingProgressValue}>{t('onboarding.personalize.progressValue')}</Text>
         </View>
 
         <ProgressBar
           step={5}
           totalSteps={6}
-          label="Step 5: Personalize Growth"
+          label={t('onboarding.personalize.step')}
         />
 
-        <Text style={[styles.heading, { color: palette.textPrimary }]}>Choose your focus areas</Text>
+        <Text style={[styles.heading, { color: palette.textPrimary }]}>
+          {t('onboarding.personalize.heading')}
+        </Text>
         <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-          Pick categories first, then narrow down with subcategories for better personalization.
+          {t('onboarding.personalize.subtitle')}
         </Text>
 
         {focusSections.map((section) => (
           <View key={section.id} style={styles.sectionBlock}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name={section.icon as any} size={20} color={colors.primary} />
-              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>{section.title}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+                {translateUiLabel(t, section.title)}
+              </Text>
             </View>
 
             <View style={styles.circleGrid}>
               {section.areas.map((item) => (
                 <CircleSelect
                   key={item.id}
-                  label={item.name}
+                  label={translateUiLabel(t, item.name)}
                   imageUrl={item.image}
                   selected={selectedAreaIds.includes(item.id)}
                   onPress={() => handleAreaToggle(item.id)}
@@ -141,7 +150,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
             ]}
           >
             <Text style={[styles.subcategoryHeading, { color: palette.textPrimary }]}>
-              Narrow scope: {activeArea.name}
+              {t('onboarding.personalize.narrowScope')}: {translateUiLabel(t, activeArea.name)}
             </Text>
             <View style={styles.subcategoryWrap}>
               {activeArea.subcategories.map((subcategory) => {
@@ -172,7 +181,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
                         selected && styles.subcategoryChipTextSelected,
                       ]}
                     >
-                      {subcategory.name}
+                      {translateUiLabel(t, subcategory.name)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -189,7 +198,7 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
         ]}
       >
         <Button
-          title="Continue to Registration >"
+          title={t('onboarding.personalize.continueToRegistration')}
           onPress={handleContinue}
           variant="primary"
         />

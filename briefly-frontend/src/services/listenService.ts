@@ -1,4 +1,3 @@
-import { fetchJson } from './http';
 import {
   fetchDigestSignals,
   fetchRecommendations,
@@ -9,8 +8,7 @@ import { fetchAggregatedWeather } from './weatherService';
 import { fetchConnectedEmails, fetchUnreadMessages } from './integrationService';
 import { fetchUpcomingTasks } from './taskService';
 import { fetchMorningBriefingData } from './morningBriefingService';
-
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+import i18n from '../i18n';
 
 export interface ListenSection {
   id: string;
@@ -27,6 +25,112 @@ export interface ListenDigestPayload {
   generatedAtLabel: string;
 }
 
+interface ListenCopy {
+  morning: string;
+  afternoon: string;
+  evening: string;
+  todayIs: string;
+  weatherDisabled: string;
+  weatherLabel: string;
+  briefingLabel: string;
+  tasksLabel: string;
+  emailsLabel: string;
+  unreadLabel: string;
+  signalsLabel: string;
+  marketLabel: string;
+  socialLabel: string;
+  recommendationsLabel: string;
+  ending: string;
+  noTasks: string;
+  noEmails: string;
+  noUnread: string;
+  financeLead: string;
+  inLocation: (location: string, temp: number, unit: string, condition: string, description: string) => string;
+  fromSender: (sender: string) => string;
+}
+
+const FALLBACK_LISTEN_COPY = {
+  en: {
+    morning: 'Good morning',
+    afternoon: 'Good afternoon',
+    evening: 'Good evening',
+    todayIs: 'Today is',
+    weatherDisabled: 'Weather updates are off until you add a location in Daily Pulse.',
+    weatherLabel: 'Weather update.',
+    briefingLabel: 'Morning briefing.',
+    tasksLabel: 'Upcoming tasks.',
+    emailsLabel: 'Email summaries.',
+    unreadLabel: 'Unread messages.',
+    signalsLabel: 'Top signals.',
+    marketLabel: 'Finance update.',
+    socialLabel: 'Social apps.',
+    recommendationsLabel: 'Recommended for you.',
+    ending: 'That concludes your daily Briefly digest. Have a productive day!',
+    noTasks: 'You have no upcoming calendar or reminder items.',
+    noEmails: 'There are no connected unread email summaries right now.',
+    noUnread: 'There are no unread Slack or Messenger conversations to report.',
+    financeLead: 'Portfolio total',
+    overallChange: 'overall change',
+    sectionGreetingWeather: 'Greeting & Weather',
+    sectionBriefingTasks: 'Briefing & Tasks',
+    sectionSignalsMarket: 'Signals & Markets',
+    sectionRecommendations: 'Recommendations',
+    included: 'Included',
+  },
+  hr: {
+    morning: 'Dobro jutro',
+    afternoon: 'Dobar dan',
+    evening: 'Dobra večer',
+    todayIs: 'Danas je',
+    weatherDisabled: 'Vremenske informacije su isključene dok ne dodate lokaciju u Dnevni puls.',
+    weatherLabel: 'Vremenska prognoza.',
+    briefingLabel: 'Jutarnji pregled.',
+    tasksLabel: 'Nadolazeći zadaci.',
+    emailsLabel: 'Sažeci e-pošte.',
+    unreadLabel: 'Nepročitane poruke.',
+    signalsLabel: 'Glavni signali.',
+    marketLabel: 'Pregled tržišta.',
+    socialLabel: 'Društvene aplikacije.',
+    recommendationsLabel: 'Preporučeno za vas.',
+    ending: 'To je vaš današnji Briefly pregled.',
+    noTasks: 'Nemate nadolazećih kalendarskih događaja ni podsjetnika.',
+    noEmails: 'Trenutno nema nepročitanih sažetaka e-pošte s povezanih računa.',
+    noUnread: 'Trenutno nema nepročitanih Slack ili Messenger razgovora za prijaviti.',
+    financeLead: 'Ukupan portfelj',
+    overallChange: 'ukupna promjena',
+    sectionGreetingWeather: 'Pozdrav i vrijeme',
+    sectionBriefingTasks: 'Pregled i zadaci',
+    sectionSignalsMarket: 'Signali i tržišta',
+    sectionRecommendations: 'Preporuke',
+    included: 'Uključeno',
+  },
+} as const;
+
+function getFallbackValue(
+  language: string,
+  key: keyof (typeof FALLBACK_LISTEN_COPY)['en']
+): string {
+  return FALLBACK_LISTEN_COPY[language as keyof typeof FALLBACK_LISTEN_COPY]?.[key]
+    ?? FALLBACK_LISTEN_COPY.en[key];
+}
+
+function translateWithFallback(
+  key: string,
+  language: string,
+  defaultValue: string,
+  values?: Record<string, unknown>
+): string {
+  const translated = i18n.t(key, {
+    lng: language,
+    defaultValue,
+    ...(values ?? {}),
+  });
+
+  return typeof translated === 'string' && translated.trim().length > 0
+    ? translated
+    : defaultValue;
+}
+
 function toDurationLabel(seconds: number): string {
   const safe = Math.max(1, seconds);
   const minutes = Math.floor(safe / 60);
@@ -34,56 +138,113 @@ function toDurationLabel(seconds: number): string {
   return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
-function estimateDurationSeconds(text: string): number {
+function normalizeLanguageCode(language?: string): string {
+  const normalized = language?.trim().toLowerCase().split(/[-_]/)[0];
+  return normalized || 'en';
+}
+
+function estimateDurationSeconds(text: string, language: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  const wordsPerMinute = 155;
+  const normalized = normalizeLanguageCode(language);
+  const wordsPerMinute = normalized === 'hr' ? 130 : normalized === 'ja' || normalized === 'zh' || normalized === 'ko' ? 120 : 150;
   return Math.max(45, Math.round((words / wordsPerMinute) * 60));
 }
 
-function getGreetingLabel(now: Date): string {
-  const hour = now.getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+function getLanguageCopy(language?: string): ListenCopy {
+  const lng = normalizeLanguageCode(language);
+  return {
+    morning: translateWithFallback('listen.copyMorning', lng, getFallbackValue(lng, 'morning')),
+    afternoon: translateWithFallback('listen.copyAfternoon', lng, getFallbackValue(lng, 'afternoon')),
+    evening: translateWithFallback('listen.copyEvening', lng, getFallbackValue(lng, 'evening')),
+    todayIs: translateWithFallback('listen.copyTodayIs', lng, getFallbackValue(lng, 'todayIs')),
+    weatherDisabled: translateWithFallback(
+      'listen.copyWeatherDisabled',
+      lng,
+      getFallbackValue(lng, 'weatherDisabled')
+    ),
+    weatherLabel: translateWithFallback('listen.copyWeatherLabel', lng, getFallbackValue(lng, 'weatherLabel')),
+    briefingLabel: translateWithFallback('listen.copyBriefingLabel', lng, getFallbackValue(lng, 'briefingLabel')),
+    tasksLabel: translateWithFallback('listen.copyTasksLabel', lng, getFallbackValue(lng, 'tasksLabel')),
+    emailsLabel: translateWithFallback('listen.copyEmailsLabel', lng, getFallbackValue(lng, 'emailsLabel')),
+    unreadLabel: translateWithFallback('listen.copyUnreadLabel', lng, getFallbackValue(lng, 'unreadLabel')),
+    signalsLabel: translateWithFallback('listen.copySignalsLabel', lng, getFallbackValue(lng, 'signalsLabel')),
+    marketLabel: translateWithFallback('listen.copyMarketLabel', lng, getFallbackValue(lng, 'marketLabel')),
+    socialLabel: translateWithFallback('listen.copySocialLabel', lng, getFallbackValue(lng, 'socialLabel')),
+    recommendationsLabel: translateWithFallback(
+      'listen.copyRecommendationsLabel',
+      lng,
+      getFallbackValue(lng, 'recommendationsLabel')
+    ),
+    ending: translateWithFallback(
+      'listen.copyEnding',
+      lng,
+      getFallbackValue(lng, 'ending')
+    ),
+    noTasks: translateWithFallback(
+      'listen.copyNoTasks',
+      lng,
+      getFallbackValue(lng, 'noTasks')
+    ),
+    noEmails: translateWithFallback(
+      'listen.copyNoEmails',
+      lng,
+      getFallbackValue(lng, 'noEmails')
+    ),
+    noUnread: translateWithFallback(
+      'listen.copyNoUnread',
+      lng,
+      getFallbackValue(lng, 'noUnread')
+    ),
+    financeLead: translateWithFallback('listen.copyFinanceLead', lng, getFallbackValue(lng, 'financeLead')),
+    inLocation: (location, temp, unit, condition, description) =>
+      translateWithFallback(
+        'listen.copyInLocation',
+        lng,
+        lng === 'hr'
+          ? `U ${location} je ${temp} stupnjeva ${unit}, ${condition}. ${description}`
+          : `In ${location}, it's ${temp} degrees ${unit}, ${condition}. ${description}`,
+        {
+          location,
+          temp,
+          unit,
+          condition,
+          description,
+        }
+      ),
+    fromSender: (sender) =>
+      translateWithFallback(
+        'listen.copyFromSender',
+        lng,
+        lng === 'hr' ? `od ${sender}` : `from ${sender}`,
+        { sender }
+      ),
+  };
 }
 
-function getDateLabel(now: Date): string {
-  return now.toLocaleDateString(undefined, {
+function getGreetingLabel(now: Date, language: string): string {
+  const copy = getLanguageCopy(language);
+  const hour = now.getHours();
+  if (hour < 12) return copy.morning;
+  if (hour < 18) return copy.afternoon;
+  return copy.evening;
+}
+
+function getDateLabel(now: Date, language: string): string {
+  return now.toLocaleDateString(language || undefined, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
   });
 }
 
-/**
- * Try backend narration endpoint first, fall back to client-side generation.
- */
-async function fetchBackendNarration(
-  userName: string,
-): Promise<ListenDigestPayload | null> {
-  if (!API_BASE_URL) return null;
-
-  try {
-    const payload = await fetchJson<ListenDigestPayload>(
-      `${API_BASE_URL}/listen/narration?userName=${encodeURIComponent(userName)}`,
-    );
-    if (payload && payload.script && payload.script.length > 0) {
-      return payload;
-    }
-  } catch {
-    // fall back to client-side
-  }
-  return null;
-}
-
-/**
- * Client-side narration builder (fallback when backend is unavailable).
- */
 async function buildClientSideNarration(
   userName: string,
   locations: string[],
+  language: string
 ): Promise<ListenDigestPayload> {
   const now = new Date();
+  const normalizedLanguage = normalizeLanguageCode(language);
+  const copy = getLanguageCopy(language);
   const [
     weatherCards,
     signals,
@@ -106,87 +267,149 @@ async function buildClientSideNarration(
     fetchMorningBriefingData(),
   ]);
 
-  const greeting = `${getGreetingLabel(now)}, ${userName}. Today is ${getDateLabel(now)}.`;
-  const weatherText = weatherCards
-    .map(
-      (item) =>
-        `In ${item.location}, it's ${item.temp} degrees ${item.unit}, ${item.condition}. ${item.description}`
-    )
-    .join(' ');
+  const greeting = `${getGreetingLabel(now, language)}, ${userName}. ${copy.todayIs} ${getDateLabel(now, language)}.`;
+  const weatherText =
+    weatherCards.length > 0
+      ? weatherCards
+          .map(
+            (item) =>
+              copy.inLocation(item.location, item.temp, item.unit, item.condition, item.description)
+          )
+          .join(' ')
+      : copy.weatherDisabled;
 
-  const briefingText = `Morning briefing. ${morningBriefing.heading}. ${morningBriefing.body}`;
+  const briefingText = `${copy.briefingLabel} ${morningBriefing.heading}. ${morningBriefing.body}`;
 
-  const tasksText = (tasks.length > 0 ? tasks : [{ title: 'No pending tasks', subtitle: 'Task feeds are syncing' }])
-    .map((task) => `${task.title}. ${task.subtitle}.`)
-    .join(' ');
-  const emailsText = (emails.length > 0 ? emails : [{ title: 'No unread emails', sender: 'Briefly', preview: 'Email providers are syncing.' }])
-    .map((email) => `${email.title}, from ${email.sender}. ${email.preview}`)
-    .join(' ');
-  const unreadText = (unreadMessages.length > 0 ? unreadMessages : [{ platform: 'Messages', sender: 'Briefly', preview: 'Message providers are syncing.' }])
-    .map((message) => `${message.platform}. ${message.sender}. ${message.preview}`)
-    .join(' ');
+  const tasksText =
+    tasks.length > 0
+      ? tasks.map((task) => `${task.title}. ${task.subtitle}.`).join(' ')
+      : copy.noTasks;
+  const emailsText =
+    emails.length > 0
+      ? emails
+          .map((email) => `${email.title}, ${copy.fromSender(email.sender)}. ${email.preview}`)
+          .join(' ')
+      : copy.noEmails;
+  const unreadText =
+    unreadMessages.length > 0
+      ? unreadMessages
+          .map((message) => `${message.platform}. ${message.sender}. ${message.preview}`)
+          .join(' ')
+      : copy.noUnread;
   const signalsText = signals
     .map((item) => `${item.title}. ${item.description}`)
     .join(' ');
-  const marketText = `Finance update. Portfolio total ${market.total}, overall change ${market.change}. ${market.stocks
+  const marketText = `${copy.marketLabel} ${copy.financeLead} ${market.total}, ${translateWithFallback(
+    'listen.copyOverallChange',
+    normalizedLanguage,
+    getFallbackValue(normalizedLanguage, 'overallChange')
+  )} ${market.change}. ${market.stocks
     .map((stock) => `${stock.name} ${stock.change}`)
     .join(', ')}.`;
-  const socialText = `Social apps. ${socialPulse.twitter.author} says ${socialPulse.twitter.text}. ${socialPulse.linkedin.author} says ${socialPulse.linkedin.text}.`;
+  const socialText = `${copy.socialLabel} ${translateWithFallback(
+    'listen.copySocialChannel',
+    normalizedLanguage,
+    `${socialPulse.twitter.author} says ${socialPulse.twitter.text}.`,
+    {
+      author: socialPulse.twitter.author,
+      text: socialPulse.twitter.text,
+    }
+  )} ${translateWithFallback(
+    'listen.copySocialChannel',
+    normalizedLanguage,
+    `${socialPulse.linkedin.author} says ${socialPulse.linkedin.text}.`,
+    {
+      author: socialPulse.linkedin.author,
+      text: socialPulse.linkedin.text,
+    }
+  )}`;
   const recommendationText = recommendations
     .map((item) => `${item.title}. ${item.subtitle}`)
     .join(' ');
-  const ending = 'That concludes your daily Briefly digest. Have a productive day!';
+  const ending = copy.ending;
 
   const script = [
     greeting,
-    weatherText,
+    `${copy.weatherLabel} ${weatherText}`,
     briefingText,
-    `Upcoming tasks. ${tasksText}`,
-    `Email summaries. ${emailsText}`,
-    `Unread messages. ${unreadText}`,
-    `Top signals. ${signalsText}`,
+    `${copy.tasksLabel} ${tasksText}`,
+    `${copy.emailsLabel} ${emailsText}`,
+    `${copy.unreadLabel} ${unreadText}`,
+    `${copy.signalsLabel} ${signalsText}`,
     marketText,
     socialText,
-    `Recommended for you. ${recommendationText}`,
+    `${copy.recommendationsLabel} ${recommendationText}`,
     ending,
   ].join(' ');
 
-  const estimatedDurationSec = estimateDurationSeconds(script);
+  const estimatedDurationSec = estimateDurationSeconds(script, normalizedLanguage);
   const sectionDuration = Math.max(20, Math.round(estimatedDurationSec / 5));
 
   return {
     script,
     estimatedDurationSec,
-    generatedAtLabel: now.toLocaleTimeString(undefined, {
+    generatedAtLabel: now.toLocaleTimeString(normalizedLanguage || undefined, {
       hour: '2-digit',
       minute: '2-digit',
     }),
     sections: [
       {
         id: 'sec-1',
-        name: 'Greeting & Weather',
-        status: 'Included',
+        name: translateWithFallback(
+          'listen.copySectionGreetingWeather',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'sectionGreetingWeather')
+        ),
+        status: translateWithFallback(
+          'listen.copyIncluded',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'included')
+        ),
         duration: toDurationLabel(sectionDuration),
         icon: '⛅',
       },
       {
         id: 'sec-2',
-        name: 'Briefing, Tasks, Emails',
-        status: 'Included',
+        name: translateWithFallback(
+          'listen.copySectionBriefingTasks',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'sectionBriefingTasks')
+        ),
+        status: translateWithFallback(
+          'listen.copyIncluded',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'included')
+        ),
         duration: toDurationLabel(sectionDuration),
         icon: '📬',
       },
       {
         id: 'sec-3',
-        name: 'Signals & Markets',
-        status: 'Included',
+        name: translateWithFallback(
+          'listen.copySectionSignalsMarket',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'sectionSignalsMarket')
+        ),
+        status: translateWithFallback(
+          'listen.copyIncluded',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'included')
+        ),
         duration: toDurationLabel(sectionDuration),
         icon: '📈',
       },
       {
         id: 'sec-4',
-        name: 'Social & Recommendations',
-        status: 'Included',
+        name: translateWithFallback(
+          'listen.copySectionRecommendations',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'sectionRecommendations')
+        ),
+        status: translateWithFallback(
+          'listen.copyIncluded',
+          normalizedLanguage,
+          getFallbackValue(normalizedLanguage, 'included')
+        ),
         duration: toDurationLabel(sectionDuration),
         icon: '💡',
       },
@@ -194,19 +417,10 @@ async function buildClientSideNarration(
   };
 }
 
-/**
- * Public entry point: tries backend, falls back to client-side narration.
- */
 export async function buildListenDigest(
   userName: string,
-  locations: string[]
+  locations: string[],
+  language: string = 'en'
 ): Promise<ListenDigestPayload> {
-  // Try backend narration first
-  const backendPayload = await fetchBackendNarration(userName);
-  if (backendPayload) {
-    return backendPayload;
-  }
-
-  // Fall back to client-side generation
-  return buildClientSideNarration(userName, locations);
+  return buildClientSideNarration(userName, locations, normalizeLanguageCode(language));
 }

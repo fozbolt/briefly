@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -12,10 +11,12 @@ import {
   Alert,
   Linking,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, Input, Header } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import {
   AuthServiceError,
   loginWithOAuth,
@@ -30,6 +31,7 @@ interface RegistrationScreenProps {
 export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
   navigation,
 }) => {
+  const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,11 +43,11 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
 
   const validateFullName = (value: string): boolean => {
     if (!value.trim()) {
-      setFullNameError('Full name is required');
+      setFullNameError(t('auth.registration.fullNameRequired'));
       return false;
     }
     if (value.trim().length < 2) {
-      setFullNameError('Name must be at least 2 characters');
+      setFullNameError(t('auth.registration.fullNameMinLength'));
       return false;
     }
     setFullNameError('');
@@ -55,11 +57,11 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
   const validateEmail = (value: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!value.trim()) {
-      setEmailError('Email is required');
+      setEmailError(t('auth.registration.emailRequired'));
       return false;
     }
     if (!emailRegex.test(value)) {
-      setEmailError('Please enter a valid email address');
+      setEmailError(t('auth.registration.emailInvalid'));
       return false;
     }
     setEmailError('');
@@ -68,11 +70,11 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
 
   const validatePassword = (value: string): boolean => {
     if (!value) {
-      setPasswordError('Password is required');
+      setPasswordError(t('auth.registration.passwordRequired'));
       return false;
     }
     if (value.length < 8) {
-      setPasswordError('Password must be at least 8 characters');
+      setPasswordError(t('auth.registration.passwordMinLength'));
       return false;
     }
     setPasswordError('');
@@ -91,8 +93,8 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
         navigation.navigate('NotificationSchedule', { context: 'setup' });
       } catch (error) {
         if (error instanceof AuthServiceError && error.code === 'ACCOUNT_EXISTS') {
-          setEmailError('Account already exists, please login.');
-          Alert.alert('Account exists', 'Account already exists, please login.');
+          setEmailError(t('auth.registration.accountExists'));
+          Alert.alert(t('auth.registration.accountExistsAlert'), t('auth.registration.accountExists'));
           navigation.navigate('EmailLogin');
         } else if (error instanceof AuthServiceError && error.code === 'EMAIL_NOT_VERIFIED') {
           const actions: Array<{
@@ -101,7 +103,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
             style?: 'cancel' | 'default' | 'destructive';
           }> = [
             {
-              text: 'Resend',
+              text: t('auth.registration.resendVerificationEmail'),
               onPress: () => {
                 void (async () => {
                   try {
@@ -109,31 +111,31 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
                     const followupActions: Array<{
                       text: string;
                       onPress?: () => void;
-                    }> = [{ text: 'OK' }];
+                    }> = [{ text: t('common.ok') }];
                     if (resend.devVerificationUrl) {
                       followupActions.unshift({
-                        text: 'Open Dev Link',
+                        text: t('auth.registration.openDevLink'),
                         onPress: () => {
                           void Linking.openURL(resend.devVerificationUrl!);
                         },
                       });
                     }
-                    Alert.alert('Verification sent', resend.message, followupActions);
+                    Alert.alert(t('auth.registration.verificationSent'), resend.message, followupActions);
                   } catch {
                     Alert.alert(
-                      'Resend failed',
-                      'Unable to resend verification email right now.'
+                      t('auth.registration.resendFailed'),
+                      t('auth.registration.resendError')
                     );
                   }
                 })();
               },
             },
-            { text: 'OK' },
+            { text: t('common.ok') },
           ];
 
           if (error.details?.devVerificationUrl) {
             actions.unshift({
-              text: 'Open Dev Link',
+              text: t('auth.registration.openDevLink'),
               onPress: () => {
                 void Linking.openURL(error.details!.devVerificationUrl!);
               },
@@ -141,19 +143,22 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
           }
 
           Alert.alert(
-            'Verify your email',
-            error.message || 'Check your inbox and verify before logging in.',
+            t('auth.registration.verifyEmailAlert'),
+            error.message || t('auth.registration.verifyEmailMessage'),
             actions
           );
           navigation.navigate('EmailLogin');
         } else if (error instanceof AuthServiceError) {
-          Alert.alert('Registration failed', error.message || 'Unable to complete sign-up right now.');
+          Alert.alert(
+            t('auth.registration.registrationFailed'),
+            error.message || t('auth.registration.registrationError')
+          );
         } else {
           const message =
             error instanceof Error && error.message.trim().length > 0
               ? error.message
-              : 'Unable to complete sign-up right now.';
-          Alert.alert('Registration failed', message);
+              : t('auth.registration.registrationError');
+          Alert.alert(t('auth.registration.registrationFailed'), message);
         }
       } finally {
         setIsLoading(false);
@@ -167,7 +172,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
       await loginWithOAuth('google');
       navigation.navigate('NotificationSchedule', { context: 'setup' });
     } catch {
-      Alert.alert('Google sign-up failed', 'Unable to continue with Google.');
+      Alert.alert(t('auth.registration.googleSignUpFailed'), t('auth.registration.googleSignUpError'));
     } finally {
       setIsLoading(false);
     }
@@ -179,7 +184,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
       await loginWithOAuth('apple');
       navigation.navigate('NotificationSchedule', { context: 'setup' });
     } catch {
-      Alert.alert('Apple sign-up failed', 'Unable to continue with Apple.');
+      Alert.alert(t('auth.registration.appleSignUpFailed'), t('auth.registration.appleSignUpError'));
     } finally {
       setIsLoading(false);
     }
@@ -213,17 +218,17 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
         >
           {/* Title Section */}
           <View style={styles.titleSection}>
-            <Text style={[styles.title, { color: palette.textPrimary }]}>Create Account</Text>
+            <Text style={[styles.title, { color: palette.textPrimary }]}>{t('auth.registration.createAccount')}</Text>
             <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-              Join Briefly to start summarizing your world.
+              {t('auth.registration.subtitle')}
             </Text>
           </View>
 
           {/* Form Section */}
           <View style={styles.formSection}>
             <Input
-              label="Full Name"
-              placeholder="Enter your full name"
+              label={t('auth.registration.fullNameLabel')}
+              placeholder={t('auth.registration.fullNamePlaceholder')}
               value={fullName}
               onChangeText={(text) => {
                 setFullName(text);
@@ -236,8 +241,8 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
             />
 
             <Input
-              label="Email"
-              placeholder="Enter your email"
+              label={t('auth.registration.emailLabel')}
+              placeholder={t('auth.registration.emailPlaceholder')}
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
@@ -251,8 +256,8 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
             />
 
             <Input
-              label="Password"
-              placeholder="Create a password"
+              label={t('auth.registration.passwordLabel')}
+              placeholder={t('auth.registration.passwordPlaceholder')}
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
@@ -266,7 +271,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
 
             {/* Sign Up Button */}
             <Button
-              title="Sign Up"
+              title={t('auth.registration.signUp')}
               onPress={handleSignUp}
               variant="primary"
               loading={isLoading}
@@ -278,7 +283,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
           {/* Social Divider */}
           <View style={styles.dividerContainer}>
             <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
-            <Text style={[styles.dividerText, { color: palette.textMuted }]}>Or sign up with</Text>
+            <Text style={[styles.dividerText, { color: palette.textMuted }]}>{t('auth.registration.orSignUpWith')}</Text>
             <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
           </View>
 
@@ -298,7 +303,7 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
               <View style={styles.googleIconContainer}>
                 <Text style={styles.googleG}>G</Text>
               </View>
-              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>Google</Text>
+              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>{t('auth.registration.google')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -313,24 +318,22 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
               activeOpacity={0.7}
             >
               <Ionicons name="logo-apple" size={22} color={palette.textPrimary} />
-              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>Apple</Text>
+              <Text style={[styles.socialIconText, { color: palette.textPrimary }]}>{t('auth.registration.apple')}</Text>
             </TouchableOpacity>
           </View>
 
           {/* Terms */}
           <Text style={[styles.termsText, { color: palette.textMuted }]}>
-            By signing up, you agree to Briefly's{' '}
-            <Text style={styles.termsLink}>Terms of Service</Text> and{' '}
-            <Text style={styles.termsLink}>Privacy Policy</Text>.
+            {t('auth.registration.termsAgreement')}
           </Text>
 
           {/* Sign In Link */}
           <View style={styles.signInContainer}>
             <Text style={[styles.signInText, { color: palette.textSecondary }]}>
-              Already have an account?{' '}
+              {t('auth.registration.alreadyHaveAccount')}{' '}
             </Text>
             <TouchableOpacity onPress={handleSignIn}>
-              <Text style={styles.signInLink}>Sign In</Text>
+              <Text style={styles.signInLink}>{t('auth.registration.signIn')}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

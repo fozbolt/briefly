@@ -520,10 +520,14 @@ export async function recordDigestSnapshot(
     recommendations: Recommendation[];
   }
 ): Promise<void> {
+  const sectionItemCount = data.personalizedSections.reduce(
+    (sum, section) => sum + section.items.length,
+    0
+  );
   await trackDigestEvent(userKey, {
     type: 'snapshot',
     section: `digest:${data.tab.toLowerCase()}`,
-    title: `signals:${data.signals.length}, sections:${data.personalizedSections.length}, recs:${data.recommendations.length}`,
+    title: `signals:${data.signals.length}, sections:${data.personalizedSections.length}, sectionItems:${sectionItemCount}, recs:${data.recommendations.length}`,
     topic: data.tab.toLowerCase(),
   });
 }
