@@ -234,10 +234,12 @@ export async function fetchFocusDrivenContent(): Promise<FocusDrivenContent> {
   const knowledgeTopic = resolveTopicFromSelections('knowledge', selections);
   const careerTopic = resolveTopicFromSelections('career', selections);
 
-  const [knowledgePost, careerPost] = await Promise.all([
+  const results = await Promise.allSettled([
     knowledgeTopic ? fetchTopicTopPost(knowledgeTopic) : Promise.resolve(null),
     careerTopic ? fetchTopicTopPost(careerTopic) : Promise.resolve(null),
   ]);
+  const knowledgePost = results[0].status === 'fulfilled' ? results[0].value : null;
+  const careerPost = results[1].status === 'fulfilled' ? results[1].value : null;
 
   return {
     book: knowledgeTopic

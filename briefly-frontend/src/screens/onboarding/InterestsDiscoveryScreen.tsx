@@ -38,6 +38,7 @@ interface InterestsDiscoveryScreenProps {
 function mapInterestToCategoryIds(interestName: string): string[] {
   switch (interestName) {
     case 'World News':
+    case 'News':
       return ['geopolitics'];
     case 'Stoicism':
       return ['stoicism'];
@@ -63,7 +64,7 @@ const MAX_INTEREST_SELECTIONS = 10;
 function mapCategoryIdToInterestNames(categoryId: string): string[] {
   switch (categoryId) {
     case 'geopolitics':
-      return ['World News'];
+      return ['World News', 'News'];
     case 'science':
       return ['Science'];
     case 'technology':
@@ -105,36 +106,40 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   useEffect(() => {
     let mounted = true;
     const loadSelections = async () => {
-      const [categories, focusSelections] = await Promise.all([
-        getNewsCategoryPreferences(),
-        getFocusAreaSelections(),
-      ]);
-      if (!mounted) {
-        return;
+      try {
+        const [categories, focusSelections] = await Promise.all([
+          getNewsCategoryPreferences(),
+          getFocusAreaSelections(),
+        ]);
+        if (!mounted) {
+          return;
+        }
+
+        const selectedInterestNames = Array.from(
+          new Set([
+            ...focusSelections.selectedAreaIds,
+            ...categories
+              .filter((item) => item.quantity > 0)
+              .flatMap((item) => mapCategoryIdToInterestNames(item.id)),
+          ])
+        );
+
+        const nextInterestIds = mockInterests
+          .filter((interest) => selectedInterestNames.includes(interest.name))
+          .map((interest) => interest.id);
+
+        const knownBranchIds = new Set(Object.values(interestRefinements).flatMap((config) => config.branches.map((branch) => branch.id)));
+        const nextBranchIds = focusSelections.selectedSubcategoryIds.filter((id) => knownBranchIds.has(id));
+        const nextLeafIds = focusSelections.selectedSubcategoryIds.filter((id) => !knownBranchIds.has(id));
+
+        setSelectedInterestIds(nextInterestIds);
+        setSelectedBranchIds(nextBranchIds);
+        setSelectedLeafIds(nextLeafIds);
+        setActiveInterestId(nextInterestIds[0] ?? null);
+        setActiveBranchId(nextBranchIds[0] ?? null);
+      } catch (error) {
+        console.warn('Failed to load interest selections:', error);
       }
-
-      const selectedInterestNames = Array.from(
-        new Set([
-          ...focusSelections.selectedAreaIds,
-          ...categories
-            .filter((item) => item.quantity > 0)
-            .flatMap((item) => mapCategoryIdToInterestNames(item.id)),
-        ])
-      );
-
-      const nextInterestIds = mockInterests
-        .filter((interest) => selectedInterestNames.includes(interest.name))
-        .map((interest) => interest.id);
-
-      const knownBranchIds = new Set(Object.values(interestRefinements).flatMap((config) => config.branches.map((branch) => branch.id)));
-      const nextBranchIds = focusSelections.selectedSubcategoryIds.filter((id) => knownBranchIds.has(id));
-      const nextLeafIds = focusSelections.selectedSubcategoryIds.filter((id) => !knownBranchIds.has(id));
-
-      setSelectedInterestIds(nextInterestIds);
-      setSelectedBranchIds(nextBranchIds);
-      setSelectedLeafIds(nextLeafIds);
-      setActiveInterestId(nextInterestIds[0] ?? null);
-      setActiveBranchId(nextBranchIds[0] ?? null);
     };
 
     void loadSelections();
@@ -251,58 +256,65 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
   };
 
   const handleContinue = async () => {
-    const selectedInterests = mockInterests.filter((interest) =>
-      selectedInterestIds.includes(interest.id)
-    );
-    const selectedAreaIds = selectedInterests.map((interest) => interest.name);
-    const selectedSubcategoryIds = [...selectedBranchIds, ...selectedLeafIds];
-    const mappedCategoryIds = Array.from(
-      new Set(selectedInterests.flatMap((interest) => mapInterestToCategoryIds(interest.name)))
-    );
-    const [currentNewsPreferences, currentQuoteFactPreferences] = await Promise.all([
-      getNewsCategoryPreferences(),
-      getQuoteFactPreferences(),
-    ]);
+    try {
+      const selectedInterests = mockInterests.filter((interest) =>
+        selectedInterestIds.includes(interest.id)
+      );
+      const selectedAreaIds = selectedInterests.map((interest) => interest.name);
+      const selectedSubcategoryIds = [...selectedBranchIds, ...selectedLeafIds];
+      const mappedCategoryIds = Array.from(
+        new Set(selectedInterests.flatMap((interest) => mapInterestToCategoryIds(interest.name)))
+      );
+      const [currentNewsPreferences, currentQuoteFactPreferences] = await Promise.all([
+        getNewsCategoryPreferences(),
+        getQuoteFactPreferences(),
+      ]);
 
-    const managedCategoryIds = Array.from(
-      new Set(mockInterests.flatMap((interest) => mapInterestToCategoryIds(interest.name)))
-    );
+      const managedCategoryIds = Array.from(
+        new Set(mockInterests.flatMap((interest) => mapInterestToCategoryIds(interest.name)))
+      );
 
-    const nextNewsPreferences = currentNewsPreferences.map((item) =>
-      managedCategoryIds.includes(item.id)
-        ? {
-            ...item,
-            quantity: mappedCategoryIds.includes(item.id) ? Math.max(1, item.quantity) : 0,
-          }
-        : item
-    );
+      const nextNewsPreferences = currentNewsPreferences.map((item) =>
+        managedCategoryIds.includes(item.id)
+          ? {
+              ...item,
+              quantity: mappedCategoryIds.includes(item.id) ? Math.max(1, item.quantity) : 0,
+            }
+          : item
+      );
 
-    const nextQuoteCategories = new Set(currentQuoteFactPreferences.quoteCategories);
-    const nextFactCategories = new Set(currentQuoteFactPreferences.factCategories);
+      const nextQuoteCategories = new Set(currentQuoteFactPreferences.quoteCategories);
+      const nextFactCategories = new Set(currentQuoteFactPreferences.factCategories);
 
-    if (selectedAreaIds.includes('Stoicism') || selectedAreaIds.includes('Philosophy')) {
-      nextQuoteCategories.add('Stoicism');
+      if (selectedAreaIds.includes('Stoicism') || selectedAreaIds.includes('Philosophy')) {
+        nextQuoteCategories.add('Stoicism');
+      }
+      if (selectedAreaIds.includes('Science')) {
+        nextFactCategories.add('Science');
+      }
+
+      await Promise.all([
+        setFocusAreaSelections({ selectedAreaIds, selectedSubcategoryIds }),
+        setNewsCategoryPreferences(nextNewsPreferences),
+        setQuoteFactPreferences({
+          ...currentQuoteFactPreferences,
+          quoteCategories: Array.from(nextQuoteCategories),
+          factCategories: Array.from(nextFactCategories),
+        }),
+      ]);
+
+      if (openedFromSettings) {
+        navigation.goBack();
+        return;
+      }
+      navigation.navigate('QuotesFactsSetup');
+    } catch (error) {
+      console.warn('Failed to save interest selections:', error);
+      Alert.alert(
+        t('onboarding.interests.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.interests.errorSaving', { defaultValue: 'Failed to save your interest selections. Please try again.' })
+      );
     }
-    if (selectedAreaIds.includes('Science')) {
-      nextFactCategories.add('Science');
-    }
-
-    await setFocusAreaSelections({ selectedAreaIds, selectedSubcategoryIds });
-    await setNewsCategoryPreferences(nextNewsPreferences);
-
-    if (openedFromSettings) {
-      navigation.goBack();
-      return;
-    }
-
-    await Promise.all([
-      setQuoteFactPreferences({
-        ...currentQuoteFactPreferences,
-        quoteCategories: Array.from(nextQuoteCategories),
-        factCategories: Array.from(nextFactCategories),
-      }),
-    ]);
-    navigation.navigate('QuotesFactsSetup');
   };
 
   return (
@@ -356,7 +368,12 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
             : t('onboarding.interests.topLevelInterests')}
         </Text>
 
-        <View style={styles.settingsCategoryGrid}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.circleRow}
+          style={styles.circleScroll}
+        >
           {mockInterests.map((interest) => (
             <CircleSelect
               key={interest.id}
@@ -366,7 +383,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
               onPress={() => handleInterestPress(interest.id)}
             />
           ))}
-        </View>
+        </ScrollView>
 
         <Text style={[styles.selectionCounter, { color: palette.textMuted }]}>
           {t('onboarding.interests.selectionCount', {
@@ -525,12 +542,7 @@ const styles = StyleSheet.create({
   },
   circleRow: {
     paddingRight: spacing.lg,
-    flexWrap: 'wrap',
-  },
-  settingsCategoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: spacing.xl,
+    alignItems: 'flex-start',
   },
   selectionCounter: {
     ...typography.bodyS,

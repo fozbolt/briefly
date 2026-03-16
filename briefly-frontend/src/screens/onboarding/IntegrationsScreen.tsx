@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -268,6 +268,13 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
   const [setupForm, setSetupForm] = useState<ProviderCredentials>({});
   const [setupError, setSetupError] = useState<string | null>(null);
 
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const visibleIntegrations = useMemo(
     () =>
       integrationOptions.filter((item) =>
@@ -277,41 +284,56 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
   );
 
   const loadProviderState = async () => {
-    const state = await getIntegrationConnections();
-    setProviderState({
-      gmail: {
-        connected: state.gmail.connected,
-        accountLabel: state.gmail.accountLabel,
-      },
-      outlook: {
-        connected: state.outlook.connected,
-        accountLabel: state.outlook.accountLabel,
-      },
-      slack: {
-        connected: state.slack.connected,
-        accountLabel: state.slack.accountLabel,
-      },
-      messenger: {
-        connected: state.messenger.connected,
-        accountLabel: state.messenger.accountLabel,
-      },
-    });
+    try {
+      const state = await getIntegrationConnections();
+      if (!mountedRef.current) return;
+      setProviderState({
+        gmail: {
+          connected: state.gmail.connected,
+          accountLabel: state.gmail.accountLabel,
+        },
+        outlook: {
+          connected: state.outlook.connected,
+          accountLabel: state.outlook.accountLabel,
+        },
+        slack: {
+          connected: state.slack.connected,
+          accountLabel: state.slack.accountLabel,
+        },
+        messenger: {
+          connected: state.messenger.connected,
+          accountLabel: state.messenger.accountLabel,
+        },
+      });
+    } catch (error) {
+      console.warn('Failed to load provider state:', error);
+    }
   };
 
   const loadSetupStatus = async () => {
-    const providers: IntegrationProvider[] = ['gmail', 'outlook', 'slack', 'messenger'];
-    const statuses = await Promise.all(providers.map((provider) => getProviderSetupStatus(provider)));
-    setSetupStatus(
-      statuses.reduce((acc, item) => {
-        acc[item.provider] = item;
-        return acc;
-      }, {} as Partial<Record<IntegrationProvider, ProviderSetupStatus>>)
-    );
+    try {
+      const providers: IntegrationProvider[] = ['gmail', 'outlook', 'slack', 'messenger'];
+      const statuses = await Promise.all(providers.map((provider) => getProviderSetupStatus(provider)));
+      if (!mountedRef.current) return;
+      setSetupStatus(
+        statuses.reduce((acc, item) => {
+          acc[item.provider] = item;
+          return acc;
+        }, {} as Partial<Record<IntegrationProvider, ProviderSetupStatus>>)
+      );
+    } catch (error) {
+      console.warn('Failed to load setup status:', error);
+    }
   };
 
   const loadPhoneState = async () => {
-    const state = await getPhoneIntegrationConnections();
-    setPhoneState(state);
+    try {
+      const state = await getPhoneIntegrationConnections();
+      if (!mountedRef.current) return;
+      setPhoneState(state);
+    } catch (error) {
+      console.warn('Failed to load phone state:', error);
+    }
   };
 
   useEffect(() => {
@@ -322,6 +344,7 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
 
   const openSetupModal = async (provider: IntegrationProvider, integrationId: string) => {
     const credentials = await getProviderCredentials(provider);
+    if (!mountedRef.current) return;
     setSetupForm(credentials);
     setSetupError(null);
     setSetupModal({
@@ -386,12 +409,14 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
       try {
         setBusyId(id);
         await connectIntegration(provider);
+        if (!mountedRef.current) return;
         await Promise.all([loadProviderState(), loadSetupStatus()]);
       } catch (error) {
+        if (!mountedRef.current) return;
         const message = error instanceof Error ? error.message : 'Connection failed.';
         Alert.alert(t('onboarding.integrations.integrationError'), message);
       } finally {
-        setBusyId(null);
+        if (mountedRef.current) setBusyId(null);
       }
       return;
     }
@@ -399,12 +424,14 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
     setBusyId(id);
     try {
       await disconnectIntegration(provider);
+      if (!mountedRef.current) return;
       await Promise.all([loadProviderState(), loadSetupStatus()]);
     } catch (error) {
+      if (!mountedRef.current) return;
       const message = error instanceof Error ? error.message : 'Connection failed.';
       Alert.alert(t('onboarding.integrations.integrationError'), message);
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
@@ -413,21 +440,31 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
     provider: IntegrationProvider,
     currentlyConnected: boolean
   ) => {
-    const status = await getProviderSetupStatus(provider);
-    if (!currentlyConnected && !status.ready) {
-      if (requiresAppOwnerOauthSetup(provider)) {
-        Alert.alert(
-          t('onboarding.integrations.providerSetupUnavailableTitle'),
-          t('onboarding.integrations.providerSetupUnavailableMessage', {
-            provider: titleCaseProvider(provider),
-          })
-        );
+    try {
+      const status = await getProviderSetupStatus(provider);
+      if (!mountedRef.current) return;
+      if (!currentlyConnected && !status.ready) {
+        if (requiresAppOwnerOauthSetup(provider)) {
+          Alert.alert(
+            t('onboarding.integrations.providerSetupUnavailableTitle'),
+            t('onboarding.integrations.providerSetupUnavailableMessage', {
+              provider: titleCaseProvider(provider),
+            })
+          );
+          return;
+        }
+        await openSetupModal(provider, id);
         return;
       }
-      await openSetupModal(provider, id);
-      return;
+      await connectProviderFlow(id, provider, currentlyConnected);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      console.warn('Failed to check provider setup status:', error);
+      Alert.alert(
+        t('onboarding.integrations.integrationError'),
+        error instanceof Error ? error.message : 'Failed to check provider setup status.'
+      );
     }
-    await connectProviderFlow(id, provider, currentlyConnected);
   };
 
   const handleSaveSetup = async () => {
@@ -442,23 +479,33 @@ export const IntegrationsScreen: React.FC<IntegrationsScreenProps> = ({
       return;
     }
 
-    await setProviderCredentials(provider, setupForm);
-    const status = await getProviderSetupStatus(provider);
-    setSetupStatus((prev) => ({
-      ...prev,
-      [provider]: status,
-    }));
+    try {
+      await setProviderCredentials(provider, setupForm);
+      const status = await getProviderSetupStatus(provider);
+      if (!mountedRef.current) return;
+      setSetupStatus((prev) => ({
+        ...prev,
+        [provider]: status,
+      }));
 
-    if (!status.ready) {
-      setSetupError(`Required: ${status.missing.join(', ')}`);
-      return;
-    }
+      if (!status.ready) {
+        setSetupError(`Required: ${status.missing.join(', ')}`);
+        return;
+      }
 
-    const integrationId = setupModal.integrationId;
-    closeSetupModal();
+      const integrationId = setupModal.integrationId;
+      closeSetupModal();
 
-    if (integrationId) {
-      await connectProviderFlow(integrationId, provider, false);
+      if (integrationId) {
+        await connectProviderFlow(integrationId, provider, false);
+      }
+    } catch (error) {
+      if (!mountedRef.current) return;
+      console.warn('Failed to save provider setup:', error);
+      Alert.alert(
+        t('onboarding.integrations.integrationError'),
+        error instanceof Error ? error.message : 'Failed to save provider setup.'
+      );
     }
   };
 

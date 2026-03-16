@@ -418,7 +418,7 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
                 style={[
                   styles.waveBar,
                   {
-                    height,
+                    height: Math.round(height * 0.5),
                     backgroundColor: index >= 4 && index <= 8 ? '#62D8FF' : '#5A8DFF',
                   },
                 ]}
@@ -642,15 +642,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    marginBottom: 1,
-    marginTop: 16,
+    marginBottom: 0,
   },
   waveformBottom: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'center',
     transform: [{ scaleY: -1 }],
-    marginBottom: 16,
+    marginTop: 0,
+    opacity: 0.45,
   },
   waveBar: {
     width: 7,

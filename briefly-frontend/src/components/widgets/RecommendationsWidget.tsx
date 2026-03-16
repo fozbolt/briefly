@@ -29,7 +29,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
     if (!url) {
       return;
     }
-    void Linking.openURL(url);
+    Linking.openURL(url).catch(() => {});
   };
 
   return (

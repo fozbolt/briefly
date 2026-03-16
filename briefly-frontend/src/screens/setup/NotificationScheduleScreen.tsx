@@ -86,9 +86,13 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
   useEffect(() => {
     let mounted = true;
     const loadSchedule = async () => {
-      const schedule = await getDigestSchedule();
-      if (mounted) {
-        setDigests(schedule);
+      try {
+        const schedule = await getDigestSchedule();
+        if (mounted) {
+          setDigests(schedule);
+        }
+      } catch {
+        // Keep default schedule on error
       }
     };
     void loadSchedule();
@@ -125,7 +129,7 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
       const next = prev.map((item) =>
         item.id === id ? { ...item, enabled: !item.enabled } : item
       );
-      void persist(next);
+      persist(next).catch(() => {});
       return next;
     });
   };
@@ -143,7 +147,7 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
       },
     ];
     setDigests(next);
-    void persist(next);
+    persist(next).catch(() => {});
   };
 
   const handleSaveTime = () => {
@@ -155,7 +159,7 @@ export const NotificationScheduleScreen: React.FC<NotificationScheduleScreenProp
       const next = prev.map((item) =>
         item.id === editingDigest.id ? { ...item, time: nextTime } : item
       );
-      void persist(next);
+      persist(next).catch(() => {});
       return next;
     });
     setEditingDigestId(null);

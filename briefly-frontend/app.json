@@ -15,6 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "bundleIdentifier": "com.filipozbolt.briefly.dev",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -51,9 +52,17 @@
         }
       ],
       "expo-secure-store",
+      "expo-apple-authentication",
       "expo-web-browser",
       "expo-updates",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Briefly to access your photos to share images in Bri chat.",
+          "cameraPermission": "Allow Briefly to use your camera to take photos for Bri chat."
+        }
+      ]
     ],
     "runtimeVersion": {
       "policy": "appVersion"

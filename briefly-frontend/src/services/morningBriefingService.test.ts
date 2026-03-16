@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const serviceMocks = vi.hoisted(() => ({
   fetchPhoneCalendarTasks: vi.fn(),
   getCommuteRoute: vi.fn(),
+  getLanguage: vi.fn(),
   fetchCommuteTrafficSnapshot: vi.fn(),
+  translateContentValues: vi.fn(),
+  getDeviceLocales: vi.fn(),
 }));
 
 vi.mock('./phoneIntegrationService', () => ({
@@ -12,10 +15,19 @@ vi.mock('./phoneIntegrationService', () => ({
 
 vi.mock('./preferencesService', () => ({
   getCommuteRoute: serviceMocks.getCommuteRoute,
+  getLanguage: serviceMocks.getLanguage,
 }));
 
 vi.mock('./trafficService', () => ({
   fetchCommuteTrafficSnapshot: serviceMocks.fetchCommuteTrafficSnapshot,
+}));
+
+vi.mock('./contentTranslationService', () => ({
+  translateContentValues: serviceMocks.translateContentValues,
+}));
+
+vi.mock('./deviceLocaleService', () => ({
+  getDeviceLocales: serviceMocks.getDeviceLocales,
 }));
 
 import { fetchMorningBriefingData } from './morningBriefingService';
@@ -23,6 +35,11 @@ import { fetchMorningBriefingData } from './morningBriefingService';
 describe('morningBriefingService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    serviceMocks.getLanguage.mockResolvedValue('en');
+    serviceMocks.translateContentValues.mockImplementation(async (_language, values: string[]) =>
+      Object.fromEntries(values.map((value) => [value, value]))
+    );
+    serviceMocks.getDeviceLocales.mockReturnValue([{ languageCode: 'en' }]);
   });
 
   it('prioritizes literal phone calendar events for the morning briefing', async () => {
@@ -67,9 +84,10 @@ describe('morningBriefingService', () => {
 
     expect(data.heading).toBe('Ready for your day?');
     expect(data.body).toContain('You have 2 calendar items today.');
+    expect(data.body).toContain('Today: Client standup');
     expect(data.body).toContain('Next: Client standup on');
     expect(data.body).toContain('Light traffic on your commute (24 min).');
-    expect(data.primaryChipLabel).toBe('2 events today');
+    expect(data.primaryChipLabel).toBe('2 calendar items today');
     expect(data.secondaryChipLabel).toBe('24m • Light');
     expect(data.secondaryChipAction).toBeNull();
   });
@@ -121,5 +139,43 @@ describe('morningBriefingService', () => {
     expect(data.body).toContain('Your calendar is clear today.');
     expect(data.body).toContain('Next: Future workshop on');
     expect(data.primaryChipLabel).toBe('No events');
+  });
+
+  it('returns deterministic Croatian copy without mixing English fallbacks', async () => {
+    const today = new Date();
+    const event = new Date(today);
+    event.setHours(8, 30, 0, 0);
+
+    serviceMocks.getLanguage.mockResolvedValue('hr');
+    serviceMocks.fetchPhoneCalendarTasks.mockResolvedValue([
+      {
+        id: 'calendar:hr',
+        title: 'Jutarnji sync',
+        subtitle: 'Ured',
+        time: '08:30',
+        done: false,
+        dueAt: event.toISOString(),
+      },
+    ]);
+    serviceMocks.getCommuteRoute.mockResolvedValue({
+      origin: 'Zagreb',
+      destination: 'Velika Gorica',
+    });
+    serviceMocks.fetchCommuteTrafficSnapshot.mockResolvedValue({
+      routeLabel: 'Zagreb → Velika Gorica',
+      summary: 'Estimated drive time on your commute (31 min).',
+      chipLabel: '31m • Estimate',
+      trafficLevel: 'Estimated drive time',
+      source: 'osrm',
+      requiresRouteConfiguration: false,
+    });
+
+    const data = await fetchMorningBriefingData();
+
+    expect(data.heading).toBe('Spremni za dan?');
+    expect(data.body).toContain('Imate 1 stavku u kalendaru danas.');
+    expect(data.body).toContain('Danas: Jutarnji sync u 08:30.');
+    expect(data.body).toContain('Procijenjeno vrijeme vožnje na vašoj ruti (31 min).');
+    expect(data.primaryChipLabel).toBe('08:30 • Danas');
   });
 });

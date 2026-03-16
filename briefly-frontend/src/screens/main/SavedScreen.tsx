@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -53,21 +53,19 @@ export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [savedItems, setSavedItems] = useState<SavedDigestItem[]>([]);
 
-  const loadItems = async () => {
+  const loadItems = useCallback(async () => {
     const items = await getSavedItems();
     setSavedItems(items);
-  };
+  }, []);
 
   useEffect(() => {
     loadItems();
-  }, []);
+  }, [loadItems]);
 
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('focus', loadItems);
     return unsubscribe;
-    // refresh when returning to Saved tab.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation]);
+  }, [navigation, loadItems]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();

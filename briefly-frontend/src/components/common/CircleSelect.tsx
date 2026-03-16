@@ -39,7 +39,7 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
       ]}
     >
       <Text style={[styles.letterText, { fontSize: size * 0.35 }]}>
-        {label.charAt(0).toUpperCase()}
+        {(label || '').charAt(0).toUpperCase() || '?'}
       </Text>
     </View>
   );
@@ -54,17 +54,23 @@ export const CircleSelect: React.FC<CircleSelectProps> = ({
           selected && styles.circleSelected,
         ]}
       >
-        {imageUrl && !imgError ? (
-          <Image
-            source={{ uri: imageUrl }}
-            style={[styles.image, { borderRadius: size / 2 }]}
-            onError={() => setImgError(true)}
-          />
-        ) : icon ? (
-          <Ionicons name={icon as any} size={size * 0.4} color={selected ? colors.primary : colors.textSecondary} />
-        ) : (
-          renderFallback()
-        )}
+        <View style={[styles.mediaClip, { borderRadius: size / 2 }]}>
+          {imageUrl && !imgError ? (
+            <Image
+              source={{ uri: imageUrl }}
+              style={[styles.image, { borderRadius: size / 2 }]}
+              onError={() => setImgError(true)}
+            />
+          ) : icon ? (
+            <Ionicons
+              name={icon as any}
+              size={size * 0.4}
+              color={selected ? colors.primary : colors.textSecondary}
+            />
+          ) : (
+            renderFallback()
+          )}
+        </View>
         {selected && (
           <View style={[styles.checkmark, { backgroundColor: palette.surface }]}>
             <Ionicons name="checkmark-circle" size={24} color={colors.primary} />
@@ -89,6 +95,7 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     width: 90,
+    flexShrink: 0,
     marginRight: spacing.lg,
     marginBottom: spacing.md,
   },
@@ -98,7 +105,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'transparent',
+    overflow: 'visible',
+  },
+  mediaClip: {
+    width: '100%',
+    height: '100%',
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   circleSelected: {
     borderColor: colors.primary,
@@ -126,10 +140,12 @@ const styles = StyleSheet.create({
   },
   checkmark: {
     position: 'absolute',
-    top: -2,
-    left: -2,
+    top: -4,
+    left: -4,
     backgroundColor: colors.white,
     borderRadius: 12,
+    zIndex: 2,
+    elevation: 2,
   },
   label: {
     ...typography.bodyS,

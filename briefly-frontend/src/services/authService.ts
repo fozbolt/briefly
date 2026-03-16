@@ -1,4 +1,10 @@
 import { postJson } from './http';
+import { getPublicAppConfig } from './appConfigService';
+import {
+  secureStoreGetItem,
+  secureStoreRemoveItem,
+  secureStoreSetItem,
+} from './secureStorage';
 import {
   storageGetItem,
   storageRemoveItem,
@@ -8,6 +14,7 @@ import {
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
 const USERS_KEY = 'briefly.auth.users.v1';
 const SESSION_KEY = 'briefly.auth.session.v1';
+const APPLE_EMAIL_KEY = 'briefly.auth.apple.email.v1';
 
 interface ApiAuthResponse {
   token?: string;
@@ -24,6 +31,11 @@ interface ApiAuthResponse {
   devVerificationUrl?: string;
 }
 
+interface PasswordResetResponse {
+  message?: string;
+  devResetUrl?: string;
+}
+
 interface StoredUser {
   id: string;
   email: string;
@@ -32,6 +44,12 @@ interface StoredUser {
   passwordSalt?: string;
   password?: string; // legacy migration path
   createdAt: string;
+}
+
+interface OAuthIdentity {
+  deviceAuthCode: string;
+  email: string;
+  fullName?: string;
 }
 
 export interface SessionUser {
@@ -538,23 +556,224 @@ async function loginOAuthLocal(provider: OAuthProvider): Promise<AuthResult> {
   return authResult;
 }
 
-export async function loginWithOAuth(provider: OAuthProvider): Promise<AuthResult> {
-  const localResult = await loginOAuthLocal(provider);
-
-  if (API_BASE_URL) {
-    try {
-      await postJson<ApiAuthResponse>(
-        `${API_BASE_URL}/auth/oauth/${provider}`,
-        {
-          deviceAuthCode: `device-${provider}-${Date.now()}`,
-        }
-      );
-    } catch {
-      // Keep local session if backend OAuth is not available.
-    }
+async function getGoogleOAuthIdentity(): Promise<OAuthIdentity> {
+  const publicConfig = await getPublicAppConfig(true);
+  const clientId = publicConfig.oauth.googleClientId?.trim();
+  if (!clientId) {
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Google sign-in is not configured yet. Add GOOGLE_OAUTH_CLIENT_ID on the backend first.'
+    );
   }
 
-  return localResult;
+  const AuthSession = await import('expo-auth-session');
+  const WebBrowser = await import('expo-web-browser');
+  WebBrowser.maybeCompleteAuthSession();
+
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
+  const discovery = {
+    authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenEndpoint: 'https://oauth2.googleapis.com/token',
+  };
+
+  const request = new AuthSession.AuthRequest({
+    clientId,
+    scopes: ['openid', 'profile', 'email'],
+    redirectUri,
+    responseType: AuthSession.ResponseType.Code,
+    usePKCE: true,
+    prompt: [AuthSession.Prompt.Consent, AuthSession.Prompt.SelectAccount],
+    extraParams: {
+      access_type: 'offline',
+      prompt: 'consent select_account',
+      include_granted_scopes: 'true',
+    },
+  });
+
+  const result = await request.promptAsync(discovery, { preferEphemeralSession: false });
+  if (result.type !== 'success' || !result.params?.code) {
+    throw new AuthServiceError('UNKNOWN', 'Google sign-in was cancelled.');
+  }
+
+  const token = await AuthSession.exchangeCodeAsync(
+    {
+      clientId,
+      code: result.params.code,
+      redirectUri,
+      extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
+    },
+    discovery
+  );
+
+  const accessToken = (token as { accessToken?: string }).accessToken;
+  const idToken = (token as { idToken?: string }).idToken;
+  if (!accessToken) {
+    throw new AuthServiceError('UNKNOWN', 'Google sign-in did not return an access token.');
+  }
+
+  const profile = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`Google profile request failed (${response.status})`);
+      }
+      return (await response.json()) as {
+        email?: string;
+        name?: string;
+        given_name?: string;
+        family_name?: string;
+      };
+    })
+    .catch((error) => {
+      throw new AuthServiceError(
+        'UNKNOWN',
+        error instanceof Error ? error.message : 'Unable to fetch Google profile.'
+      );
+    });
+
+  const email = normalizeEmail(profile.email ?? '');
+  const fullName = profile.name?.trim() || `${profile.given_name ?? ''} ${profile.family_name ?? ''}`.trim();
+  if (!email) {
+    throw new AuthServiceError('UNKNOWN', 'Google did not return an email address.');
+  }
+
+  return {
+    deviceAuthCode: idToken || accessToken,
+    email,
+    fullName: fullName || 'Google User',
+  };
+}
+
+async function getAppleOAuthIdentity(): Promise<OAuthIdentity> {
+  const AppleAuthentication = await import('expo-apple-authentication').catch(() => null);
+  if (!AppleAuthentication) {
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Apple sign-in module is unavailable. Rebuild the iOS dev build after installing native modules.'
+    );
+  }
+
+  const available = await AppleAuthentication.isAvailableAsync();
+  if (!available) {
+    throw new AuthServiceError('UNKNOWN', 'Apple sign-in is unavailable on this device.');
+  }
+
+  const credential = await AppleAuthentication.signInAsync({
+    requestedScopes: [
+      AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+      AppleAuthentication.AppleAuthenticationScope.EMAIL,
+    ],
+  }).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.toLowerCase().includes('canceled')) {
+      throw new AuthServiceError('UNKNOWN', 'Apple sign-in was cancelled.');
+    }
+    throw new AuthServiceError('UNKNOWN', message || 'Apple sign-in failed.');
+  });
+
+  const storedEmail = await secureStoreGetItem(APPLE_EMAIL_KEY);
+  const email = normalizeEmail(credential.email ?? storedEmail ?? '');
+  const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  if (!email) {
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Apple did not return your email. Use the same device/account you first used for Apple sign-in.'
+    );
+  }
+
+  await secureStoreSetItem(APPLE_EMAIL_KEY, email);
+  return {
+    deviceAuthCode: credential.identityToken || credential.authorizationCode || credential.user,
+    email,
+    fullName: fullName || 'Apple User',
+  };
+}
+
+export async function loginWithOAuth(provider: OAuthProvider): Promise<AuthResult> {
+  if (!API_BASE_URL) {
+    return loginOAuthLocal(provider);
+  }
+
+  const identity =
+    provider === 'google'
+      ? await getGoogleOAuthIdentity()
+      : await getAppleOAuthIdentity();
+
+  try {
+    const response = await postJson<ApiAuthResponse>(`${API_BASE_URL}/auth/oauth/${provider}`, {
+      deviceAuthCode: identity.deviceAuthCode,
+      email: identity.email,
+      fullName: identity.fullName,
+    });
+
+    const normalized = normalizeApiAuthResult(
+      response,
+      identity.email,
+      identity.fullName,
+    );
+    await persistSession({
+      id: normalized.userId,
+      email: normalized.email,
+      fullName: normalized.fullName,
+      token: normalized.token,
+    });
+    return normalized;
+  } catch (error) {
+    const status = getHttpStatusFromError(error);
+    const detail = getHttpDetailFromError(error);
+    if (status === 409) {
+      throw new AuthServiceError(
+        'ACCOUNT_EXISTS',
+        detail || 'This email already exists with a different login method.',
+      );
+    }
+    throw new AuthServiceError(
+      'UNKNOWN',
+      detail || `${provider === 'google' ? 'Google' : 'Apple'} sign-in failed.`,
+    );
+  }
+}
+
+export async function requestPasswordReset(email: string): Promise<{
+  message: string;
+  devResetUrl?: string;
+}> {
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) {
+    throw new AuthServiceError('UNKNOWN', 'Enter your email first.');
+  }
+  if (!API_BASE_URL) {
+    throw new AuthServiceError(
+      'UNKNOWN',
+      'Password reset requires backend API configuration.',
+    );
+  }
+
+  try {
+    const response = await postJson<PasswordResetResponse>(
+      `${API_BASE_URL}/auth/request-password-reset`,
+      { email: normalizedEmail },
+    );
+    return {
+      message:
+        response.message ||
+        'If an account exists for that email, we sent a reset link to the inbox.',
+      devResetUrl: response.devResetUrl,
+    };
+  } catch (error) {
+    const detail = getHttpDetailFromError(error);
+    throw new AuthServiceError(
+      'UNKNOWN',
+      detail || 'Unable to send a password reset email right now.',
+    );
+  }
 }
 
 export async function resendVerificationEmail(email: string): Promise<{
@@ -708,6 +927,7 @@ export async function logout(): Promise<void> {
   }
 
   await storageRemoveItem(SESSION_KEY);
+  await secureStoreRemoveItem(APPLE_EMAIL_KEY);
   await clearSensitiveAppDataOnLogout();
 }
 
@@ -728,4 +948,5 @@ export async function deleteCurrentAccount(): Promise<void> {
 export async function clearLocalAuthDataForTests(): Promise<void> {
   await storageRemoveItem(SESSION_KEY);
   await storageRemoveItem(USERS_KEY);
+  await secureStoreRemoveItem(APPLE_EMAIL_KEY);
 }

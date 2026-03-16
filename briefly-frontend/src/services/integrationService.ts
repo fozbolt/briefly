@@ -800,7 +800,7 @@ async function ensureFreshConnection(provider: IntegrationProvider): Promise<Int
     });
   }
 
-  return refreshPromises[provider] as Promise<IntegrationConnection>;
+  return refreshPromises[provider]!;
 }
 
 async function fetchGmailEmails(connection: IntegrationConnection, maxResults: number): Promise<Email[]> {

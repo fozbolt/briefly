@@ -171,8 +171,10 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
     try {
       await loginWithOAuth('google');
       navigation.navigate('NotificationSchedule', { context: 'setup' });
-    } catch {
-      Alert.alert(t('auth.registration.googleSignUpFailed'), t('auth.registration.googleSignUpError'));
+    } catch (error) {
+      const message =
+        error instanceof AuthServiceError ? error.message : t('auth.registration.googleSignUpError');
+      Alert.alert(t('auth.registration.googleSignUpFailed'), message);
     } finally {
       setIsLoading(false);
     }
@@ -183,8 +185,10 @@ export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
     try {
       await loginWithOAuth('apple');
       navigation.navigate('NotificationSchedule', { context: 'setup' });
-    } catch {
-      Alert.alert(t('auth.registration.appleSignUpFailed'), t('auth.registration.appleSignUpError'));
+    } catch (error) {
+      const message =
+        error instanceof AuthServiceError ? error.message : t('auth.registration.appleSignUpError');
+      Alert.alert(t('auth.registration.appleSignUpFailed'), message);
     } finally {
       setIsLoading(false);
     }

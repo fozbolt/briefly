@@ -40,7 +40,9 @@ context.md
 
 # typescript
 *.tsbuildinfo
-
+ß
 # generated native folders
 /ios
 /android
+
+LEARNING_LOG.md

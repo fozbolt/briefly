@@ -28,7 +28,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
     if (!tip.sourceUrl) {
       return;
     }
-    void Linking.openURL(tip.sourceUrl);
+    Linking.openURL(tip.sourceUrl).catch(() => {});
   };
 
   return (

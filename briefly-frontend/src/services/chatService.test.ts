@@ -19,6 +19,22 @@ function mockContextDependencies() {
     getCommuteRoute: vi.fn().mockResolvedValue(null),
     getDigestSchedule: vi.fn().mockResolvedValue([]),
     getLanguage: vi.fn().mockResolvedValue('en'),
+    getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+    getFocusAreaSelections: vi.fn().mockResolvedValue({
+      selectedAreaIds: [],
+      selectedSubcategoryIds: [],
+    }),
+    getQuoteFactPreferences: vi.fn().mockResolvedValue({
+      quoteCategories: [],
+      factCategories: [],
+      quotesPerDay: 0,
+      factsPerDay: 0,
+    }),
+    getSocialPulsePreferences: vi.fn().mockResolvedValue({
+      twitterCount: 0,
+      linkedinCount: 0,
+    }),
+    getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
     setTemperatureUnit: vi.fn(),
     setCommuteRoute: vi.fn(),
     setWeatherLocations: vi.fn(),
@@ -42,6 +58,8 @@ function mockContextDependencies() {
     fetchSocialPulse: vi.fn().mockResolvedValue({
       twitter: { text: 't', author: '@t', time: 'now' },
       linkedin: { text: 'l', author: '@l', time: 'now' },
+      twitterItems: [],
+      linkedinItems: [],
     }),
   }));
   vi.doMock('./taskService', () => ({
@@ -137,6 +155,22 @@ describe('chatService.sendBriMessage', () => {
       getCommuteRoute: vi.fn().mockResolvedValue(null),
       getDigestSchedule: vi.fn().mockResolvedValue([]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
       setTemperatureUnit: vi.fn(),
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
@@ -160,6 +194,8 @@ describe('chatService.sendBriMessage', () => {
       fetchSocialPulse: vi.fn().mockResolvedValue({
         twitter: { text: 't', author: '@t', time: 'now' },
         linkedin: { text: 'l', author: '@l', time: 'now' },
+        twitterItems: [],
+        linkedinItems: [],
       }),
     }));
     vi.doMock('./taskService', () => ({
@@ -189,15 +225,35 @@ describe('chatService.sendBriMessage', () => {
     expect(reply).toBe('Backend response');
     expect(postJsonMock).toHaveBeenCalledWith(
       'https://api.example.com/chat/bri',
-      {
+      expect.objectContaining({
         message: 'How are you?',
-        context: {
+        history: [],
+        context: expect.objectContaining({
           userName: 'Test',
           weather: [],
           signals: [],
           tasks: [],
           digestTab: 'Digest',
-          settings: {
+          finance: expect.objectContaining({
+            total: 'Market total',
+            change: '+1.0%',
+          }),
+          recommendations: [],
+          emailSummaries: [],
+          unreadMessages: [],
+          wisdom: expect.objectContaining({
+            quote: 'Q',
+            author: 'A',
+          }),
+          fact: expect.objectContaining({
+            title: 'F',
+            body: 'B',
+          }),
+          learning: expect.objectContaining({
+            bookTitle: 'Book',
+            careerTipTitle: 'Career',
+          }),
+          settings: expect.objectContaining({
             language: 'en',
             temperatureUnit: 'C',
             weatherLocations: [],
@@ -209,9 +265,22 @@ describe('chatService.sendBriMessage', () => {
               slack: false,
               messenger: false,
             },
-          },
-        },
-      },
+            activeNewsCategories: [],
+            focusAreas: [],
+            focusSubcategories: [],
+            quoteCategories: [],
+            factCategories: [],
+            quoteCount: 0,
+            factCount: 0,
+            portfolioSymbols: [],
+            socialPulseCounts: {
+              twitter: 0,
+              linkedin: 0,
+            },
+            enabledWidgets: [],
+          }),
+        }),
+      }),
       { headers: undefined }
     );
   });
@@ -244,6 +313,22 @@ describe('chatService.sendBriMessage', () => {
       getCommuteRoute: vi.fn().mockResolvedValue(null),
       getDigestSchedule: vi.fn().mockResolvedValue([]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
       setTemperatureUnit: vi.fn(),
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
@@ -263,9 +348,33 @@ describe('chatService.sendBriMessage', () => {
     }));
     vi.doMock('./digestService', () => ({
       fetchDigestSignals: vi.fn().mockResolvedValue([]),
+      fetchRecommendations: vi.fn().mockResolvedValue([]),
+      fetchSocialPulse: vi.fn().mockResolvedValue({
+        twitter: { text: 't', author: '@t', time: 'now' },
+        linkedin: { text: 'l', author: '@l', time: 'now' },
+        twitterItems: [],
+        linkedinItems: [],
+      }),
     }));
     vi.doMock('./taskService', () => ({
       fetchUpcomingTasks: vi.fn().mockResolvedValue([]),
+    }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'C' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'F', body: 'B', icon: 'i' }),
+    }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Market total',
+        change: '+1.0%',
+        stocks: [{ name: 'S&P 500', change: '+1.0%', positive: true }],
+      }),
     }));
 
     const { sendBriMessage } = await import('./chatService');
@@ -288,9 +397,42 @@ describe('chatService.sendBriMessage', () => {
         { id: '1', name: 'Morning Digest', subtitle: '', icon: '☀️', time: '08:30 AM', enabled: true },
       ]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
+      getUtilitySocialPreferences: vi.fn().mockResolvedValue({
+        dailyJobTips: true,
+        linkedInNewsletter: false,
+        calendarSummaries: true,
+        taskAggregator: true,
+      }),
+      getWidgetOrderPreferences: vi.fn().mockResolvedValue([]),
+      getAppTheme: vi.fn().mockResolvedValue('system'),
       setTemperatureUnit: vi.fn(),
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
+      setAppTheme: vi.fn(),
+      setDigestSchedule: vi.fn(),
+      setNewsCategoryPreferences: vi.fn(),
+      setQuoteFactPreferences: vi.fn(),
+      setSelectedPortfolioSymbols: vi.fn(),
+      setSocialPulsePreferences: vi.fn(),
+      setUtilitySocialPreferences: vi.fn(),
+      setWidgetLayoutPreferences: vi.fn(),
+      setWidgetOrderPreferences: vi.fn(),
     }));
     vi.doMock('./integrationService', () => ({
       fetchConnectedEmails: vi.fn().mockResolvedValue([]),
@@ -306,10 +448,16 @@ describe('chatService.sendBriMessage', () => {
       getCurrentAuthToken: vi.fn().mockResolvedValue('token-123'),
       getCurrentUserProfile: vi.fn().mockResolvedValue(null),
       getPreferredDisplayName: vi.fn().mockReturnValue('Test'),
+      updateCurrentUserProfile: vi.fn(),
     }));
     vi.doMock('./weatherService', () => ({ fetchAggregatedWeather: vi.fn() }));
     vi.doMock('./digestService', () => ({ fetchDigestSignals: vi.fn().mockResolvedValue([]) }));
     vi.doMock('./taskService', () => ({ fetchUpcomingTasks: vi.fn().mockResolvedValue([]) }));
+    vi.doMock('../i18n', () => ({
+      applyLanguagePreference: vi.fn(),
+      APP_LANGUAGE_OPTIONS: ['en', 'hr'],
+      LANGUAGE_LABELS: { en: 'English', hr: 'Hrvatski' },
+    }));
 
     const { sendBriMessage } = await import('./chatService');
     const reply = await sendBriMessage('show my settings');
@@ -331,6 +479,22 @@ describe('chatService.sendBriMessage', () => {
       getCommuteRoute: vi.fn().mockResolvedValue(null),
       getDigestSchedule: vi.fn().mockResolvedValue([]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
       setTemperatureUnit: setTemperatureUnitMock,
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
@@ -393,6 +557,22 @@ describe('chatService.sendBriMessage', () => {
       getCommuteRoute: vi.fn().mockResolvedValue(null),
       getDigestSchedule: vi.fn().mockResolvedValue([]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
       setTemperatureUnit: vi.fn(),
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
@@ -459,6 +639,22 @@ describe('chatService.sendBriMessage', () => {
       getCommuteRoute: vi.fn().mockResolvedValue(null),
       getDigestSchedule: vi.fn().mockResolvedValue([]),
       getLanguage: vi.fn().mockResolvedValue('en'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: [],
+        selectedSubcategoryIds: [],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: [],
+        factCategories: [],
+        quotesPerDay: 0,
+        factsPerDay: 0,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 0,
+        linkedinCount: 0,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({}),
       setTemperatureUnit: vi.fn(),
       setCommuteRoute: vi.fn(),
       setWeatherLocations: vi.fn(),
@@ -525,6 +721,109 @@ describe('chatService.sendBriMessage', () => {
     expect(reply).toBe(
       'I can help with coding, writing, planning, learning, and daily decisions. Ask me anything.'
     );
+  });
+
+  it('answers Croatian access questions from in-app context before calling the model', async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    const postJsonMock = vi.fn();
+    vi.doMock('./http', () => ({ postJson: postJsonMock }));
+    vi.doMock('./authService', () => ({
+      getCurrentAuthToken: vi.fn().mockResolvedValue('token-123'),
+      getCurrentUserProfile: vi.fn().mockResolvedValue({
+        id: 'u1',
+        email: 'user@test.com',
+        fullName: 'Filip Ozbolt',
+      }),
+      getPreferredDisplayName: vi.fn().mockReturnValue('Filip'),
+    }));
+    vi.doMock('./preferencesService', () => ({
+      getWeatherLocations: vi.fn().mockResolvedValue(['Zagreb']),
+      getSelectedPortfolioSymbols: vi.fn().mockResolvedValue(['NVDA']),
+      getTemperatureUnit: vi.fn().mockResolvedValue('C'),
+      getCommuteRoute: vi.fn().mockResolvedValue(null),
+      getDigestSchedule: vi.fn().mockResolvedValue([]),
+      getLanguage: vi.fn().mockResolvedValue('hr'),
+      getNewsCategoryPreferences: vi.fn().mockResolvedValue([
+        { id: 'geopolitics', name: 'Geopolitika', quantity: 3, description: '', image: '', icon: '', sourceSubreddits: [] },
+      ]),
+      getFocusAreaSelections: vi.fn().mockResolvedValue({
+        selectedAreaIds: ['Stoicizam'],
+        selectedSubcategoryIds: ['Marcus Aurelius'],
+      }),
+      getQuoteFactPreferences: vi.fn().mockResolvedValue({
+        quoteCategories: ['Stoicizam'],
+        factCategories: ['Znanost'],
+        quotesPerDay: 2,
+        factsPerDay: 1,
+      }),
+      getSocialPulsePreferences: vi.fn().mockResolvedValue({
+        twitterCount: 2,
+        linkedinCount: 1,
+      }),
+      getWidgetLayoutPreferences: vi.fn().mockResolvedValue({
+        weather: true,
+        socialPulse: true,
+      }),
+      setTemperatureUnit: vi.fn(),
+      setCommuteRoute: vi.fn(),
+      setWeatherLocations: vi.fn(),
+    }));
+    vi.doMock('./integrationService', () => ({
+      fetchConnectedEmails: vi.fn().mockResolvedValue([]),
+      fetchUnreadMessages: vi.fn().mockResolvedValue([]),
+      getIntegrationConnections: vi.fn().mockResolvedValue({
+        gmail: { connected: true },
+        outlook: { connected: false },
+        slack: { connected: false },
+        messenger: { connected: false },
+      }),
+    }));
+    vi.doMock('./weatherService', () => ({
+      fetchAggregatedWeather: vi.fn().mockResolvedValue({
+        location: 'Zagreb',
+        condition: 'Clear',
+        temp: 12,
+        unit: 'C',
+      }),
+    }));
+    vi.doMock('./digestService', () => ({
+      fetchDigestSignals: vi.fn().mockResolvedValue([{ id: 'n1', title: 'Naslov', description: 'Opis', icon: '📰' }]),
+      fetchRecommendations: vi.fn().mockResolvedValue([{ id: 'r1', title: 'Preporuka', summary: 'Sažetak', icon: '✨' }]),
+      fetchSocialPulse: vi.fn().mockResolvedValue({
+        twitter: { text: 'Objava', author: '@x', time: 'sad' },
+        linkedin: { text: 'Objava 2', author: '@li', time: 'sad' },
+        twitterItems: [{ id: 't1', text: 'Objava', author: '@x', time: 'sad' }],
+        linkedinItems: [{ id: 'l1', text: 'Objava 2', author: '@li', time: 'sad' }],
+      }),
+    }));
+    vi.doMock('./taskService', () => ({
+      fetchUpcomingTasks: vi.fn().mockResolvedValue([]),
+    }));
+    vi.doMock('./wisdomFactService', () => ({
+      fetchDailyWisdom: vi.fn().mockResolvedValue({ quote: 'Q', author: 'A', category: 'Stoicizam' }),
+      fetchRandomFact: vi.fn().mockResolvedValue({ title: 'Fact', body: 'Body', icon: 'i' }),
+    }));
+    vi.doMock('./learningService', () => ({
+      fetchFocusDrivenContent: vi.fn().mockResolvedValue({
+        book: { title: 'Book', readTime: '4', image: 'img' },
+        careerTip: { title: 'Career', readTime: '3', tag: 'TIP' },
+      }),
+    }));
+    vi.doMock('./marketService', () => ({
+      fetchMarketSnapshot: vi.fn().mockResolvedValue({
+        total: 'Your assets averaged +1.0% today',
+        change: '+1.0%',
+        stocks: [{ name: 'NVDA', change: '+1.0%', positive: true }],
+      }),
+    }));
+
+    const { sendBriMessage } = await import('./chatService');
+    const reply = await sendBriMessage('Ček zar nemaš pristup mojima odabranim stvarima?');
+
+    expect(reply).toContain('Da. Imam pristup sigurnom, neosjetljivom kontekstu');
+    expect(reply).toContain('Aktivne kategorije vijesti');
+    expect(reply).toContain('Praćena imovina: NVDA');
+    expect(postJsonMock).not.toHaveBeenCalled();
   });
 
   it('returns guidance for an empty message', async () => {

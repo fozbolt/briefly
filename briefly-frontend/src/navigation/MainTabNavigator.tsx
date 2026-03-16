@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 12,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 4,
     marginBottom: Platform.OS === 'ios' ? 0 : 1,
   },
   homeIconContainer: {
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 0,
+    marginTop: -10,
   },
   homeIconActive: {
     backgroundColor: colors.primary,

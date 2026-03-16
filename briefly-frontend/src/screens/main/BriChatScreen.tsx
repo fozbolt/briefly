@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -10,6 +11,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
@@ -74,8 +76,19 @@ function loadSpeechRuntime(): {
 
 const speechRuntime = loadSpeechRuntime();
 const SpeechRecognitionModule = speechRuntime.module;
+
+/**
+ * No-op hook that maintains the Rules of Hooks contract when
+ * expo-speech-recognition is unavailable. Always calls useCallback
+ * so hook call count is stable across renders.
+ */
+function useNoopSpeechEvent(_eventName: string, handler: (event?: any) => void): void {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useCallback(handler, [handler]);
+}
+
 const useSpeechRecognitionEventSafe: UseSpeechEventLike =
-  speechRuntime.useEvent ?? (() => undefined);
+  speechRuntime.useEvent ?? useNoopSpeechEvent;
 const VOICE_LOCALES: Record<string, string> = {
   en: 'en-US',
   hr: 'hr-HR',
@@ -115,10 +128,25 @@ function getTimeLabel(): string {
   return `${hour}:${minute}`;
 }
 
+function pickAppContextSuggestion(t: TFunction): string {
+  const pool = [
+    t('bri.appSuggestTopNews'),
+    t('bri.appSuggestThreeThings'),
+    t('bri.appSuggestSummarizeDigest'),
+    t('bri.appSuggestShowWeather'),
+    t('bri.appSuggestShowPortfolio'),
+    t('bri.appSuggestManageWidgets'),
+    t('bri.appSuggestChangeSettings'),
+  ];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
+  const appSuggestion = pickAppContextSuggestion(t);
   const lastUser = [...messages].reverse().find((message) => message.sender === 'user');
   if (!lastUser) {
     return [
+      appSuggestion,
       t('bri.helpMePlanTomorrow'),
       t('bri.explainQuantumComputing'),
       t('bri.giveWorkoutMealPlan'),
@@ -128,6 +156,7 @@ function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   const text = lastUser.text.toLowerCase();
   if (text.includes('code') || text.includes('bug') || text.includes('react')) {
     return [
+      appSuggestion,
       t('bri.reviewError'),
       t('bri.refactorFunction'),
       t('bri.writeTests'),
@@ -135,6 +164,7 @@ function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   }
   if (text.includes('travel') || text.includes('trip')) {
     return [
+      appSuggestion,
       t('bri.planItinerary'),
       t('bri.packingList'),
       t('bri.estimateBudget'),
@@ -142,6 +172,7 @@ function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   }
   if (text.includes('invest') || text.includes('stock') || text.includes('crypto')) {
     return [
+      appSuggestion,
       t('bri.explainAsset'),
       t('bri.compareEtfs'),
       t('bri.buildPortfolio'),
@@ -149,6 +180,7 @@ function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   }
   if (text.includes('study') || text.includes('learn') || text.includes('explain')) {
     return [
+      appSuggestion,
       t('bri.teachWithExamples'),
       t('bri.createLearningPlan'),
       t('bri.giveQuiz'),
@@ -156,6 +188,7 @@ function buildSuggestions(t: TFunction, messages: BriChatMessage[]): string[] {
   }
 
   return [
+    appSuggestion,
     t('bri.shortAnswer'),
     t('bri.detailedAnswer'),
     t('bri.actionPlan'),
@@ -186,6 +219,7 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
   const [isListening, setIsListening] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState<boolean>(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
   const [storeReady, setStoreReady] = useState(false);
   const conversationsRef = useRef<BriConversation[]>([]);
   const activeConversationIdRef = useRef('');
@@ -408,16 +442,18 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
+    const imageUri = pendingImageUri;
     const conversationId = activeConversationIdRef.current;
-    if (!trimmed || isSending || !conversationId) {
+    if ((!trimmed && !imageUri) || isSending || !conversationId) {
       return;
     }
 
     const userMessage: BriChatMessage = {
       id: createBriId('user'),
       sender: 'user',
-      text: trimmed,
+      text: trimmed || (imageUri ? t('bri.sentImage') : ''),
       time: getTimeLabel(),
+      imageUri: imageUri || undefined,
     };
 
     const updatedConversation = updateConversationById(conversationId, (conversation) => {
@@ -430,12 +466,29 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
       };
     });
     setMessageText('');
+    setPendingImageUri(null);
     setIsSending(true);
+
+    if (imageUri) {
+      const briReply: BriChatMessage = {
+        id: createBriId('bri'),
+        sender: 'bri',
+        text: t('bri.imageReceived'),
+        time: getTimeLabel(),
+      };
+      updateConversationById(conversationId, (conversation) => ({
+        ...conversation,
+        messages: [...conversation.messages, briReply],
+        updatedAt: new Date().toISOString(),
+      }));
+      setIsSending(false);
+      return;
+    }
 
     try {
       const history: ChatTurn[] = (updatedConversation?.messages ?? []).map((item) => ({
         role: item.sender === 'user' ? 'user' : 'assistant',
-        content: item.text,
+        content: item.imageUri && !item.text.trim() ? '[User sent an image]' : item.text,
       }));
       const reply = await sendBriMessage(trimmed, history);
       const briMessage: BriChatMessage = {
@@ -543,6 +596,43 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
     });
   };
 
+  const handleAttachImage = () => {
+    if (isSending) return;
+    Alert.alert(
+      t('bri.attachImage'),
+      t('bri.attachImageMessage'),
+      [
+        {
+          text: t('bri.photoLibrary'),
+          onPress: async () => {
+            const result = await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ['images'],
+              quality: 0.7,
+            });
+            if (!result.canceled && result.assets[0]) {
+              setPendingImageUri(result.assets[0].uri);
+            }
+          },
+        },
+        {
+          text: t('bri.camera'),
+          onPress: async () => {
+            const { status } = await ImagePicker.requestCameraPermissionsAsync();
+            if (status !== 'granted') {
+              Alert.alert(t('bri.permissionNeeded'), t('bri.cameraPermissionMessage'));
+              return;
+            }
+            const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+            if (!result.canceled && result.assets[0]) {
+              setPendingImageUri(result.assets[0].uri);
+            }
+          },
+        },
+        { text: t('common.cancel'), style: 'cancel' },
+      ]
+    );
+  };
+
   const renderMessage = (message: BriChatMessage) => {
     const isBri = message.sender === 'bri';
 
@@ -560,6 +650,13 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
               isBri ? { backgroundColor: isDark ? palette.surface : '#F0F4F8' } : null,
             ]}
           >
+            {message.imageUri ? (
+              <Image
+                source={{ uri: message.imageUri }}
+                style={styles.chatImage}
+                resizeMode="cover"
+              />
+            ) : null}
             <Text
               style={[
                 styles.messageText,
@@ -739,6 +836,18 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
           )}
         </ScrollView>
 
+        {pendingImageUri ? (
+          <View style={[styles.imagePreviewStrip, { backgroundColor: palette.surface }]}>
+            <Image source={{ uri: pendingImageUri }} style={styles.imagePreviewThumb} />
+            <TouchableOpacity
+              style={styles.imagePreviewRemove}
+              onPress={() => setPendingImageUri(null)}
+            >
+              <Ionicons name="close-circle" size={22} color={colors.error} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         <SafeAreaView
           edges={['bottom']}
           style={[
@@ -747,6 +856,19 @@ export const BriChatScreen: React.FC<BriChatScreenProps> = () => {
           ]}
         >
           <View style={styles.inputBar}>
+            <TouchableOpacity
+              style={[
+                styles.attachButton,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: isDark ? palette.border : colors.primary,
+                },
+              ]}
+              onPress={handleAttachImage}
+              disabled={isSending}
+            >
+              <Ionicons name="image-outline" size={18} color={colors.primary} />
+            </TouchableOpacity>
             <TextInput
               style={[
                 styles.textInput,
@@ -1043,6 +1165,37 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     opacity: 0.6,
+  },
+  attachButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.sm,
+    backgroundColor: colors.white,
+  },
+  chatImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: borderRadius.md,
+    marginBottom: spacing.xs,
+  },
+  imagePreviewStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  imagePreviewThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: borderRadius.md,
+  },
+  imagePreviewRemove: {
+    marginLeft: spacing.sm,
   },
 });
 

@@ -28,7 +28,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
     if (!book.sourceUrl) {
       return;
     }
-    void Linking.openURL(book.sourceUrl);
+    Linking.openURL(book.sourceUrl).catch(() => {});
   };
 
   return (

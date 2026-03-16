@@ -29,7 +29,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
     if (!item.url) {
       return;
     }
-    void Linking.openURL(item.url);
+    Linking.openURL(item.url).catch(() => {});
   };
 
   return (

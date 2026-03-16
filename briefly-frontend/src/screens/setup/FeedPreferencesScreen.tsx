@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -140,25 +141,34 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   };
 
   const persistCategories = async () => {
-    const payload: NewsCategoryPreference[] = categories.map((item) => ({
-      id: item.id,
-      name: item.name,
-      subtitle: item.subtitle,
-      icon: item.icon,
-      image: item.image,
-      quantity: item.value,
-      max: item.max,
-      sourceSubreddits: item.sourceSubreddits,
-    }));
-    await Promise.all([
-      setNewsCategoryPreferences(payload),
-      setQuoteFactPreferences({
-        ...(await getQuoteFactPreferences()),
-        quotesPerDay,
-        factsPerDay,
-      }),
-      setSocialPulsePreferences(socialPulsePreferences),
-    ]);
+    try {
+      const payload: NewsCategoryPreference[] = categories.map((item) => ({
+        id: item.id,
+        name: item.name,
+        subtitle: item.subtitle,
+        icon: item.icon,
+        image: item.image,
+        quantity: item.value,
+        max: item.max,
+        sourceSubreddits: item.sourceSubreddits,
+      }));
+      await Promise.all([
+        setNewsCategoryPreferences(payload),
+        setQuoteFactPreferences({
+          ...(await getQuoteFactPreferences()),
+          quotesPerDay,
+          factsPerDay,
+        }),
+        setSocialPulsePreferences(socialPulsePreferences),
+      ]);
+    } catch {
+      Alert.alert(
+        t('common.error', { defaultValue: 'Error' }),
+        t('settings.saveFailed', {
+          defaultValue: 'We could not save your preferences right now. Please try again.',
+        })
+      );
+    }
   };
 
   const handleNext = async () => {

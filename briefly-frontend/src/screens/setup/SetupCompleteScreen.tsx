@@ -21,9 +21,13 @@ export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ naviga
   React.useEffect(() => {
     let mounted = true;
     const loadUser = async () => {
-      const user = await getCurrentUserProfile();
-      if (mounted) {
-        setDisplayName(getPreferredDisplayName(user));
+      try {
+        const user = await getCurrentUserProfile();
+        if (mounted) {
+          setDisplayName(getPreferredDisplayName(user));
+        }
+      } catch {
+        // Keep default display name on error
       }
     };
     loadUser();

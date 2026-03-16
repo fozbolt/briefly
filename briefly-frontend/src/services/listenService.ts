@@ -8,6 +8,7 @@ import { fetchAggregatedWeather } from './weatherService';
 import { fetchConnectedEmails, fetchUnreadMessages } from './integrationService';
 import { fetchUpcomingTasks } from './taskService';
 import { fetchMorningBriefingData } from './morningBriefingService';
+import { translateContentValues } from './contentTranslationService';
 import i18n from '../i18n';
 
 export interface ListenSection {
@@ -267,39 +268,68 @@ async function buildClientSideNarration(
     fetchMorningBriefingData(),
   ]);
 
+  // Translate fetched content before building the narration script.
+  // Collect all English text strings that need translation.
+  const contentValues: string[] = [
+    ...signals.flatMap((item) => [item.title, item.description]),
+    ...recommendations.flatMap((item) => [item.title, item.subtitle]),
+    socialPulse.twitter.text,
+    socialPulse.linkedin.text,
+    morningBriefing.heading,
+    morningBriefing.body,
+    ...tasks.flatMap((task) => [task.title, task.subtitle]),
+    ...emails.flatMap((email) => [email.title, email.preview]),
+    ...unreadMessages.map((message) => message.preview),
+    ...weatherCards.flatMap((item) => [item.condition, item.description]),
+    market.total,
+  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+  let tx: Record<string, string> = {};
+  try {
+    tx = await translateContentValues(normalizedLanguage, contentValues);
+  } catch {
+    // Translation failed – fall back to original English content.
+  }
+
+  // Helper: look up translated value, falling back to original.
+  const t = (value: string | undefined | null): string => {
+    if (!value) return '';
+    return tx[value] ?? value;
+  };
+
   const greeting = `${getGreetingLabel(now, language)}, ${userName}. ${copy.todayIs} ${getDateLabel(now, language)}.`;
   const weatherText =
     weatherCards.length > 0
       ? weatherCards
           .map(
             (item) =>
-              copy.inLocation(item.location, item.temp, item.unit, item.condition, item.description)
+              copy.inLocation(item.location, item.temp, item.unit, t(item.condition), t(item.description))
           )
           .join(' ')
       : copy.weatherDisabled;
 
-  const briefingText = `${copy.briefingLabel} ${morningBriefing.heading}. ${morningBriefing.body}`;
+  const briefingText = `${copy.briefingLabel} ${t(morningBriefing.heading)}. ${t(morningBriefing.body)}`;
 
   const tasksText =
     tasks.length > 0
-      ? tasks.map((task) => `${task.title}. ${task.subtitle}.`).join(' ')
+      ? tasks.map((task) => `${t(task.title)}. ${t(task.subtitle)}.`).join(' ')
       : copy.noTasks;
   const emailsText =
     emails.length > 0
       ? emails
-          .map((email) => `${email.title}, ${copy.fromSender(email.sender)}. ${email.preview}`)
+          .map((email) => `${t(email.title)}, ${copy.fromSender(email.sender)}. ${t(email.preview)}`)
           .join(' ')
       : copy.noEmails;
   const unreadText =
     unreadMessages.length > 0
       ? unreadMessages
-          .map((message) => `${message.platform}. ${message.sender}. ${message.preview}`)
+          .map((message) => `${message.platform}. ${message.sender}. ${t(message.preview)}`)
           .join(' ')
       : copy.noUnread;
   const signalsText = signals
-    .map((item) => `${item.title}. ${item.description}`)
+    .map((item) => `${t(item.title)}. ${t(item.description)}`)
     .join(' ');
-  const marketText = `${copy.marketLabel} ${copy.financeLead} ${market.total}, ${translateWithFallback(
+  const marketText = `${copy.marketLabel} ${copy.financeLead} ${t(market.total)}, ${translateWithFallback(
     'listen.copyOverallChange',
     normalizedLanguage,
     getFallbackValue(normalizedLanguage, 'overallChange')
@@ -309,22 +339,22 @@ async function buildClientSideNarration(
   const socialText = `${copy.socialLabel} ${translateWithFallback(
     'listen.copySocialChannel',
     normalizedLanguage,
-    `${socialPulse.twitter.author} says ${socialPulse.twitter.text}.`,
+    `${socialPulse.twitter.author} says ${t(socialPulse.twitter.text)}.`,
     {
       author: socialPulse.twitter.author,
-      text: socialPulse.twitter.text,
+      text: t(socialPulse.twitter.text),
     }
   )} ${translateWithFallback(
     'listen.copySocialChannel',
     normalizedLanguage,
-    `${socialPulse.linkedin.author} says ${socialPulse.linkedin.text}.`,
+    `${socialPulse.linkedin.author} says ${t(socialPulse.linkedin.text)}.`,
     {
       author: socialPulse.linkedin.author,
-      text: socialPulse.linkedin.text,
+      text: t(socialPulse.linkedin.text),
     }
   )}`;
   const recommendationText = recommendations
-    .map((item) => `${item.title}. ${item.subtitle}`)
+    .map((item) => `${t(item.title)}. ${t(item.subtitle)}`)
     .join(' ');
   const ending = copy.ending;
 

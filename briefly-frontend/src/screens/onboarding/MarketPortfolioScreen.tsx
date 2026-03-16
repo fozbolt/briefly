@@ -32,11 +32,13 @@ import {
 
 interface MarketPortfolioScreenProps {
   navigation: any;
+  route?: { params?: { source?: 'settings' | 'onboarding' } };
 }
 
 const INITIAL_SELECTED: string[] = [];
 
-export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation }) => {
+export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ navigation, route }) => {
+  const source = route?.params?.source;
   const { t } = useTranslation();
   const { isDark, palette } = useAppPalette();
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,10 +71,20 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
     let mounted = true;
     const timeout = setTimeout(async () => {
       setIsSearching(true);
-      const results = await searchMarketAssets(searchQuery);
-      if (mounted) {
-        setSearchResults(results.length > 0 ? results : popularAssets);
-        setIsSearching(false);
+      try {
+        const results = await searchMarketAssets(searchQuery);
+        if (mounted) {
+          setSearchResults(results.length > 0 ? results : popularAssets);
+        }
+      } catch (error) {
+        console.warn('Failed to search market assets:', error);
+        if (mounted) {
+          setSearchResults(popularAssets);
+        }
+      } finally {
+        if (mounted) {
+          setIsSearching(false);
+        }
       }
     }, 300);
 
@@ -96,15 +108,27 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
   };
 
   const handleContinue = async () => {
-    await setSelectedPortfolioSymbols(selectedSymbols);
-    if (priceAlertsEnabled) {
-      await syncPriceAlertsWithBackend({
-        trackedSymbols: selectedSymbols,
-        thresholdPercent: priceAlertThreshold,
-        enabled: true,
-      });
+    try {
+      await setSelectedPortfolioSymbols(selectedSymbols);
+      if (priceAlertsEnabled) {
+        await syncPriceAlertsWithBackend({
+          trackedSymbols: selectedSymbols,
+          thresholdPercent: priceAlertThreshold,
+          enabled: true,
+        });
+      }
+      if (source === 'settings') {
+        navigation.goBack();
+      } else {
+        navigation.navigate('PersonalizeGrowth');
+      }
+    } catch (error) {
+      console.warn('Failed to save portfolio selections:', error);
+      Alert.alert(
+        t('onboarding.market.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.market.errorSavingPortfolio', { defaultValue: 'Failed to save your portfolio selections. Please try again.' })
+      );
     }
-    navigation.navigate('PersonalizeGrowth');
   };
 
   const handleBack = () => {
@@ -112,51 +136,67 @@ export const MarketPortfolioScreen: React.FC<MarketPortfolioScreenProps> = ({ na
   };
 
   const handlePriceAlertsToggle = async () => {
-    if (priceAlertsEnabled) {
-      await disablePriceAlerts();
-      setPriceAlertsEnabled(false);
-      return;
-    }
+    try {
+      if (priceAlertsEnabled) {
+        await disablePriceAlerts();
+        setPriceAlertsEnabled(false);
+        return;
+      }
 
-    if (selectedSymbols.length === 0) {
+      if (selectedSymbols.length === 0) {
+        Alert.alert(
+          t('onboarding.market.trackAssetFirst'),
+          t('onboarding.market.trackAssetFirstMessage')
+        );
+        return;
+      }
+
+      const result = await enablePriceAlerts({
+        trackedSymbols: selectedSymbols,
+        thresholdPercent: priceAlertThreshold,
+      });
+      if (!result.enabled) {
+        Alert.alert(
+          t('onboarding.market.notificationsDisabled'),
+          result.message || t('onboarding.market.notificationsDisabledMessage')
+        );
+        return;
+      }
+
+      setPriceAlertsEnabled(true);
       Alert.alert(
-        t('onboarding.market.trackAssetFirst'),
-        t('onboarding.market.trackAssetFirstMessage')
+        t('onboarding.market.priceAlertsEnabled'),
+        result.synced
+          ? t('onboarding.market.priceAlertsEnabledSynced', { defaultValue: 'You will receive push alerts when tracked assets move more than {{threshold}}%.', threshold: priceAlertThreshold.toFixed(1) })
+          : result.message || t('onboarding.market.priceAlertsEnabledLocal', { defaultValue: 'Alerts are enabled locally and will sync after sign-in.' })
       );
-      return;
-    }
-
-    const result = await enablePriceAlerts({
-      trackedSymbols: selectedSymbols,
-      thresholdPercent: priceAlertThreshold,
-    });
-    if (!result.enabled) {
+    } catch (error) {
+      console.warn('Failed to toggle price alerts:', error);
       Alert.alert(
-        t('onboarding.market.notificationsDisabled'),
-        result.message || 'Enable notifications in system settings to receive price alerts.'
+        t('onboarding.market.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.market.errorTogglingAlerts', { defaultValue: 'Failed to update price alert settings. Please try again.' })
       );
-      return;
     }
-
-    setPriceAlertsEnabled(true);
-    Alert.alert(
-      t('onboarding.market.priceAlertsEnabled'),
-      result.synced
-        ? `You will receive push alerts when tracked assets move more than ${priceAlertThreshold.toFixed(1)}%.`
-        : result.message || 'Alerts are enabled locally and will sync after sign-in.'
-    );
   };
 
   const adjustThreshold = async (delta: number) => {
     const next = Math.min(25, Math.max(0.5, Number((priceAlertThreshold + delta).toFixed(1))));
     setPriceAlertThreshold(next);
-    await setLocalPriceAlertThreshold(next);
-    if (priceAlertsEnabled) {
-      await syncPriceAlertsWithBackend({
-        trackedSymbols: selectedSymbols,
-        thresholdPercent: next,
-        enabled: true,
-      });
+    try {
+      await setLocalPriceAlertThreshold(next);
+      if (priceAlertsEnabled) {
+        await syncPriceAlertsWithBackend({
+          trackedSymbols: selectedSymbols,
+          thresholdPercent: next,
+          enabled: true,
+        });
+      }
+    } catch (error) {
+      console.warn('Failed to update price alert threshold:', error);
+      Alert.alert(
+        t('onboarding.market.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.market.errorUpdatingThreshold', { defaultValue: 'Failed to update the alert threshold. Please try again.' })
+      );
     }
   };
 

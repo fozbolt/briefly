@@ -20,6 +20,7 @@ import { Button, Input, Header } from '../../components/common';
 import {
   AuthServiceError,
   loginWithEmail,
+  requestPasswordReset,
   resendVerificationEmail,
 } from '../../services/authService';
 
@@ -153,8 +154,30 @@ export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
     }
   };
 
-  const handleForgotPassword = () => {
-    Alert.alert(t('auth.emailLogin.resetPassword'), t('auth.emailLogin.resetPasswordMessage'));
+  const handleForgotPassword = async () => {
+    const isEmailValid = validateEmail(email);
+    if (!isEmailValid) {
+      return;
+    }
+
+    try {
+      const response = await requestPasswordReset(email);
+      const actions: Array<{ text: string; onPress?: () => void }> = [{ text: t('common.ok') }];
+      if (response.devResetUrl) {
+        actions.unshift({
+          text: t('auth.emailLogin.openDevLink'),
+          onPress: () => {
+            void Linking.openURL(response.devResetUrl!);
+          },
+        });
+      }
+      Alert.alert(t('auth.emailLogin.resetPassword'), response.message, actions);
+    } catch (error) {
+      Alert.alert(
+        t('auth.emailLogin.resetPassword'),
+        error instanceof Error ? error.message : t('auth.emailLogin.resetPasswordMessage')
+      );
+    }
   };
 
   const handleSignUp = () => {

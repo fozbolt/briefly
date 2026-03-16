@@ -5,9 +5,9 @@ import {
   StyleSheet,
   Image,
   ScrollView,
-  Dimensions,
   StatusBar,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommonActions } from '@react-navigation/native';
@@ -15,10 +15,8 @@ import { colors, typography, spacing, borderRadius } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { Ionicons } from '@expo/vector-icons';
-import { loginWithOAuth } from '../../services/authService';
+import { AuthServiceError, loginWithOAuth } from '../../services/authService';
 import { useTranslation } from 'react-i18next';
-
-const { width, height } = Dimensions.get('window');
 
 interface LoginScreenProps {
   navigation: any;
@@ -26,6 +24,7 @@ interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   const { isDark, palette } = useAppPalette();
+  const { width, height } = useWindowDimensions();
   const { t, i18n } = useTranslation();
   const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
   const [isLoadingApple, setIsLoadingApple] = useState(false);
@@ -45,8 +44,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
     try {
       await loginWithOAuth('google');
       resetToMainTabs();
-    } catch {
-      Alert.alert(t('auth.login.signInFailed'), t('auth.login.googleSignInError'));
+    } catch (error) {
+      const message =
+        error instanceof AuthServiceError ? error.message : t('auth.login.googleSignInError');
+      Alert.alert(t('auth.login.signInFailed'), message);
     } finally {
       setIsLoadingGoogle(false);
     }
@@ -57,8 +58,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
     try {
       await loginWithOAuth('apple');
       resetToMainTabs();
-    } catch {
-      Alert.alert(t('auth.login.signInFailed'), t('auth.login.appleSignInError'));
+    } catch (error) {
+      const message =
+        error instanceof AuthServiceError ? error.message : t('auth.login.appleSignInError');
+      Alert.alert(t('auth.login.signInFailed'), message);
     } finally {
       setIsLoadingApple(false);
     }
@@ -84,7 +87,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
         keyboardShouldPersistTaps="handled"
       >
         {/* Hero Image */}
-        <View style={styles.imageContainer}>
+        <View style={[styles.imageContainer, { width, height: Math.min(height * 0.17, 150) }]}>
           <Image
             source={{
               uri: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=800&h=600&fit=crop',
@@ -176,8 +179,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
   },
   imageContainer: {
-    width: width,
-    height: Math.min(height * 0.17, 150),
     overflow: 'hidden',
   },
   heroImage: {

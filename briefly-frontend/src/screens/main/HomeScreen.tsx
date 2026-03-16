@@ -55,6 +55,7 @@ import {
   getWidgetLayoutPreferences,
   getWidgetOrderPreferences,
   setWeatherLocations,
+  subscribeToPreferenceChanges,
   type FocusAreaSelections,
   type NewsCategoryPreference,
   type QuoteFactPreferences,
@@ -829,6 +830,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           ? {
               twitter: socialData.twitter,
               linkedin: socialData.linkedin,
+              twitterItems: socialData.twitterItems,
+              linkedinItems: socialData.linkedinItems,
             }
           : null,
         recommendations: recommendationData,
@@ -860,6 +863,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           signals: normalizedSignals,
           personalizedSections: localized.personalizedNewsSections,
           recommendations: localized.recommendations,
+          language: i18n.language || 'en',
         });
 
         void (async () => {
@@ -867,7 +871,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             const smartRecommendations = await generateRecommendedForUserByCategory(
               historyUserKey,
               newsCategoryPreferences,
-              localized.recommendations
+              localized.recommendations,
+              i18n.language || 'en'
             );
             if (refreshRequestId.current !== requestId) {
               return;
@@ -989,6 +994,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     // navigation listener intentionally set once for focus refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigation]);
+
+  // React to preference changes made from other screens (e.g. Bri chat)
+  useEffect(() => {
+    if (!bootstrapReady) return;
+    const unsubscribe = subscribeToPreferenceChanges(() => {
+      loadPreferences();
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootstrapReady]);
 
   useEffect(() => {
     if (!bootstrapReady) {

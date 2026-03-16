@@ -1,11 +1,16 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { colors, typography, spacing, borderRadius, shadows } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button, ProgressBar, Toggle } from '../../components/common';
+import {
+  getUtilitySocialPreferences,
+  setUtilitySocialPreferences,
+  type UtilitySocialPreferences,
+} from '../../services/preferencesService';
 
 interface UtilitySocialScreenProps {
   navigation: any;
@@ -18,6 +23,64 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
   const [linkedInNewsletter, setLinkedInNewsletter] = useState(false);
   const [calendarSummaries, setCalendarSummaries] = useState(true);
   const [taskAggregator, setTaskAggregator] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadPreferences = async () => {
+      try {
+        const prefs = await getUtilitySocialPreferences();
+        if (mounted) {
+          setDailyJobTips(prefs.dailyJobTips);
+          setLinkedInNewsletter(prefs.linkedInNewsletter);
+          setCalendarSummaries(prefs.calendarSummaries);
+          setTaskAggregator(prefs.taskAggregator);
+        }
+      } catch {
+        // Keep default values on error
+      }
+    };
+    loadPreferences();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const persistPreferences = async (prefs: UtilitySocialPreferences) => {
+    try {
+      await setUtilitySocialPreferences(prefs);
+    } catch {
+      Alert.alert(
+        t('common.error', { defaultValue: 'Error' }),
+        t('settings.saveFailed', {
+          defaultValue: 'We could not save this change right now.',
+        })
+      );
+    }
+  };
+
+  const handleToggleDailyJobTips = () => {
+    const next = !dailyJobTips;
+    setDailyJobTips(next);
+    persistPreferences({ dailyJobTips: next, linkedInNewsletter, calendarSummaries, taskAggregator });
+  };
+
+  const handleToggleLinkedInNewsletter = () => {
+    const next = !linkedInNewsletter;
+    setLinkedInNewsletter(next);
+    persistPreferences({ dailyJobTips, linkedInNewsletter: next, calendarSummaries, taskAggregator });
+  };
+
+  const handleToggleCalendarSummaries = () => {
+    const next = !calendarSummaries;
+    setCalendarSummaries(next);
+    persistPreferences({ dailyJobTips, linkedInNewsletter, calendarSummaries: next, taskAggregator });
+  };
+
+  const handleToggleTaskAggregator = () => {
+    const next = !taskAggregator;
+    setTaskAggregator(next);
+    persistPreferences({ dailyJobTips, linkedInNewsletter, calendarSummaries, taskAggregator: next });
+  };
 
   const handleComplete = () => {
     navigation.navigate('SetupComplete');
@@ -111,7 +174,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
               {t('setup.utilitySocial.dailyJobTipsSubtitle')}
             </Text>
           </View>
-          <Toggle value={dailyJobTips} onToggle={() => setDailyJobTips(!dailyJobTips)} />
+          <Toggle value={dailyJobTips} onToggle={handleToggleDailyJobTips} />
         </View>
 
         <View style={[styles.divider, { backgroundColor: palette.divider }]} />
@@ -129,7 +192,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
           </View>
           <Toggle
             value={linkedInNewsletter}
-            onToggle={() => setLinkedInNewsletter(!linkedInNewsletter)}
+            onToggle={handleToggleLinkedInNewsletter}
           />
         </View>
 
@@ -151,7 +214,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
           </View>
           <Toggle
             value={calendarSummaries}
-            onToggle={() => setCalendarSummaries(!calendarSummaries)}
+            onToggle={handleToggleCalendarSummaries}
           />
         </View>
 
@@ -170,7 +233,7 @@ export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ naviga
           </View>
           <Toggle
             value={taskAggregator}
-            onToggle={() => setTaskAggregator(!taskAggregator)}
+            onToggle={handleToggleTaskAggregator}
           />
         </View>
       </ScrollView>

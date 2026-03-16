@@ -8,11 +8,10 @@ export type RootStackParamList = {
   InterestsDiscovery: { source?: 'settings' | 'onboarding' } | undefined;
   QuotesFactsSetup: undefined;
   Integrations: { source?: 'settings' | 'onboarding' } | undefined;
-  MarketPortfolio: undefined;
+  MarketPortfolio: { source?: 'settings' | 'onboarding' } | undefined;
   PersonalizeGrowth: undefined;
 
   // Post-registration setup
-  PostRegistrationSetup: undefined;
   NotificationSchedule: { context?: 'setup' | 'app' } | undefined;
   FeedPreferences: { source?: 'settings' | 'setup' } | undefined;
   UtilitySocial: undefined;
@@ -21,7 +20,6 @@ export type RootStackParamList = {
   // Main app
   MainTabs: undefined;
   Settings: { openCommuteRoute?: boolean } | undefined;
-  ArticleDetail: { id: string };
 };
 
 export type MainTabParamList = {
@@ -35,7 +33,7 @@ export type MainTabParamList = {
 export type OnboardingStackParamList = {
   InterestsDiscovery: { source?: 'settings' | 'onboarding' } | undefined;
   QuotesFactsSetup: undefined;
-  MarketPortfolio: undefined;
+  MarketPortfolio: { source?: 'settings' | 'onboarding' } | undefined;
   PersonalizeGrowth: undefined;
   Integrations: { source?: 'settings' | 'onboarding' } | undefined;
   Registration: undefined;

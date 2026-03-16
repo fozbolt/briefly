@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -40,13 +41,17 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
   useEffect(() => {
     let mounted = true;
     const loadSelections = async () => {
-      const selections = await getFocusAreaSelections();
-      if (!mounted) {
-        return;
+      try {
+        const selections = await getFocusAreaSelections();
+        if (!mounted) {
+          return;
+        }
+        setSelectedAreaIds(selections.selectedAreaIds);
+        setSelectedSubcategoryIds(selections.selectedSubcategoryIds);
+        setActiveAreaId(selections.selectedAreaIds[0] ?? null);
+      } catch (error) {
+        console.warn('Failed to load focus area selections:', error);
       }
-      setSelectedAreaIds(selections.selectedAreaIds);
-      setSelectedSubcategoryIds(selections.selectedSubcategoryIds);
-      setActiveAreaId(selections.selectedAreaIds[0] ?? null);
     };
     loadSelections();
     return () => {
@@ -68,11 +73,19 @@ export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = (
   };
 
   const handleContinue = async () => {
-    await setFocusAreaSelections({
-      selectedAreaIds,
-      selectedSubcategoryIds,
-    });
-    navigation.navigate('Registration');
+    try {
+      await setFocusAreaSelections({
+        selectedAreaIds,
+        selectedSubcategoryIds,
+      });
+      navigation.navigate('Registration');
+    } catch (error) {
+      console.warn('Failed to save focus area selections:', error);
+      Alert.alert(
+        t('onboarding.personalize.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.personalize.errorSaving', { defaultValue: 'Failed to save your selections. Please try again.' })
+      );
+    }
   };
 
   const handleBack = () => {

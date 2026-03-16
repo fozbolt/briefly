@@ -12,7 +12,6 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -20,6 +19,7 @@ import { CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { borderRadius, colors, shadows, spacing, typography } from '../../theme';
+import { useAppPalette } from '../../theme/useAppPalette';
 import { applyLanguagePreference, APP_LANGUAGE_OPTIONS, LANGUAGE_LABELS } from '../../i18n';
 import type { AppLanguage } from '../../i18n';
 import {
@@ -85,7 +85,8 @@ type SettingsAction =
   | 'language'
   | 'about'
   | 'version'
-  | 'test-notification';
+  | 'test-notification'
+  | 'manage-portfolio';
 
 type SettingsIcon = keyof typeof Ionicons.glyphMap;
 
@@ -159,7 +160,7 @@ const WIDGET_METADATA: Record<
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, route }) => {
   const { t, i18n } = useTranslation();
-  const systemScheme = useColorScheme();
+  const { isDark, palette, themePreference } = useAppPalette();
   const [theme, setThemeState] = useState<AppTheme>('system');
   const [language, setLanguageState] = useState<AppLanguage>('en');
   const [temperatureUnit, setTemperatureUnitState] = useState<TemperatureUnit>('C');
@@ -176,37 +177,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
   const [profileEmail, setProfileEmail] = useState('');
   const [commuteOriginInput, setCommuteOriginInput] = useState('');
   const [commuteDestinationInput, setCommuteDestinationInput] = useState('');
-
-  const resolvedTheme =
-    theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : theme;
-  const isDark = resolvedTheme === 'dark';
-  const palette = useMemo(
-    () =>
-      isDark
-        ? {
-            background: '#020817',
-            surface: '#111827',
-            surfaceAlt: '#1F2937',
-            border: '#334155',
-            divider: '#1E293B',
-            textPrimary: '#F8FAFC',
-            textSecondary: '#CBD5E1',
-            textMuted: '#94A3B8',
-            overlay: 'rgba(2, 6, 23, 0.72)',
-          }
-        : {
-            background: colors.background,
-            surface: colors.white,
-            surfaceAlt: colors.backgroundAlt,
-            border: colors.border,
-            divider: colors.divider,
-            textPrimary: colors.textPrimary,
-            textSecondary: colors.textSecondary,
-            textMuted: colors.textMuted,
-            overlay: 'rgba(0, 0, 0, 0.45)',
-          },
-    [isDark]
-  );
 
   useEffect(() => {
     let mounted = true;
@@ -286,6 +256,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         rows: [
           { action: 'categories', icon: 'grid-outline', label: t('settings.categoriesTopics'), hasChevron: true },
           { action: 'feed-density', icon: 'options-outline', label: t('settings.feedDensity'), hasChevron: true },
+          { action: 'manage-portfolio', icon: 'trending-up-outline' as SettingsIcon, label: t('settings.managePortfolio', { defaultValue: 'Manage Portfolio' }), hasChevron: true },
           {
             action: 'temperature-unit',
             icon: 'thermometer-outline',
@@ -465,6 +436,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation, rout
         );
         return;
       }
+      case 'manage-portfolio':
+        navigation.navigate('MarketPortfolio', { source: 'settings' });
+        return;
       case 'widget-layout':
         setWidgetModalVisible(true);
         return;

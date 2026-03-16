@@ -10,6 +10,11 @@ const serviceMocks = vi.hoisted(() => ({
   fetchUnreadMessages: vi.fn(),
   fetchUpcomingTasks: vi.fn(),
   fetchMorningBriefingData: vi.fn(),
+  translateContentValues: vi.fn(),
+}));
+
+vi.mock('./contentTranslationService', () => ({
+  translateContentValues: serviceMocks.translateContentValues,
 }));
 
 vi.mock('./digestService', () => ({
@@ -44,6 +49,15 @@ import { buildListenDigest } from './listenService';
 describe('listenService.buildListenDigest', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // Mock translation: return identity map (original → original) so content passes through unchanged
+    serviceMocks.translateContentValues.mockImplementation(
+      async (_lang: string, values: string[]) => {
+        const map: Record<string, string> = {};
+        for (const v of values) map[v] = v;
+        return map;
+      },
+    );
 
     serviceMocks.fetchDigestSignals.mockResolvedValue([
       { id: 's1', title: 'Signal One', description: 'Signal description', icon: '🧪' },

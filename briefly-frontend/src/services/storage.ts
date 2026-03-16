@@ -6,7 +6,10 @@ type StorageAdapter = {
 
 const memoryStorage = new Map<string, string>();
 
+let cachedAdapter: StorageAdapter | null = null;
+
 function getNativeAdapter(): StorageAdapter | null {
+  if (cachedAdapter) return cachedAdapter;
   try {
     // Dynamic require so tests can run in node without RN runtime.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -18,11 +21,13 @@ function getNativeAdapter(): StorageAdapter | null {
       typeof native.setItem === 'function' &&
       typeof native.removeItem === 'function'
     ) {
-      return {
+      const adapter: StorageAdapter = {
         getItem: native.getItem.bind(native),
         setItem: native.setItem.bind(native),
         removeItem: native.removeItem.bind(native),
       };
+      cachedAdapter = adapter;
+      return adapter;
     }
   } catch {
     // Ignore and use memory fallback.

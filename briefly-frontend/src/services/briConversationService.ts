@@ -13,6 +13,7 @@ export interface BriChatMessage {
   text: string;
   time: string;
   createdAt?: string;
+  imageUri?: string;
 }
 
 export interface BriConversation {
@@ -46,6 +47,7 @@ function normalizeMessage(raw: unknown): BriChatMessage | null {
     text: message.text,
     time: message.time,
     createdAt: typeof message.createdAt === 'string' ? message.createdAt : undefined,
+    imageUri: typeof message.imageUri === 'string' ? message.imageUri : undefined,
   };
 }
 

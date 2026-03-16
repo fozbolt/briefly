@@ -44,7 +44,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
               onPress={() => {
                 onOpenItem?.(section.id, item);
                 if (item.url) {
-                  void Linking.openURL(item.url);
+                  Linking.openURL(item.url).catch(() => {});
                 }
               }}
               disabled={!item.url}

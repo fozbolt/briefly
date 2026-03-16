@@ -123,7 +123,9 @@ function filterFactsByCategories(
 }
 
 export async function fetchDailyWisdom(): Promise<WisdomQuote> {
-  return (await fetchDailyWisdomList(1))[0];
+  const list = await fetchDailyWisdomList(1);
+  if (!list.length) throw new Error('No wisdom quotes available');
+  return list[0];
 }
 
 export async function fetchRandomFact(): Promise<RandomFactItem> {

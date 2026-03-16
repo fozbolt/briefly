@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity, View, StyleSheet, Animated } from 'react-native';
+import { TouchableOpacity, View, StyleSheet } from 'react-native';
 import { colors } from '../../theme';
 import { useAppPalette } from '../../theme/useAppPalette';
 
@@ -22,6 +22,8 @@ export const Toggle: React.FC<ToggleProps> = ({ value, onToggle, disabled = fals
       onPress={onToggle}
       disabled={disabled}
       activeOpacity={0.7}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
     >
       <View style={[styles.thumb, { backgroundColor: palette.surface }, value && styles.thumbActive]} />
     </TouchableOpacity>

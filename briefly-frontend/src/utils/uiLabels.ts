@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 
 const LABEL_KEY_MAP: Record<string, string> = {
-  'World News': 'labels.worldNews',
+  'World News': 'labels.news',
   Stoicism: 'labels.stoicism',
   Science: 'labels.science',
   Technology: 'labels.technology',

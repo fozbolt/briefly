@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,10 +32,14 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
   useEffect(() => {
     let mounted = true;
     const load = async () => {
-      const current = await getQuoteFactPreferences();
-      if (!mounted) return;
-      setQuoteCategories(current.quoteCategories);
-      setFactCategories(current.factCategories);
+      try {
+        const current = await getQuoteFactPreferences();
+        if (!mounted) return;
+        setQuoteCategories(current.quoteCategories);
+        setFactCategories(current.factCategories);
+      } catch (error) {
+        console.warn('Failed to load quote/fact preferences:', error);
+      }
     };
     load();
     return () => {
@@ -44,13 +48,21 @@ export const QuotesFactsSetupScreen: React.FC<QuotesFactsSetupScreenProps> = ({ 
   }, []);
 
   const handleContinue = async () => {
-    await setQuoteFactPreferences({
-      quoteCategories,
-      factCategories,
-      quotesPerDay: 1,
-      factsPerDay: 1,
-    });
-    navigation.navigate('Integrations');
+    try {
+      await setQuoteFactPreferences({
+        quoteCategories,
+        factCategories,
+        quotesPerDay: 1,
+        factsPerDay: 1,
+      });
+      navigation.navigate('Integrations');
+    } catch (error) {
+      console.warn('Failed to save quote/fact preferences:', error);
+      Alert.alert(
+        t('onboarding.quotesFacts.errorTitle', { defaultValue: 'Error' }),
+        t('onboarding.quotesFacts.errorSaving', { defaultValue: 'Failed to save your preferences. Please try again.' })
+      );
+    }
   };
 
   return (

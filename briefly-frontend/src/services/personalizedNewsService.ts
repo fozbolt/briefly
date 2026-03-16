@@ -239,12 +239,19 @@ export async function fetchPersonalizedNewsSections(
   }
 
   const sections = await Promise.all(
-    enabled.map(async (category) => ({
-      id: category.id,
-      title: category.name,
-      icon: category.icon,
-      items: await fetchCategoryItems(category),
-    }))
+    enabled.map(async (category) => {
+      try {
+        return {
+          id: category.id,
+          title: category.name,
+          icon: category.icon,
+          items: await fetchCategoryItems(category),
+        };
+      } catch {
+        console.warn(`Failed to fetch category: ${category.id}`);
+        return { id: category.id, title: category.name, icon: category.icon, items: [] };
+      }
+    })
   );
 
   return sections.filter((section) => section.items.length > 0);

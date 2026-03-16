@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,13 @@ export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation
     try {
       await loginWithOAuth('google');
       navigation.navigate('SetupComplete');
+    } catch {
+      Alert.alert(
+        t('common.error', { defaultValue: 'Error' }),
+        t('setup.googleOAuth.loginFailed', {
+          defaultValue: 'Google sign-in failed. Please try again.',
+        })
+      );
     } finally {
       setIsLoading(false);
     }

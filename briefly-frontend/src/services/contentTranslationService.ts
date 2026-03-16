@@ -3,7 +3,8 @@ import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
 const CONTENT_TRANSLATION_STORAGE_KEY = 'briefly.i18n.content-pack.v1';
 const FREE_LLM_BASE = process.env.EXPO_PUBLIC_FREE_LLM_BASE ?? 'https://text.pollinations.ai';
 const FREE_LLM_MODEL = process.env.EXPO_PUBLIC_FREE_LLM_MODEL ?? 'openai-fast';
-const CONTENT_TRANSLATION_CHUNK_SIZE = 16;
+const CONTENT_TRANSLATION_CHUNK_SIZE = 6;
+const CONTENT_TRANSLATION_RETRY_COUNT = 1;
 
 type StoredContentTranslationPack = {
   language: string;
@@ -89,7 +90,39 @@ function shouldTranslate(value: string): boolean {
   if (/^(u\/|@|#)/.test(trimmed)) {
     return false;
   }
+  // Must contain at least one letter to be worth translating
   return /[A-Za-z\u00C0-\u024F]/.test(trimmed);
+}
+
+/**
+ * Quick heuristic: if a string already appears to be in the target language,
+ * skip sending it for translation. We check against a small set of very common
+ * words per language. This avoids re-translating content that was already
+ * localised (e.g. morning-briefing copy assembled from i18n strings).
+ */
+const LANGUAGE_MARKERS: Record<string, RegExp> = {
+  hr: /\b(dan|danas|vaš[ae]?|nije|ima|ali|koji|kroz|sve|dobr[oaei]|jutro|večer|nije|nema|pregled|zadac[ie]|poruk[ae]|prognoz[ae]|vijest[i]|slobodan|nadolaze[ćc][ie]|sažec[ie]|planirajte|procijenjeno|događaj[ai]?|kalendar)\b/i,
+  sl: /\b(dan|danes|vaš[ae]?|ni|ima|ampak|kateri|skozi|vse|dobr[oaei]|jutro|večer|pregled|nalog[ei]|sporočil[ao]|napoved[i]?|novic[ei]|prost|prihajajoč[ie]|povzetk[ei]|načrtujte)\b/i,
+  de: /\b(und|der|die|das|ist|ein[e]?|nicht|mit|für|auf|werden|haben|wird|nach|über|auch|als|noch|bei)\b/i,
+  fr: /\b(les?|des?|une?|est|pas|pour|dans|avec|sur|sont|vous|nous|que|qui|cette|mais|ses|aux|par)\b/i,
+  es: /\b(los?|las?|una?|del|por|para|con|está|son|como|más|pero|sus|este|esta|tiene|todo)\b/i,
+  it: /\b(gli|una?|del|per|con|sono|come|più|suo|suo|questa?|tutto|anche|loro|delle?|alla?)\b/i,
+  pt: /\b(uma?|dos?|das?|por|para|com|são|como|mais|mas|seus?|suas?|esta|todo|também)\b/i,
+};
+
+function appearsAlreadyTranslated(value: string, targetLanguage: string): boolean {
+  const marker = LANGUAGE_MARKERS[targetLanguage];
+  if (!marker) {
+    return false;
+  }
+  // Count how many words match the target language's common words
+  const words = value.split(/\s+/).filter((w) => w.length > 2);
+  if (words.length < 3) {
+    return false; // Too short to judge
+  }
+  const matchCount = words.filter((w) => marker.test(w)).length;
+  // If >30% of words match target language markers, likely already translated
+  return matchCount / words.length > 0.3;
 }
 
 async function readStoredPack(): Promise<StoredContentTranslationPack | null> {
@@ -171,6 +204,40 @@ async function translateChunk(
   );
 }
 
+async function translateChunkWithRetry(
+  language: string,
+  entries: Array<[string, string]>
+): Promise<Record<string, string>> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= CONTENT_TRANSLATION_RETRY_COUNT; attempt += 1) {
+    try {
+      return await translateChunk(language, entries);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error('Translation failed');
+}
+
+function shouldPersistTranslatedValue(
+  language: string,
+  source: string,
+  translated: string
+): boolean {
+  const normalizedSource = source.trim();
+  const normalizedTranslated = translated.trim();
+  if (!normalizedSource || !normalizedTranslated) {
+    return false;
+  }
+  if (normalizedTranslated === normalizedSource) {
+    const normalizedLanguage = normalizeLanguageCode(language);
+    if (normalizedLanguage !== 'en' && shouldTranslate(normalizedSource)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function translateContentValues(
   language: string,
   values: string[]
@@ -193,8 +260,21 @@ export async function translateContentValues(
   }
 
   const unresolved = uniqueValues.filter(
-    (value) => shouldTranslate(value) && !baseTranslations[value]
+    (value) =>
+      shouldTranslate(value) &&
+      !baseTranslations[value] &&
+      !appearsAlreadyTranslated(value, normalizedLanguage)
   );
+
+  // Cache already-translated items so they don't get re-sent on next refresh
+  for (const value of uniqueValues) {
+    if (
+      !baseTranslations[value] &&
+      appearsAlreadyTranslated(value, normalizedLanguage)
+    ) {
+      baseTranslations[value] = value;
+    }
+  }
 
   if (unresolved.length > 0) {
     const chunks: Array<Array<[string, string]>> = [];
@@ -203,13 +283,35 @@ export async function translateContentValues(
       chunks.push(slice.map((value) => [value, value] as [string, string]));
     }
 
+    let failedCount = 0;
+
     for (const chunk of chunks) {
       try {
-        const translated = await translateChunk(normalizedLanguage, chunk);
-        Object.assign(baseTranslations, translated);
+        const translated = await translateChunkWithRetry(normalizedLanguage, chunk);
+        for (const [source, value] of Object.entries(translated)) {
+          if (shouldPersistTranslatedValue(normalizedLanguage, source, value)) {
+            baseTranslations[source] = value;
+          }
+        }
       } catch {
-        Object.assign(baseTranslations, Object.fromEntries(chunk));
+        for (const item of chunk) {
+          try {
+            const translated = await translateChunkWithRetry(normalizedLanguage, [item]);
+            for (const [source, value] of Object.entries(translated)) {
+              if (shouldPersistTranslatedValue(normalizedLanguage, source, value)) {
+                baseTranslations[source] = value;
+              }
+            }
+          } catch {
+            failedCount += 1;
+            // Do not cache untranslated fallback strings; let future refreshes retry.
+          }
+        }
       }
+    }
+
+    if (failedCount > 0) {
+      console.warn(`Content translation: ${failedCount} item(s) failed to translate to ${normalizedLanguage}`);
     }
 
     await writeStoredPack(normalizedLanguage, baseTranslations);

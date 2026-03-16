@@ -16,6 +16,29 @@ interface MorningBriefingWidgetProps {
   onSecondaryChipPress?: () => void;
 }
 
+function localizeBriefingBody(body: string, language: string): string {
+  const normalizedLanguage = language.toLowerCase();
+  if (!normalizedLanguage.startsWith('hr')) {
+    return body;
+  }
+
+  return body
+    .replace(/^You have (\d+) calendar item today\./i, 'Imate $1 stavku u kalendaru danas.')
+    .replace(/^You have (\d+) calendar items today\./i, 'Imate $1 stavki u kalendaru danas.')
+    .replace(/\bToday:\s*/gi, 'Danas: ')
+    .replace(/\bNext:\s*/gi, 'Sljedeće: ')
+    .replace(
+      /\bon ([A-Z][a-z]{2},\s*\d{1,2}\s*[A-Z][a-z]{2})\s+at\s+([0-9:]{4,5})/gi,
+      ' ($1 u $2)'
+    )
+    .replace(/\.\s*Estimated drive time on your commute \((\d+)\s*min\)\./gi, '. Procijenjeno vrijeme vožnje na vašoj ruti ($1 min).')
+    .replace(/\.\s*Estimated commute time based on route distance \((\d+)\s*min\)\./gi, '. Procijenjeno vrijeme putovanja prema udaljenosti rute ($1 min).')
+    .replace(/\.\s*Traffic data is currently unavailable\./gi, '. Podaci o prometu trenutačno nisu dostupni.')
+    .replace(/\.\s*Traffic data is currently unavailable for ([^.]+)\./gi, '. Podaci o prometu trenutačno nisu dostupni za $1.')
+    .replace(/\.\s*Your calendar is clear today\./gi, '. Vaš kalendar je danas slobodan.')
+    .replace(/\s+\(/g, ' (');
+}
+
 export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
   onToggleSave,
   saved = false,
@@ -36,7 +59,7 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
   const resolvedBody =
     body === 'You have 3 meetings and 5 tasks pending. Traffic is light on your commute to the office.'
       ? t('widgets.defaultBriefingBody')
-      : body;
+      : localizeBriefingBody(body, i18n.language || 'en');
   const resolvedPrimaryChip =
     primaryChipLabel === 'Good visibility' ? t('widgets.goodVisibility') : primaryChipLabel;
   const resolvedSecondaryChip =

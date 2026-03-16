@@ -3,6 +3,7 @@ import type { Recommendation, Signal } from '../types';
 import type { PersonalizedNewsSection } from './personalizedNewsService';
 import type { NewsCategoryPreference } from './preferencesService';
 import { fetchJson } from './http';
+import { translateContentValues } from './contentTranslationService';
 
 const DIGEST_HISTORY_KEY = 'briefly.digest.history.v1';
 const RETENTION_DAYS = 30;
@@ -20,6 +21,7 @@ export interface DigestHistoryEvent {
   title?: string;
   topic?: string;
   url?: string;
+  language?: string;
   createdAt: string;
 }
 
@@ -77,6 +79,7 @@ function normalizeEvent(raw: unknown): DigestHistoryEvent | null {
     title: typeof item.title === 'string' ? item.title : undefined,
     topic: typeof item.topic === 'string' ? item.topic : undefined,
     url: typeof item.url === 'string' ? item.url : undefined,
+    language: typeof item.language === 'string' ? item.language : undefined,
     createdAt: item.createdAt,
   };
 }
@@ -141,6 +144,22 @@ export async function getDigestHistory(userKey: string): Promise<DigestHistoryEv
     await writeStore(store);
   }
   return current;
+}
+
+/**
+ * Returns true if the event was stored with a different language than the
+ * one currently active, meaning its translated title may be stale.
+ */
+export function isStaleTranslation(
+  event: DigestHistoryEvent,
+  currentLanguage: string
+): boolean {
+  if (!event.language) {
+    // Events without language metadata are assumed potentially stale
+    // when the current language is not English (legacy events were English).
+    return currentLanguage !== 'en';
+  }
+  return event.language !== currentLanguage;
 }
 
 function extractTopTopics(history: DigestHistoryEvent[]): string[] {
@@ -474,23 +493,52 @@ async function fetchCandidatesForCategories(
   return Array.from(dedup.values()).slice(0, 80);
 }
 
+async function translateRecommendationReasons(
+  recommendations: Recommendation[],
+  language?: string
+): Promise<Recommendation[]> {
+  if (!language || language === 'en' || recommendations.length === 0) {
+    return recommendations;
+  }
+  const textValues = recommendations.flatMap((r) =>
+    [r.title, r.subtitle].filter(Boolean)
+  );
+  if (textValues.length === 0) {
+    return recommendations;
+  }
+  try {
+    const translations = await translateContentValues(language, textValues);
+    return recommendations.map((r) => ({
+      ...r,
+      title: translations[r.title] ?? r.title,
+      subtitle: translations[r.subtitle] ?? r.subtitle,
+    }));
+  } catch {
+    // Fall back to English reasons on translation failure.
+    return recommendations;
+  }
+}
+
 export async function generateRecommendedForUser(
   userKey: string,
   candidates: RecommendationCandidate[],
   fallbackRecommendations: Recommendation[],
+  language?: string,
 ): Promise<Recommendation[]> {
   const history = await getDigestHistory(userKey);
   const model = await generateWithBri(history, candidates);
   if (model && model.length > 0) {
-    return model;
+    return translateRecommendationReasons(model, language);
   }
-  return heuristicRecommend(history, candidates, fallbackRecommendations);
+  const heuristic = heuristicRecommend(history, candidates, fallbackRecommendations);
+  return translateRecommendationReasons(heuristic, language);
 }
 
 export async function generateRecommendedForUserByCategory(
   userKey: string,
   availableCategories: NewsCategoryPreference[],
   fallbackRecommendations: Recommendation[],
+  language?: string,
 ): Promise<Recommendation[]> {
   const activeCategories = availableCategories.filter((item) => item.quantity > 0);
   if (activeCategories.length === 0) {
@@ -502,13 +550,14 @@ export async function generateRecommendedForUserByCategory(
   const selectedCategories = activeCategories.filter((item) => inferred.includes(item.id));
   const candidates = await fetchCandidatesForCategories(selectedCategories);
   if (candidates.length === 0) {
-    return generateRecommendedForUser(userKey, [], fallbackRecommendations);
+    return generateRecommendedForUser(userKey, [], fallbackRecommendations, language);
   }
   const model = await generateWithBri(history, candidates);
   if (model && model.length > 0) {
-    return model;
+    return translateRecommendationReasons(model, language);
   }
-  return heuristicRecommend(history, candidates, fallbackRecommendations);
+  const heuristic = heuristicRecommend(history, candidates, fallbackRecommendations);
+  return translateRecommendationReasons(heuristic, language);
 }
 
 export async function recordDigestSnapshot(
@@ -518,6 +567,7 @@ export async function recordDigestSnapshot(
     signals: Signal[];
     personalizedSections: PersonalizedNewsSection[];
     recommendations: Recommendation[];
+    language?: string;
   }
 ): Promise<void> {
   const sectionItemCount = data.personalizedSections.reduce(
@@ -529,5 +579,6 @@ export async function recordDigestSnapshot(
     section: `digest:${data.tab.toLowerCase()}`,
     title: `signals:${data.signals.length}, sections:${data.personalizedSections.length}, sectionItems:${sectionItemCount}, recs:${data.recommendations.length}`,
     topic: data.tab.toLowerCase(),
+    language: data.language,
   });
 }

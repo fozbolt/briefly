@@ -43,6 +43,13 @@ export interface SocialPulsePreferences {
   linkedinCount: number;
 }
 
+export interface UtilitySocialPreferences {
+  dailyJobTips: boolean;
+  linkedInNewsletter: boolean;
+  calendarSummaries: boolean;
+  taskAggregator: boolean;
+}
+
 export interface WidgetLayoutPreferences {
   morningBriefing: boolean;
   dailyPulse: boolean;
@@ -82,6 +89,7 @@ export interface UserPreferences {
   digestSchedule: DigestScheduleItem[];
   quoteFactPreferences: QuoteFactPreferences;
   socialPulsePreferences: SocialPulsePreferences;
+  utilitySocialPreferences: UtilitySocialPreferences;
   widgetLayout: WidgetLayoutPreferences;
   widgetOrder: WidgetPreferenceKey[];
   appTheme: AppTheme;
@@ -266,6 +274,12 @@ const DEFAULT_PREFERENCES: UserPreferences = {
     twitterCount: 1,
     linkedinCount: 1,
   },
+  utilitySocialPreferences: {
+    dailyJobTips: true,
+    linkedInNewsletter: false,
+    calendarSummaries: true,
+    taskAggregator: true,
+  },
   widgetLayout: {
     morningBriefing: true,
     dailyPulse: true,
@@ -431,6 +445,20 @@ function normalizeSocialPulsePreferences(raw: unknown): SocialPulsePreferences {
     linkedinCount: Number.isFinite(linkedinCount)
       ? Math.max(0, Math.min(5, Math.round(linkedinCount)))
       : DEFAULT_PREFERENCES.socialPulsePreferences.linkedinCount,
+  };
+}
+
+function normalizeUtilitySocialPreferences(raw: unknown): UtilitySocialPreferences {
+  const defaults = DEFAULT_PREFERENCES.utilitySocialPreferences;
+  if (!raw || typeof raw !== 'object') {
+    return { ...defaults };
+  }
+  const candidate = raw as Partial<UtilitySocialPreferences>;
+  return {
+    dailyJobTips: typeof candidate.dailyJobTips === 'boolean' ? candidate.dailyJobTips : defaults.dailyJobTips,
+    linkedInNewsletter: typeof candidate.linkedInNewsletter === 'boolean' ? candidate.linkedInNewsletter : defaults.linkedInNewsletter,
+    calendarSummaries: typeof candidate.calendarSummaries === 'boolean' ? candidate.calendarSummaries : defaults.calendarSummaries,
+    taskAggregator: typeof candidate.taskAggregator === 'boolean' ? candidate.taskAggregator : defaults.taskAggregator,
   };
 }
 
@@ -609,6 +637,7 @@ function normalizePreferences(raw: unknown): UserPreferences {
     digestSchedule: normalizeSchedule(parsed.digestSchedule),
     quoteFactPreferences: normalizeQuoteFactPreferences(parsed.quoteFactPreferences),
     socialPulsePreferences: normalizeSocialPulsePreferences(parsed.socialPulsePreferences),
+    utilitySocialPreferences: normalizeUtilitySocialPreferences(parsed.utilitySocialPreferences),
     widgetLayout: normalizeWidgetLayoutPreferences(parsed.widgetLayout),
     widgetOrder: normalizeWidgetOrder(parsed.widgetOrder),
     appTheme: normalizeAppTheme(parsed.appTheme),
@@ -833,6 +862,19 @@ export async function setSocialPulsePreferences(
 ): Promise<UserPreferences> {
   return updateUserPreferences({
     socialPulsePreferences: normalizeSocialPulsePreferences(value),
+  });
+}
+
+export async function getUtilitySocialPreferences(): Promise<UtilitySocialPreferences> {
+  const preferences = await getUserPreferences();
+  return preferences.utilitySocialPreferences;
+}
+
+export async function setUtilitySocialPreferences(
+  value: UtilitySocialPreferences
+): Promise<UserPreferences> {
+  return updateUserPreferences({
+    utilitySocialPreferences: normalizeUtilitySocialPreferences(value),
   });
 }
 
