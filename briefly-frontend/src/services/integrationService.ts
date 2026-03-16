@@ -996,7 +996,13 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
   const WebBrowser = await import('expo-web-browser');
   WebBrowser.maybeCompleteAuthSession();
 
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
+  const { Platform } = await import('react-native');
+  const clientIdBase = clientId.replace('.apps.googleusercontent.com', '');
+  const reverseClientId = `com.googleusercontent.apps.${clientIdBase}`;
+  const redirectUri =
+    Platform.OS === 'ios'
+      ? `${reverseClientId}:/oauthredirect`
+      : AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
   const discovery = {
     authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenEndpoint: 'https://oauth2.googleapis.com/token',
@@ -1008,7 +1014,6 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
     redirectUri,
     responseType: AuthSession.ResponseType.Code,
     usePKCE: true,
-    prompt: [AuthSession.Prompt.Consent, AuthSession.Prompt.SelectAccount],
     extraParams: {
       access_type: 'offline',
       prompt: 'consent select_account',

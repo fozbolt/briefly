@@ -18,7 +18,14 @@
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.filipozbolt.briefly.dev",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.googleusercontent.apps.698637591104-h1crqmk5u6pd9vmp95vdks0gdqoj952n"
+            ]
+          }
+        ]
       }
     },
     "android": {
