@@ -15,7 +15,6 @@
     },
     "ios": {
       "supportsTablet": true,
-      "usesAppleSignIn": true,
       "bundleIdentifier": "com.filipozbolt.briefly.dev",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
