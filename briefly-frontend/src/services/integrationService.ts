@@ -993,10 +993,17 @@ async function connectGoogleGmail(): Promise<IntegrationConnection> {
   }
 
   const AuthSession = await import('expo-auth-session');
-  const WebBrowser = await import('expo-web-browser');
-  WebBrowser.maybeCompleteAuthSession();
-
   const { Platform } = await import('react-native');
+
+  // Only initialize WebBrowser on native platforms
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    const WebBrowser = await import('expo-web-browser');
+    try {
+      WebBrowser.maybeCompleteAuthSession();
+    } catch (e) {
+      // Ignore initialization errors on dev
+    }
+  }
   const clientIdBase = clientId.replace('.apps.googleusercontent.com', '');
   const reverseClientId = `com.googleusercontent.apps.${clientIdBase}`;
   const redirectUri =
@@ -1065,8 +1072,17 @@ async function connectMicrosoftOutlook(): Promise<IntegrationConnection> {
   }
 
   const AuthSession = await import('expo-auth-session');
-  const WebBrowser = await import('expo-web-browser');
-  WebBrowser.maybeCompleteAuthSession();
+  const { Platform } = await import('react-native');
+
+  // Only initialize WebBrowser on native platforms
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    const WebBrowser = await import('expo-web-browser');
+    try {
+      WebBrowser.maybeCompleteAuthSession();
+    } catch (e) {
+      // Ignore initialization errors on dev
+    }
+  }
 
   const tenantId =
     credentials.microsoftTenantId ?? 'common';
@@ -1149,7 +1165,16 @@ async function connectSlack(): Promise<IntegrationConnection> {
 
   const AuthSession = await import('expo-auth-session');
   const WebBrowser = await import('expo-web-browser');
-  WebBrowser.maybeCompleteAuthSession();
+  const { Platform } = await import('react-native');
+
+  // Only initialize WebBrowser on native platforms
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    try {
+      WebBrowser.maybeCompleteAuthSession();
+    } catch (e) {
+      // Ignore initialization errors on dev
+    }
+  }
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
     credentials.slackScopes ||
@@ -1242,7 +1267,16 @@ async function connectMessenger(): Promise<IntegrationConnection> {
 
   const AuthSession = await import('expo-auth-session');
   const WebBrowser = await import('expo-web-browser');
-  WebBrowser.maybeCompleteAuthSession();
+  const { Platform } = await import('react-native');
+
+  // Only initialize WebBrowser on native platforms
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    try {
+      WebBrowser.maybeCompleteAuthSession();
+    } catch (e) {
+      // Ignore initialization errors on dev
+    }
+  }
   const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly' });
   const scopes =
     credentials.facebookScopes ||
