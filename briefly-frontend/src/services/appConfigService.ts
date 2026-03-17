@@ -5,6 +5,7 @@ export interface PublicAppConfig {
     googleClientId?: string;
     microsoftClientId?: string;
     microsoftTenantId?: string;
+    linkedinClientId?: string;
     slackClientId?: string;
     slackScopes?: string;
     facebookAppId?: string;
@@ -39,6 +40,7 @@ function normalizeConfig(raw: unknown): PublicAppConfig {
       googleClientId: candidate?.oauth?.googleClientId?.trim() || undefined,
       microsoftClientId: candidate?.oauth?.microsoftClientId?.trim() || undefined,
       microsoftTenantId: candidate?.oauth?.microsoftTenantId?.trim() || undefined,
+      linkedinClientId: candidate?.oauth?.linkedinClientId?.trim() || undefined,
       slackClientId: candidate?.oauth?.slackClientId?.trim() || undefined,
       slackScopes: candidate?.oauth?.slackScopes?.trim() || undefined,
       facebookAppId: candidate?.oauth?.facebookAppId?.trim() || undefined,

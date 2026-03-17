@@ -144,6 +144,13 @@ const SETUP_FIELDS: Record<IntegrationProvider, SetupField[]> = {
       placeholder: 'pages_show_list,pages_read_engagement,pages_messaging',
     },
   ],
+  linkedin: [
+    {
+      key: 'linkedinClientId',
+      label: 'LinkedIn Client ID',
+      placeholder: 'LinkedIn app client id',
+    },
+  ],
 };
 
 const SETUP_HELP_URLS: Partial<Record<IntegrationProvider, { label: string; url: string }>> = {

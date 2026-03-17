@@ -68,7 +68,8 @@
           "photosPermission": "Allow Briefly to access your photos to share images in Bri chat.",
           "cameraPermission": "Allow Briefly to use your camera to take photos for Bri chat."
         }
-      ]
+      ],
+      "./plugins/strip-entitlements"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
@@ -77,6 +78,12 @@
       "eas": {
         "projectId": "2be43030-f0fd-4b43-a8ca-d741c711f3f4"
       }
+    },
+    "autolinking": {
+      "exclude": [
+        "expo-notifications",
+        "expo-apple-authentication"
+      ]
     }
   }
 }

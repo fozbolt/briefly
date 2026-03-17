@@ -14,7 +14,7 @@ import {
 const INTEGRATIONS_KEY = 'briefly.integrations.v1';
 const INTEGRATION_TOKENS_KEY = 'briefly.integrations.tokens.v1';
 
-export type IntegrationProvider = 'gmail' | 'outlook' | 'slack' | 'messenger';
+export type IntegrationProvider = 'gmail' | 'outlook' | 'slack' | 'messenger' | 'linkedin';
 
 export interface IntegrationConnection {
   provider: IntegrationProvider;
@@ -126,6 +126,7 @@ function createDefaultState(): IntegrationState {
     outlook: { provider: 'outlook', connected: false },
     slack: { provider: 'slack', connected: false },
     messenger: { provider: 'messenger', connected: false },
+    linkedin: { provider: 'linkedin', connected: false },
   };
 }
 
@@ -135,6 +136,7 @@ function createDefaultVolatileTokens(): VolatileTokenState {
     outlook: {},
     slack: {},
     messenger: {},
+    linkedin: {},
   };
 }
 
@@ -475,6 +477,16 @@ async function getResolvedProviderCredentials(
     };
   }
 
+  if (provider === 'linkedin') {
+    return {
+      ...credentials,
+      linkedinClientId:
+        credentials.linkedinClientId ??
+        getEnv('EXPO_PUBLIC_LINKEDIN_CLIENT_ID') ??
+        publicConfig.oauth.linkedinClientId,
+    };
+  }
+
   if (provider === 'slack') {
     return {
       ...credentials,
@@ -528,6 +540,18 @@ export async function getProviderSetupStatus(
       missing,
       mode: 'oauth',
       hint: 'Requires Microsoft OAuth client ID (tenant optional).',
+    };
+  }
+
+  if (provider === 'linkedin') {
+    const clientId = credentials.linkedinClientId;
+    const missing = nonEmpty(clientId) ? [] : ['LinkedIn Client ID'];
+    return {
+      provider,
+      ready: missing.length === 0,
+      missing,
+      mode: 'oauth',
+      hint: 'Requires LinkedIn OAuth client ID.',
     };
   }
 
@@ -1345,6 +1369,95 @@ async function connectMessenger(): Promise<IntegrationConnection> {
   });
 }
 
+async function connectLinkedIn(): Promise<IntegrationConnection> {
+  const credentials = await getResolvedProviderCredentials('linkedin');
+  const clientId = credentials.linkedinClientId;
+  if (!clientId) {
+    throw new Error('LinkedIn Client ID is missing. Open setup and enter it first.');
+  }
+
+  const AuthSession = await import('expo-auth-session');
+  const { Platform } = await import('react-native');
+
+  if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    const WebBrowser = await import('expo-web-browser');
+    try {
+      WebBrowser.maybeCompleteAuthSession();
+    } catch {
+      // Ignore initialization errors on dev
+    }
+  }
+
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
+  const discovery = {
+    authorizationEndpoint: 'https://www.linkedin.com/oauth/v2/authorization',
+    tokenEndpoint: 'https://www.linkedin.com/oauth/v2/accessToken',
+  };
+
+  const state = createOAuthState();
+  const request = new AuthSession.AuthRequest({
+    clientId,
+    scopes: ['openid', 'profile', 'email'],
+    redirectUri,
+    responseType: AuthSession.ResponseType.Code,
+    usePKCE: false,
+    extraParams: {
+      state,
+    },
+  });
+
+  const result = await request.promptAsync(discovery, { preferEphemeralSession: false });
+  if (result.type !== 'success' || !result.params?.code) {
+    throw new Error('LinkedIn OAuth was cancelled.');
+  }
+
+  // LinkedIn requires server-side token exchange (client_secret needed).
+  // We use the backend endpoint if available, otherwise try direct exchange.
+  const backendBase = getEnv('EXPO_PUBLIC_API_BASE_URL');
+  let accessToken: string | undefined;
+  let expiresIn: number | undefined;
+
+  if (backendBase) {
+    // Delegate token exchange to the backend (which has the client secret)
+    const tokenResponse = await fetch(`${backendBase}/auth/linkedin/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        code: result.params.code,
+        redirectUri,
+      }),
+    });
+    if (!tokenResponse.ok) {
+      throw new Error('LinkedIn token exchange failed on backend.');
+    }
+    const tokenData = (await tokenResponse.json()) as { access_token?: string; expires_in?: number };
+    accessToken = tokenData.access_token;
+    expiresIn = tokenData.expires_in;
+  } else {
+    throw new Error('LinkedIn OAuth requires a backend for token exchange (client secret cannot be stored in the app).');
+  }
+
+  if (!accessToken) {
+    throw new Error('LinkedIn OAuth did not return an access token.');
+  }
+
+  // Fetch LinkedIn profile using OpenID Connect userinfo endpoint
+  const profile: { name?: string; email?: string } = await authFetchJson<{
+    name?: string;
+    email?: string;
+  }>('https://api.linkedin.com/v2/userinfo', accessToken).catch(() => ({
+    name: undefined,
+    email: undefined,
+  }));
+
+  return upsertConnection('linkedin', {
+    connected: true,
+    accountLabel: profile.email ?? profile.name ?? 'LinkedIn',
+    accessToken,
+    expiresAt: expiresAtFromNow(expiresIn),
+  });
+}
+
 export async function connectIntegration(provider: IntegrationProvider): Promise<IntegrationConnection> {
   switch (provider) {
     case 'gmail':
@@ -1355,6 +1468,8 @@ export async function connectIntegration(provider: IntegrationProvider): Promise
       return connectSlack();
     case 'messenger':
       return connectMessenger();
+    case 'linkedin':
+      return connectLinkedIn();
     default:
       throw new Error('Unsupported integration provider.');
   }

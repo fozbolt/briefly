@@ -725,6 +725,7 @@ export const integrationOptions: IntegrationOption[] = [
     color: '#0A66C2',
     categories: ['all', 'social'],
     connectionType: 'oauth',
+    provider: 'linkedin',
   },
   {
     id: 'x',

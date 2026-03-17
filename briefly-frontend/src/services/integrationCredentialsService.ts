@@ -7,6 +7,7 @@ export interface ProviderCredentials {
   googleClientId?: string;
   microsoftClientId?: string;
   microsoftTenantId?: string;
+  linkedinClientId?: string;
   slackClientId?: string;
   slackClientSecret?: string;
   slackScopes?: string;
@@ -45,6 +46,7 @@ function createDefaultState(): CredentialsState {
     outlook: {},
     slack: {},
     messenger: {},
+    linkedin: {},
   };
 }
 
@@ -72,6 +74,7 @@ function normalizeCredentials(raw: unknown): CredentialsState {
       googleClientId: normalizeString(candidate.googleClientId),
       microsoftClientId: normalizeString(candidate.microsoftClientId),
       microsoftTenantId: normalizeString(candidate.microsoftTenantId),
+      linkedinClientId: normalizeString(candidate.linkedinClientId),
       slackClientId: normalizeString(candidate.slackClientId),
       slackScopes: normalizeString(candidate.slackScopes),
       facebookAppId: normalizeString(candidate.facebookAppId),
