@@ -21,7 +21,8 @@
         "CFBundleURLTypes": [
           {
             "CFBundleURLSchemes": [
-              "com.googleusercontent.apps.698637591104-h1crqmk5u6pd9vmp95vdks0gdqoj952n"
+              "com.googleusercontent.apps.698637591104-h1crqmk5u6pd9vmp95vdks0gdqoj952n",
+              "briefly"
             ]
           }
         ]
@@ -35,7 +36,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.filipozbolt.briefly.dev"
+      "package": "com.filipozbolt.briefly.dev",
+      "scheme": "briefly"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -57,7 +59,6 @@
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication",
       "expo-web-browser",
       "expo-updates",
       "expo-localization",
