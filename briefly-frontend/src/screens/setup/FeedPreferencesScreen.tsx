@@ -39,14 +39,10 @@ interface CategoryItem {
   sourceSubreddits: string[];
 }
 
-interface FeedPreferencesScreenProps {
-  navigation: any;
-  route?: {
-    params?: {
-      source?: 'settings' | 'setup';
-    };
-  };
-}
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
+
+type FeedPreferencesScreenProps = NativeStackScreenProps<RootStackParamList, 'FeedPreferences'>;
 
 export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
   navigation,

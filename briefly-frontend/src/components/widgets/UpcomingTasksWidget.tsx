@@ -13,7 +13,7 @@ interface UpcomingTasksWidgetProps {
   onOpenTask?: (task: Task) => void;
 }
 
-export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({
+export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = React.memo(({
   tasks,
   onOpenTask,
 }) => {
@@ -85,7 +85,7 @@ export const UpcomingTasksWidget: React.FC<UpcomingTasksWidgetProps> = ({
       </Card>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

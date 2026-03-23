@@ -13,10 +13,10 @@ import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/a
 import { getLanguage, getWeatherLocations } from '../../services/preferencesService';
 import { normalizeTextForSpeech } from '../../utils/speechText';
 import { translateUiLabel } from '../../utils/uiLabels';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { MainTabParamList } from '../../navigation/types';
 
-interface ListenScreenProps {
-  navigation: any;
-}
+type ListenScreenProps = BottomTabScreenProps<MainTabParamList, 'Listen'>;
 
 const WAVE_BAR_HEIGHTS = [10, 14, 20, 30, 44, 60, 72, 60, 44, 30, 20, 14, 10];
 const LANGUAGE_TO_VOICE: Record<string, string> = {

@@ -13,7 +13,7 @@ interface RandomFactWidgetProps {
   isItemSaved?: (item: RandomFactItem, index: number) => boolean;
 }
 
-export const RandomFactWidget: React.FC<RandomFactWidgetProps> = ({
+export const RandomFactWidget: React.FC<RandomFactWidgetProps> = React.memo(({
   facts,
   onToggleSaveItem,
   isItemSaved,
@@ -113,7 +113,7 @@ export const RandomFactWidget: React.FC<RandomFactWidgetProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

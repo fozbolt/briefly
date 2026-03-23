@@ -7,9 +7,10 @@ import { colors, typography, spacing, borderRadius, shadows } from '../../theme'
 import { useAppPalette } from '../../theme/useAppPalette';
 import { Button } from '../../components/common';
 import { loginWithOAuth } from '../../services/authService';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 interface GoogleOAuthScreenProps {
-  navigation: any;
+  navigation: NativeStackNavigationProp<Record<string, object | undefined>>;
 }
 
 export const GoogleOAuthScreen: React.FC<GoogleOAuthScreenProps> = ({ navigation }) => {

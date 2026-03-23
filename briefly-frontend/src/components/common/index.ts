@@ -7,3 +7,4 @@ export { ProgressBar } from './ProgressBar';
 export { CircleSelect } from './CircleSelect';
 export { Toggle } from './Toggle';
 export { Header } from './Header';
+export { ErrorBoundary } from './ErrorBoundary';

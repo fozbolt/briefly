@@ -8,10 +8,10 @@ import { Button } from '../../components/common';
 import { CommonActions } from '@react-navigation/native';
 import { getCurrentUserProfile, getPreferredDisplayName } from '../../services/authService';
 import { useTranslation } from 'react-i18next';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface SetupCompleteScreenProps {
-  navigation: any;
-}
+type SetupCompleteScreenProps = NativeStackScreenProps<RootStackParamList, 'SetupComplete'>;
 
 export const SetupCompleteScreen: React.FC<SetupCompleteScreenProps> = ({ navigation }) => {
   const { t } = useTranslation();

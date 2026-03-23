@@ -29,11 +29,10 @@ import {
   getSelectedPortfolioSymbols,
   setSelectedPortfolioSymbols,
 } from '../../services/preferencesService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface MarketPortfolioScreenProps {
-  navigation: any;
-  route?: { params?: { source?: 'settings' | 'onboarding' } };
-}
+type MarketPortfolioScreenProps = NativeStackScreenProps<RootStackParamList, 'MarketPortfolio'>;
 
 const INITIAL_SELECTED: string[] = [];
 

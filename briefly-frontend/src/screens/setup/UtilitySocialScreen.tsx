@@ -11,10 +11,10 @@ import {
   setUtilitySocialPreferences,
   type UtilitySocialPreferences,
 } from '../../services/preferencesService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface UtilitySocialScreenProps {
-  navigation: any;
-}
+type UtilitySocialScreenProps = NativeStackScreenProps<RootStackParamList, 'UtilitySocial'>;
 
 export const UtilitySocialScreen: React.FC<UtilitySocialScreenProps> = ({ navigation }) => {
   const { t } = useTranslation();

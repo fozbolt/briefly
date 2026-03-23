@@ -18,7 +18,7 @@ function iconForPlatform(platform: UnreadMessage['platform']): keyof typeof Ioni
   return 'logo-facebook';
 }
 
-export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
+export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = React.memo(({
   messages,
 }) => {
   const { isDark, palette } = useAppPalette();
@@ -93,7 +93,7 @@ export const UnreadMessagesWidget: React.FC<UnreadMessagesWidgetProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

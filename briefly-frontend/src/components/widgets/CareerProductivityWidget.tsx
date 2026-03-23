@@ -15,7 +15,7 @@ interface CareerProductivityWidgetProps {
   onOpenSource?: () => void;
 }
 
-export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> = ({
+export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> = React.memo(({
   tip,
   onToggleSave,
   saved = false,
@@ -73,7 +73,7 @@ export const CareerProductivityWidget: React.FC<CareerProductivityWidgetProps> =
       </TouchableOpacity>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

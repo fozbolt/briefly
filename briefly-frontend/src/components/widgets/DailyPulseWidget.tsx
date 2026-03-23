@@ -18,7 +18,7 @@ interface DailyPulseWidgetProps {
   isWeatherSaved?: (weather: Weather) => boolean;
 }
 
-export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
+export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = React.memo(({
   weatherCards,
   canAddLocation,
   onAddLocation,
@@ -115,7 +115,7 @@ export const DailyPulseWidget: React.FC<DailyPulseWidgetProps> = ({
       </ScrollView>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

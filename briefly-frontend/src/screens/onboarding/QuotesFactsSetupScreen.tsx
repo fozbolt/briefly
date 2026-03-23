@@ -11,10 +11,10 @@ import {
   setQuoteFactPreferences,
 } from '../../services/preferencesService';
 import { translateUiLabel } from '../../utils/uiLabels';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface QuotesFactsSetupScreenProps {
-  navigation: any;
-}
+type QuotesFactsSetupScreenProps = NativeStackScreenProps<RootStackParamList, 'QuotesFactsSetup'>;
 
 const QUOTE_CATEGORIES = ['Stoicism', 'Motivation', 'Leadership', 'Productivity', 'Philosophy', 'Mindset'];
 const FACT_CATEGORIES = ['Science', 'Space', 'History', 'Nature', 'Technology', 'Health'];

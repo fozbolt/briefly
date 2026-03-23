@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import { getCurrentAuthToken } from './authService';
+// expo-notifications is redirected to shims/expo-notifications.js by metro.config.js
+// so importing it directly is safe — no NativeEventEmitter crash.
+import * as Notifications from 'expo-notifications';
 import { fetchJson, postJson } from './http';
 import { getSelectedPortfolioSymbols } from './preferencesService';
 import { storageGetItem, storageRemoveItem, storageSetItem } from './storage';
@@ -40,6 +42,7 @@ export interface EnablePriceAlertsResult {
   message?: string;
 }
 
+// Set up notification handler
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,

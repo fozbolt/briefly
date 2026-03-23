@@ -13,7 +13,7 @@ interface FinanceWidgetProps {
   saved?: boolean;
 }
 
-export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
+export const FinanceWidget: React.FC<FinanceWidgetProps> = React.memo(({
   portfolio,
   onToggleSave,
   saved = false,
@@ -70,7 +70,7 @@ export const FinanceWidget: React.FC<FinanceWidgetProps> = ({
       </Card>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

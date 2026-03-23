@@ -13,7 +13,7 @@ interface PersonalizedNewsSectionsWidgetProps {
   onOpenItem?: (sectionId: string, item: PersonalizedNewsItem) => void;
 }
 
-export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWidgetProps> = ({
+export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWidgetProps> = React.memo(({
   sections,
   onOpenItem,
 }) => {
@@ -65,7 +65,7 @@ export const PersonalizedNewsSectionsWidget: React.FC<PersonalizedNewsSectionsWi
       ))}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

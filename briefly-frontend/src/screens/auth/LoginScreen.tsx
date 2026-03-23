@@ -1,264 +1,261 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Image,
-  ScrollView,
   StatusBar,
-  Alert,
   useWindowDimensions,
+  TouchableOpacity,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { CommonActions } from '@react-navigation/native';
-import { colors, typography, spacing, borderRadius } from '../../theme';
-import { useAppPalette } from '../../theme/useAppPalette';
-import { Button } from '../../components/common';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthServiceError, loginWithOAuth } from '../../services/authService';
 import { useTranslation } from 'react-i18next';
+import { colors, typography, spacing } from '../../theme';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface LoginScreenProps {
-  navigation: any;
-}
+const DARK_BG = '#0F172A';
+
+type LoginScreenProps = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
-  const { isDark, palette } = useAppPalette();
   const { width, height } = useWindowDimensions();
   const { t, i18n } = useTranslation();
-  const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
-  const [isLoadingApple, setIsLoadingApple] = useState(false);
   const isCroatian = i18n.language?.toLowerCase().startsWith('hr');
 
-  const resetToMainTabs = () => {
-    navigation.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [{ name: 'MainTabs' }],
-      })
-    );
+  const handleCreateAccount = () => {
+    navigation.navigate('InterestsDiscovery', { source: 'onboarding' });
   };
 
-  const handleContinueWithGoogle = async () => {
-    setIsLoadingGoogle(true);
-    try {
-      await loginWithOAuth('google');
-      resetToMainTabs();
-    } catch (error) {
-      const message =
-        error instanceof AuthServiceError ? error.message : t('auth.login.googleSignInError');
-      Alert.alert(t('auth.login.signInFailed'), message);
-    } finally {
-      setIsLoadingGoogle(false);
-    }
-  };
-
-  const handleContinueWithApple = async () => {
-    setIsLoadingApple(true);
-    try {
-      await loginWithOAuth('apple');
-      resetToMainTabs();
-    } catch (error) {
-      const message =
-        error instanceof AuthServiceError ? error.message : t('auth.login.appleSignInError');
-      Alert.alert(t('auth.login.signInFailed'), message);
-    } finally {
-      setIsLoadingApple(false);
-    }
-  };
-
-  const handleContinueWithEmail = () => {
+  const handleSignIn = () => {
     navigation.navigate('EmailLogin');
   };
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: palette.background }]}
-      edges={['top', 'left', 'right', 'bottom']}
-    >
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={palette.background}
-      />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        bounces={false}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Hero Image */}
-        <View style={[styles.imageContainer, { width, height: Math.min(height * 0.17, 150) }]}>
-          <Image
-            source={{
-              uri: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=800&h=600&fit=crop',
-            }}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
-          <View style={styles.imageOverlay} />
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+
+      {/* ── Top: Gradient hero (55%) ── */}
+      <View style={[styles.heroContainer, { height: height * 0.55 }]}>
+        <LinearGradient
+          colors={['#2563EB', '#7C3AED', '#EC4899']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* Dot pattern overlay */}
+        <View style={styles.dotsOverlay}>
+          {Array.from({ length: 30 }).map((_, row) => (
+            <View key={row} style={styles.dotRow}>
+              {Array.from({ length: 18 }).map((_, col) => (
+                <View key={col} style={styles.dot} />
+              ))}
+            </View>
+          ))}
         </View>
 
-        {/* Content */}
-        <View style={styles.content}>
-          <Text style={styles.brandTitle}>Briefly</Text>
-          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-            {t('auth.login.subtitle')}
-          </Text>
+        {/* Diagonal cut — triangle wedge at the bottom */}
+        <View
+          style={[
+            styles.diagonalWedge,
+            {
+              borderRightWidth: width,
+              borderBottomWidth: 60,
+            },
+          ]}
+        />
 
-          {/* Social Buttons */}
-          <View style={styles.buttonsContainer}>
-            <Button
-              title={t('auth.login.continueWithGoogle')}
-              onPress={handleContinueWithGoogle}
-              variant="social"
-              loading={isLoadingGoogle}
-              disabled={isLoadingGoogle}
-              icon={
-                <View style={styles.googleIconContainer}>
-                  <Text style={styles.googleG}>G</Text>
-                </View>
-              }
-              style={styles.socialButton}
-            />
+        {/* Branding — left-aligned, sitting above the diagonal */}
+        <View style={styles.heroContent}>
+          <Text style={styles.heroTitle}>Briefly</Text>
+          <Text style={styles.heroSubtitle}>Your morning. Summarized.</Text>
+        </View>
+      </View>
 
-            <Button
-              title={t('auth.login.continueWithApple')}
-              onPress={handleContinueWithApple}
-              variant="social"
-              loading={isLoadingApple}
-              disabled={isLoadingApple}
-              icon={
-                <Ionicons name="logo-apple" size={20} color={palette.textPrimary} />
-              }
-              style={styles.socialButton}
-            />
+      {/* ── Bottom: Dark section with buttons ── */}
+      <View style={styles.bottomSection}>
+        <View style={styles.buttonsContainer}>
+          {/* Create an account — bright blue CTA */}
+          <TouchableOpacity
+            style={styles.btnCreate}
+            onPress={handleCreateAccount}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="person-add-outline" size={20} color="#fff" />
+            <Text style={styles.btnCreateText}>{t('auth.login.createAccount')}</Text>
+          </TouchableOpacity>
 
-            {/* Divider */}
-            <View style={styles.dividerContainer}>
-              <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
-              <Text style={[styles.dividerText, { color: palette.textMuted }]}>{t('auth.login.or')}</Text>
-              <View style={[styles.dividerLine, { backgroundColor: palette.divider }]} />
-            </View>
-
-            {/* Email Button */}
-            <Button
-              title={t('auth.login.continueWithEmail')}
-              onPress={handleContinueWithEmail}
-              variant="primary"
-              icon={
-                <Ionicons
-                  name="mail-outline"
-                  size={20}
-                  color={colors.white}
-                />
-              }
-              style={styles.emailButton}
-            />
+          {/* Divider */}
+          <View style={styles.dividerContainer}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>{t('auth.login.or')}</Text>
+            <View style={styles.dividerLine} />
           </View>
 
-          {/* Footer */}
-          <Text style={[styles.footer, { color: palette.textMuted }]}>
-            {isCroatian ? 'Nastavkom se slažete s našim ' : 'By continuing, you agree to our '}
-            <Text style={styles.footerLink}>{t('settings.termsOfService')}</Text>
-            {isCroatian ? ' i ' : ' and '}
-            <Text style={styles.footerLink}>{t('settings.privacyPolicy')}</Text>
-          </Text>
+          {/* Continue with Email — glass/outline style */}
+          <TouchableOpacity
+            style={styles.btnEmail}
+            onPress={handleSignIn}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="mail-outline" size={20} color="#fff" />
+            <Text style={styles.btnEmailText}>{t('auth.login.continueWithEmail')}</Text>
+          </TouchableOpacity>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        {/* Footer */}
+        <Text style={styles.footer}>
+          {isCroatian ? 'Nastavkom se slažete s našim ' : 'By continuing, you agree to our '}
+          <Text style={styles.footerLink}>{t('settings.termsOfService')}</Text>
+          {isCroatian ? ' i ' : ' and '}
+          <Text style={styles.footerLink}>{t('settings.privacyPolicy')}</Text>
+        </Text>
+      </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.white,
+    backgroundColor: DARK_BG,
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: spacing.lg,
-  },
-  imageContainer: {
+
+  /* ── Hero ── */
+  heroContainer: {
+    justifyContent: 'flex-end',
     overflow: 'hidden',
   },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
-  imageOverlay: {
+  dotsOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+    opacity: 0.13,
+    paddingTop: 20,
+    gap: 14,
   },
-  content: {
-    flex: 1,
+  dotRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-evenly',
+  },
+  dot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#fff',
+  },
+  diagonalWedge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 0,
+    height: 0,
+    borderRightColor: 'transparent',
+    borderBottomColor: DARK_BG,
+    borderStyle: 'solid',
+    borderRightWidth: 0, // overridden inline
+    borderBottomWidth: 0, // overridden inline
+  },
+  heroContent: {
     paddingHorizontal: spacing['3xl'],
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
+    paddingBottom: 80,
+    zIndex: 2,
+  },
+  heroTitle: {
+    fontSize: 44,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -1,
+    marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
+  },
+  heroSubtitle: {
+    fontSize: 18,
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.85)',
+    letterSpacing: 0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+
+  /* ── Bottom ── */
+  bottomSection: {
+    flex: 1,
+    backgroundColor: DARK_BG,
+    paddingHorizontal: spacing['3xl'],
     alignItems: 'center',
-    justifyContent: 'flex-start',
-  },
-  brandTitle: {
-    ...typography.headingXL,
-    fontSize: 34,
-    color: colors.primary,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    ...typography.bodyL,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: spacing.md,
-    lineHeight: 24,
-    paddingHorizontal: spacing.sm,
+    justifyContent: 'center',
   },
   buttonsContainer: {
     width: '100%',
     maxWidth: 420,
-    gap: spacing.sm,
+    gap: 12,
   },
-  socialButton: {
-    borderRadius: borderRadius.full,
+
+  /* Create account — filled blue */
+  btnCreate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#3B82F6',
   },
+  btnCreateText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+
+  /* Email — glass / semi-transparent */
+  btnEmail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  btnEmailText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+
+  /* Divider */
   dividerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: spacing.xs,
+    marginVertical: 2,
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: colors.divider,
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   dividerText: {
     ...typography.bodyM,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.4)',
     marginHorizontal: spacing.lg,
   },
-  emailButton: {
-    borderRadius: borderRadius.full,
-  },
-  googleIconContainer: {
-    width: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleG: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#4285F4',
-  },
+
+  /* Footer */
   footer: {
     ...typography.bodyS,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.35)',
     textAlign: 'center',
-    marginTop: spacing.lg,
+    marginTop: 16,
     lineHeight: 18,
     paddingHorizontal: spacing.md,
   },
   footerLink: {
-    color: colors.primary,
+    color: '#93C5FD',
     fontWeight: '500',
   },
 });

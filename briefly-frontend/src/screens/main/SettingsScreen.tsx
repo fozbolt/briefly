@@ -57,15 +57,10 @@ import { sendPriceAlertTestNotification } from '../../services/notificationServi
 import { getSavedItems } from '../../services/savedItemsService';
 import { getDigestHistory } from '../../services/digestHistoryService';
 import { buildInsightsSnapshot } from '../../services/insightsMetricsService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface SettingsScreenProps {
-  navigation: any;
-  route?: {
-    params?: {
-      openCommuteRoute?: boolean;
-    };
-  };
-}
+type SettingsScreenProps = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
 type SettingsAction =
   | 'profile'

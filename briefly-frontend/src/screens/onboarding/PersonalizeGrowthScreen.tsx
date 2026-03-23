@@ -19,10 +19,10 @@ import {
   getFocusAreaSelections,
   setFocusAreaSelections,
 } from '../../services/preferencesService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface PersonalizeGrowthScreenProps {
-  navigation: any;
-}
+type PersonalizeGrowthScreenProps = NativeStackScreenProps<RootStackParamList, 'PersonalizeGrowth'>;
 
 export const PersonalizeGrowthScreen: React.FC<PersonalizeGrowthScreenProps> = ({ navigation }) => {
   const { t } = useTranslation();

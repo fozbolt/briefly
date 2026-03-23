@@ -111,9 +111,15 @@ import type {
   Weather,
 } from '../../types';
 
-interface HomeScreenProps {
-  navigation: any;
-}
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { CompositeScreenProps } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { MainTabParamList, RootStackParamList } from '../../navigation/types';
+
+type HomeScreenProps = CompositeScreenProps<
+  BottomTabScreenProps<MainTabParamList, 'Home'>,
+  NativeStackScreenProps<RootStackParamList>
+>;
 
 const LOCATION_POOL = [
   'Ljubljana',

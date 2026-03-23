@@ -12,7 +12,7 @@ interface EmailSummariesWidgetProps {
   emails: Email[];
 }
 
-export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emails }) => {
+export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = React.memo(({ emails }) => {
   const { isDark, palette } = useAppPalette();
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -59,7 +59,7 @@ export const EmailSummariesWidget: React.FC<EmailSummariesWidgetProps> = ({ emai
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

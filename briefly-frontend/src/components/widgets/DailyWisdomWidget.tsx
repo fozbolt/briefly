@@ -14,7 +14,7 @@ interface DailyWisdomWidgetProps {
   isItemSaved?: (item: WisdomQuote, index: number) => boolean;
 }
 
-export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = ({
+export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = React.memo(({
   wisdomItems,
   onToggleSaveItem,
   isItemSaved,
@@ -102,7 +102,7 @@ export const DailyWisdomWidget: React.FC<DailyWisdomWidgetProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

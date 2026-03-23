@@ -14,7 +14,7 @@ interface ThreeThingsWidgetProps {
   onOpenItem?: (item: Signal) => void;
 }
 
-export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
+export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = React.memo(({
   items,
   onToggleSaveItem,
   isItemSaved,
@@ -74,7 +74,7 @@ export const ThreeThingsWidget: React.FC<ThreeThingsWidgetProps> = ({
       ))}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

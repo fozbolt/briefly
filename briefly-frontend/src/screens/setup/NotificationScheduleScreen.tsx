@@ -21,15 +21,10 @@ import {
   setDigestSchedule,
   type DigestScheduleItem,
 } from '../../services/preferencesService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface NotificationScheduleScreenProps {
-  navigation: any;
-  route?: {
-    params?: {
-      context?: 'setup' | 'app';
-    };
-  };
-}
+type NotificationScheduleScreenProps = NativeStackScreenProps<RootStackParamList, 'NotificationSchedule'>;
 
 function parseTime(value: string): { hour: number; minute: number; meridiem: 'AM' | 'PM' } {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);

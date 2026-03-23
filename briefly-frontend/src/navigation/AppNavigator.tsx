@@ -26,13 +26,16 @@ import { SetupCompleteScreen } from '../screens/setup/SetupCompleteScreen';
 // Main app
 import { MainTabNavigator } from './MainTabNavigator';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { resolveStartupRoute } from './startupRoute';
 import type { StartupRoute } from './startupRoute';
 import { getCurrentUserProfile } from '../services/authService';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const ProtectedMainTabs: React.FC<any> = ({ navigation }) => {
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
+const ProtectedMainTabs: React.FC<NativeStackScreenProps<RootStackParamList, 'MainTabs'>> = ({ navigation }) => {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -100,6 +103,7 @@ export const AppNavigator = () => {
 
   return (
     <NavigationContainer>
+      <ErrorBoundary>
       <Stack.Navigator
         initialRouteName={startupRoute}
         screenOptions={{
@@ -133,6 +137,7 @@ export const AppNavigator = () => {
         />
         <Stack.Screen name="Settings" component={SettingsScreen} />
       </Stack.Navigator>
+      </ErrorBoundary>
     </NavigationContainer>
   );
 };

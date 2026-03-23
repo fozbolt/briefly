@@ -15,7 +15,7 @@ interface KnowledgeLearningWidgetProps {
   onOpenSource?: () => void;
 }
 
-export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = ({
+export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = React.memo(({
   book,
   onToggleSave,
   saved = false,
@@ -74,7 +74,7 @@ export const KnowledgeLearningWidget: React.FC<KnowledgeLearningWidgetProps> = (
       </TouchableOpacity>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

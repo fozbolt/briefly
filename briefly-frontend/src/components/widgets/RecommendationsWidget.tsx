@@ -15,7 +15,7 @@ interface RecommendationsWidgetProps {
   onOpenItem?: (item: Recommendation) => void;
 }
 
-export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
+export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = React.memo(({
   recommendations,
   onToggleSaveItem,
   isItemSaved,
@@ -92,7 +92,7 @@ export const RecommendationsWidget: React.FC<RecommendationsWidgetProps> = ({
       ))}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

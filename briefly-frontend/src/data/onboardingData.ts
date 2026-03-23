@@ -555,7 +555,7 @@ export interface IntegrationOption {
   color: string;
   categories: IntegrationCategory[];
   connectionType: 'oauth' | 'api' | 'native';
-  provider?: 'gmail' | 'outlook' | 'slack' | 'messenger';
+  provider?: 'gmail' | 'outlook' | 'slack' | 'messenger' | 'linkedin';
 }
 
 export const integrationTabs: Array<{ id: IntegrationCategory; label: string; emoji: string }> = [

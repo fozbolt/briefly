@@ -25,15 +25,10 @@ import {
   type NewsCategoryPreference,
 } from '../../services/preferencesService';
 import { translateUiLabel } from '../../utils/uiLabels';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface InterestsDiscoveryScreenProps {
-  navigation: any;
-  route?: {
-    params?: {
-      source?: 'settings' | 'onboarding';
-    };
-  };
-}
+type InterestsDiscoveryScreenProps = NativeStackScreenProps<RootStackParamList, 'InterestsDiscovery'>;
 
 function mapInterestToCategoryIds(interestName: string): string[] {
   switch (interestName) {
@@ -195,18 +190,19 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     }
 
     if (alreadySelected) {
+      // If selected but not active — just focus it (show its refinements)
+      if (activeInterestId !== id) {
+        setActiveInterestId(id);
+        return;
+      }
+      // If selected AND active — deselect it
       const branchIds = getInterestBranchIds(interest.name);
       const leafIds = getInterestLeafIds(interest.name);
       const nextInterestIds = selectedInterestIds.filter((item) => item !== id);
       setSelectedInterestIds(nextInterestIds);
       setSelectedBranchIds((prev) => prev.filter((item) => !branchIds.includes(item)));
       setSelectedLeafIds((prev) => prev.filter((item) => !leafIds.includes(item)));
-      setActiveInterestId((prev) => {
-        if (prev !== id) {
-          return prev;
-        }
-        return nextInterestIds[0] ?? null;
-      });
+      setActiveInterestId(nextInterestIds[0] ?? null);
       setActiveBranchId((prev) => {
         if (!prev || !branchIds.includes(prev)) {
           return prev;
@@ -235,11 +231,17 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     }
 
     if (alreadySelected) {
+      // If selected but not active — just focus it (show its leaves)
+      if (activeBranchId !== id) {
+        setActiveBranchId(id);
+        return;
+      }
+      // If selected AND active — deselect it
       setSelectedBranchIds((prev) => prev.filter((item) => item !== id));
       setSelectedLeafIds((prev) =>
         prev.filter((item) => !branch.leaves.some((leaf) => leaf.id === item))
       );
-      setActiveBranchId((prev) => (prev === id ? null : prev));
+      setActiveBranchId(null);
       return;
     }
 
@@ -337,6 +339,22 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         </Text>
         <View style={styles.headerSide} />
       </View>
+
+      {/* Banner strip — sign-in link for returning users (onboarding only) */}
+      {!openedFromSettings && (
+        <TouchableOpacity
+          style={styles.bannerStrip}
+          onPress={() => navigation.navigate('Login')}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.bannerText}>
+            {t('auth.login.alreadyHaveAccount')}{' '}
+          </Text>
+          <Text style={styles.bannerLink}>
+            {t('auth.login.signIn')}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <ScrollView
         style={styles.scrollView}
@@ -563,6 +581,26 @@ const styles = StyleSheet.create({
   },
   localFocusSection: {
     marginTop: spacing.md,
+  },
+  bannerStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: '#EEF2FF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E0D8F0',
+  },
+  bannerText: {
+    ...typography.bodyS,
+    color: colors.textSecondary,
+  },
+  bannerLink: {
+    ...typography.bodyS,
+    color: colors.primary,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   bottomContainer: {
     paddingHorizontal: spacing.lg,

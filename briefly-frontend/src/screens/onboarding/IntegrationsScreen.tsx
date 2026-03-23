@@ -43,15 +43,10 @@ import {
   type PhoneIntegrationConnection,
   type PhoneIntegrationId,
 } from '../../services/phoneIntegrationService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface IntegrationsScreenProps {
-  navigation: any;
-  route?: {
-    params?: {
-      source?: 'settings' | 'onboarding';
-    };
-  };
-}
+type IntegrationsScreenProps = NativeStackScreenProps<RootStackParamList, 'Integrations'>;
 
 interface SetupModalState {
   visible: boolean;

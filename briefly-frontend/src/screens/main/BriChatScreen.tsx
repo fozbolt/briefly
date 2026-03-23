@@ -33,10 +33,10 @@ import {
 } from '../../services/briConversationService';
 import { getUserInitials } from '../../utils/profile';
 import { normalizeTextForSpeech } from '../../utils/speechText';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { MainTabParamList } from '../../navigation/types';
 
-interface BriChatScreenProps {
-  navigation: any;
-}
+type BriChatScreenProps = BottomTabScreenProps<MainTabParamList, 'Bri'>;
 
 type SpeechRecognitionPermissionResult = { granted?: boolean };
 type SpeechRecognitionStartOptions = {

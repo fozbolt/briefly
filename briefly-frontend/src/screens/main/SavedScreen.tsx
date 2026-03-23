@@ -11,10 +11,10 @@ import {
   removeSavedItems,
   type SavedDigestItem,
 } from '../../services/savedItemsService';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { MainTabParamList } from '../../navigation/types';
 
-interface SavedScreenProps {
-  navigation: any;
-}
+type SavedScreenProps = BottomTabScreenProps<MainTabParamList, 'Saved'>;
 
 function translateSavedType(
   t: TFunction,

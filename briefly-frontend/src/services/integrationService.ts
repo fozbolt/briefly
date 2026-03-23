@@ -1376,15 +1376,28 @@ async function connectLinkedIn(): Promise<IntegrationConnection> {
     throw new Error('LinkedIn Client ID is missing. Open setup and enter it first.');
   }
 
-  const AuthSession = await import('expo-auth-session');
+  // Guard: expo-web-browser native module must be available for OAuth flows.
+  // It can be missing in Expo Go or if the iOS build is stale.
+  let AuthSession: typeof import('expo-auth-session');
+  try {
+    AuthSession = await import('expo-auth-session');
+  } catch (e) {
+    throw new Error(
+      'OAuth is not available in this build. Please rebuild the native app (npx expo prebuild --clean).'
+    );
+  }
+
   const { Platform } = await import('react-native');
 
   if (Platform.OS === 'ios' || Platform.OS === 'android') {
-    const WebBrowser = await import('expo-web-browser');
     try {
+      const WebBrowser = await import('expo-web-browser');
       WebBrowser.maybeCompleteAuthSession();
     } catch {
-      // Ignore initialization errors on dev
+      // expo-web-browser native module unavailable — OAuth will likely fail
+      throw new Error(
+        'expo-web-browser native module is not available. Rebuild your app with: npx expo prebuild --clean, then rebuild via Xcode.'
+      );
     }
   }
 

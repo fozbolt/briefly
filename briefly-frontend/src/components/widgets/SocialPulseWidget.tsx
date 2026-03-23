@@ -15,7 +15,7 @@ interface SocialPulseWidgetProps {
   isItemSaved?: (platform: 'twitter' | 'linkedin', item: SocialPost) => boolean;
 }
 
-export const SocialPulseWidget: React.FC<SocialPulseWidgetProps> = ({
+export const SocialPulseWidget: React.FC<SocialPulseWidgetProps> = React.memo(({
   socialPulse,
   onOpenItem,
   onToggleSaveItem,
@@ -79,7 +79,7 @@ export const SocialPulseWidget: React.FC<SocialPulseWidgetProps> = ({
       {linkedinItems.map((item) => renderCard('linkedin', item))}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {

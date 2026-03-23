@@ -23,10 +23,10 @@ import {
   registerWithEmail,
   resendVerificationEmail,
 } from '../../services/authService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface RegistrationScreenProps {
-  navigation: any;
-}
+type RegistrationScreenProps = NativeStackScreenProps<RootStackParamList, 'Registration'>;
 
 export const RegistrationScreen: React.FC<RegistrationScreenProps> = ({
   navigation,

@@ -23,10 +23,10 @@ import {
   requestPasswordReset,
   resendVerificationEmail,
 } from '../../services/authService';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../../navigation/types';
 
-interface EmailLoginScreenProps {
-  navigation: any;
-}
+type EmailLoginScreenProps = NativeStackScreenProps<RootStackParamList, 'EmailLogin'>;
 
 export const EmailLoginScreen: React.FC<EmailLoginScreenProps> = ({
   navigation,

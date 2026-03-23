@@ -39,7 +39,7 @@ function localizeBriefingBody(body: string, language: string): string {
     .replace(/\s+\(/g, ' (');
 }
 
-export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
+export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = React.memo(({
   onToggleSave,
   saved = false,
   heading = 'Ready for your day?',
@@ -100,7 +100,7 @@ export const MorningBriefingWidget: React.FC<MorningBriefingWidgetProps> = ({
       </Card>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   section: {
