@@ -25,6 +25,7 @@ import {
   type NewsCategoryPreference,
 } from '../../services/preferencesService';
 import { translateUiLabel } from '../../utils/uiLabels';
+import { track } from '../../services/analyticsService';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 
@@ -209,11 +210,13 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         }
         return null;
       });
+      track('category_disabled', { category_id: id, category_name: interest.name });
       return;
     }
 
     setSelectedInterestIds((prev) => [...prev, id]);
     setActiveInterestId(id);
+    track('category_enabled', { category_id: id, category_name: interest.name });
   };
 
   const handleBranchPress = (id: string) => {
@@ -343,14 +346,17 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
       {/* Banner strip — sign-in link for returning users (onboarding only) */}
       {!openedFromSettings && (
         <TouchableOpacity
-          style={styles.bannerStrip}
+          style={[
+            styles.bannerStrip,
+            { backgroundColor: palette.surfaceAlt, borderBottomColor: palette.border },
+          ]}
           onPress={() => navigation.navigate('Login')}
           activeOpacity={0.7}
         >
-          <Text style={styles.bannerText}>
+          <Text style={[styles.bannerText, { color: palette.textSecondary }]}>
             {t('auth.login.alreadyHaveAccount')}{' '}
           </Text>
-          <Text style={styles.bannerLink}>
+          <Text style={[styles.bannerLink, { color: colors.primary }]}>
             {t('auth.login.signIn')}
           </Text>
         </TouchableOpacity>

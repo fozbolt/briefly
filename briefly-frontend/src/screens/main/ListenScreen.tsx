@@ -15,6 +15,7 @@ import { normalizeTextForSpeech } from '../../utils/speechText';
 import { translateUiLabel } from '../../utils/uiLabels';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from '../../navigation/types';
+import { track } from '../../services/analyticsService';
 
 type ListenScreenProps = BottomTabScreenProps<MainTabParamList, 'Listen'>;
 
@@ -180,6 +181,11 @@ export const ListenScreen: React.FC<ListenScreenProps> = ({ navigation }) => {
       clearTimer();
       setElapsedSec(targetDuration);
       setPlaybackStatus(t('listen.completed'));
+      track('item_read_time', {
+        content_type: 'audio',
+        duration_seconds: targetDuration,
+        completed: true,
+      });
       return;
     }
 

@@ -97,6 +97,7 @@ import {
   trackDigestEvent,
 } from '../../services/digestHistoryService';
 import { translateContentValues } from '../../services/contentTranslationService';
+import { track } from '../../services/analyticsService';
 import { useAppPalette } from '../../theme/useAppPalette';
 import type {
   Book,
@@ -762,6 +763,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   };
 
   const loadDigestData = async (tab: DigestTab, forceRefresh = false) => {
+    const loadStartTime = Date.now();
     const requestId = refreshRequestId.current + 1;
     refreshRequestId.current = requestId;
     setIsRefreshing(true);
@@ -872,6 +874,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
           language: i18n.language || 'en',
         });
 
+        track('digest_generated', { tab, item_count: normalizedSignals.length });
+
         void (async () => {
           try {
             const smartRecommendations = await generateRecommendedForUserByCategory(
@@ -909,6 +913,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         setLearningBook(localized.focusDrivenContent.book);
         setCareerTip(localized.focusDrivenContent.careerTip);
       }
+      track('digest_delivered', { tab, load_time_ms: Date.now() - loadStartTime });
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load digest data. Tap to retry.');
     } finally {
@@ -926,6 +931,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       title: item.title,
       topic: item.type.toLowerCase(),
       url: item.link,
+    });
+    track('item_saved', {
+      item_id: item.id,
+      item_type: item.type,
+      section: item.type.toLowerCase(),
     });
   };
 
@@ -986,6 +996,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('focus', () => {
+      track('digest_viewed', { tab: selectedTab });
       void (async () => {
         const [, , user] = await Promise.all([
           loadPreferences(),
@@ -1137,6 +1148,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 topic: selectedTab.toLowerCase(),
                 url: item.url,
               });
+              track('digest_item_opened', {
+                section: 'three-things',
+                item_id: `signal:${item.id}`,
+                url: item.url,
+              });
             }}
             onToggleSaveItem={(item) =>
               handleToggleSaved({
@@ -1162,6 +1178,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 itemId: `section:${sectionId}:${item.id}`,
                 title: item.title,
                 topic: sectionId,
+                url: item.url,
+              });
+              track('digest_item_opened', {
+                section: `news-section:${sectionId}`,
+                item_id: `section:${sectionId}:${item.id}`,
                 url: item.url,
               });
             }}
@@ -1250,6 +1271,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 topic: platform,
                 url: item.url,
               });
+              track('digest_item_opened', {
+                section: `social-pulse:${platform}`,
+                item_id: `${platform}:${item.id}`,
+                url: item.url,
+              });
             }}
             onToggleSaveItem={(platform, item) =>
               handleToggleSaved({
@@ -1293,6 +1319,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 topic: 'knowledge',
                 url: learningBook.sourceUrl,
               });
+              track('digest_item_opened', {
+                section: 'knowledge-learning',
+                item_id: 'knowledge:book',
+                url: learningBook.sourceUrl,
+              });
             }}
             onToggleSave={() =>
               handleToggleSaved({
@@ -1321,6 +1352,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 topic: 'career',
                 url: careerTip.sourceUrl,
               });
+              track('digest_item_opened', {
+                section: 'career-productivity',
+                item_id: 'career:tip',
+                url: careerTip.sourceUrl,
+              });
             }}
             onToggleSave={() =>
               handleToggleSaved({
@@ -1346,6 +1382,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
                 itemId: `recommendation:${item.id}`,
                 title: item.title,
                 topic: item.interest.toLowerCase(),
+                url: item.url,
+              });
+              track('curiosity_item_opened', {
+                item_id: `recommendation:${item.id}`,
+                interest_area: item.interest.toLowerCase(),
                 url: item.url,
               });
             }}
