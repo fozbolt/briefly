@@ -1,9 +1,29 @@
 {
+  "model": "opusplan",
   "permissions": {
-    "defaultMode": "bypassPermissions",
     "allow": [
       "Bash(pip3 install:*)",
-      "Bash(brew install:*)"
-    ]
+      "Bash(brew install:*)",
+      "Bash(cp -a /Users/filipozbolt/Projects/briefly-backup/briefly-frontend/node_modules /Users/filipozbolt/Projects/briefly/briefly-frontend/node_modules)",
+      "Bash(cp -a /Users/filipozbolt/Projects/briefly-backup/briefly-backend/node_modules /Users/filipozbolt/Projects/briefly/briefly-backend/node_modules)",
+      "Bash(cp /Users/filipozbolt/Projects/briefly-backup/briefly-frontend/.env /Users/filipozbolt/Projects/briefly/briefly-frontend/.env)",
+      "Bash(cp /Users/filipozbolt/Projects/briefly-backup/briefly-backend/.env /Users/filipozbolt/Projects/briefly/briefly-backend/.env)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(ls -la *.md .gitignore .claude/)",
+      "Bash(gh repo:*)",
+      "Bash(gh auth:*)",
+      "Bash(git branch:*)",
+      "Bash(git push:*)",
+      "Bash(git checkout:*)",
+      "Bash(npx expo:*)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(open http://localhost:8082)",
+      "WebSearch",
+      "Bash(claude config:*)",
+      "Skill(update-config)",
+      "Skill(update-config:*)"
+    ],
+    "defaultMode": "bypassPermissions"
   }
 }

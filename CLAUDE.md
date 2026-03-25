@@ -43,3 +43,9 @@
 - `SPECFLOW.md` — source of truth for roadmap, decisions, and work log - update after each big decision or done task
 - `context.md` — full product specification
 - Update SPECFLOW.md incrementally as decisions are made and work is completed
+
+## Monthly Check (first session each month)
+
+- On the first session of each month, do a quick web search for native automatic model routing in Claude Code (e.g. auto model selection based on task complexity, smart routing between Haiku/Sonnet/Opus).
+- If a new feature exists, inform the user and help configure it.
+- Currently using `opusplan` as the best available alternative.
