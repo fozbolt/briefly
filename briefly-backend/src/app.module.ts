@@ -20,7 +20,14 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
-      envFilePath: '.env',
+      envFilePath: (() => {
+        const envMap: Record<string, string> = {
+          production: '.env.production',
+          stage: '.env.staging',
+        };
+        const envFile = envMap[process.env.NODE_ENV || ''];
+        return envFile ? [envFile, '.env'] : ['.env'];
+      })(),
       load: [configuration],
       isGlobal: true,
     }),

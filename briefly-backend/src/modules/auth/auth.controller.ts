@@ -82,6 +82,25 @@ export class AuthController {
     res.status(200).type('html').send(html);
   }
 
+  /**
+   * LinkedIn OAuth callback — LinkedIn redirects here with ?code=&state=.
+   * We forward the params to the mobile app via a deep-link redirect.
+   */
+  @Get('linkedin/callback')
+  async linkedinCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Query('error') error: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const scheme = this.configService.get<string>('appScheme') || 'briefly';
+    if (error || !code) {
+      res.redirect(`${scheme}://oauth?error=${error || 'no_code'}`);
+      return;
+    }
+    res.redirect(`${scheme}://oauth?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state || '')}`);
+  }
+
   @Post('linkedin/token')
   async linkedinTokenExchange(
     @Body() body: { code: string; redirectUri: string },

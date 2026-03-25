@@ -1,5 +1,6 @@
 export default () => ({
   port: parseInt(process.env.PORT || '3001', 10),
+  appScheme: process.env.APP_SCHEME || 'briefly',
   database: {
     type: process.env.DB_TYPE || 'sqlite', // 'sqlite' or 'mariadb'
     sqlitePath: process.env.DB_SQLITE_PATH || './briefly.db',
