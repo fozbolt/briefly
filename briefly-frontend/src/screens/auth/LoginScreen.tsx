@@ -20,8 +20,7 @@ type LoginScreenProps = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   const { width, height } = useWindowDimensions();
-  const { t, i18n } = useTranslation();
-  const isCroatian = i18n.language?.toLowerCase().startsWith('hr');
+  const { t } = useTranslation();
 
   const handleCreateAccount = () => {
     navigation.navigate('InterestsDiscovery', { source: 'onboarding' });
@@ -106,10 +105,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
         {/* Footer */}
         <Text style={styles.footer}>
-          {isCroatian ? 'Nastavkom se slažete s našim ' : 'By continuing, you agree to our '}
-          <Text style={styles.footerLink}>{t('settings.termsOfService')}</Text>
-          {isCroatian ? ' i ' : ' and '}
-          <Text style={styles.footerLink}>{t('settings.privacyPolicy')}</Text>
+          {t('auth.login.termsAgreement')}
         </Text>
       </View>
     </View>

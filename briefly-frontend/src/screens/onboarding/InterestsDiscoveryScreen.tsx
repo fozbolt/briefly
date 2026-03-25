@@ -86,6 +86,21 @@ function getInterestLeafIds(interestName: string): string[] {
   );
 }
 
+/** Given a set of branch/leaf IDs, return the parent interest names that own them. */
+function getInterestNamesFromSubcategoryIds(branchIds: string[], leafIds: string[]): string[] {
+  const names: string[] = [];
+  for (const [interestName, config] of Object.entries(interestRefinements)) {
+    const ownsBranch = config.branches.some((b) => branchIds.includes(b.id));
+    const ownsLeaf = config.branches.some((b) =>
+      b.leaves.some((l) => leafIds.includes(l.id))
+    );
+    if (ownsBranch || ownsLeaf) {
+      names.push(interestName);
+    }
+  }
+  return names;
+}
+
 export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> = ({
   navigation,
   route,
@@ -155,7 +170,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     ? interestRefinements[selectedInterest.name]
     : undefined;
 
-  const selectedBranch = activeRefinement?.branches.find((branch) =>
+  const activeBranch = activeRefinement?.branches.find((branch) =>
     branch.id === activeBranchId
   );
 
@@ -186,37 +201,39 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     }
 
     const alreadySelected = selectedInterestIds.includes(id);
-    if (!canSelectMore(alreadySelected)) {
+    const isFocused = activeInterestId === id;
+
+    // Tap 1: just focus (show refinements) — no selection change
+    if (!isFocused) {
+      setActiveInterestId(id);
+      setActiveBranchId(null);
       return;
     }
 
-    if (alreadySelected) {
-      // If selected but not active — just focus it (show its refinements)
-      if (activeInterestId !== id) {
-        setActiveInterestId(id);
+    // Tap 2 (focused + unselected): select it
+    if (!alreadySelected) {
+      if (!canSelectMore(false)) {
         return;
       }
-      // If selected AND active — deselect it
-      const branchIds = getInterestBranchIds(interest.name);
-      const leafIds = getInterestLeafIds(interest.name);
-      const nextInterestIds = selectedInterestIds.filter((item) => item !== id);
-      setSelectedInterestIds(nextInterestIds);
-      setSelectedBranchIds((prev) => prev.filter((item) => !branchIds.includes(item)));
-      setSelectedLeafIds((prev) => prev.filter((item) => !leafIds.includes(item)));
-      setActiveInterestId(nextInterestIds[0] ?? null);
-      setActiveBranchId((prev) => {
-        if (!prev || !branchIds.includes(prev)) {
-          return prev;
-        }
-        return null;
-      });
-      track('category_disabled', { category_id: id, category_name: interest.name });
+      setSelectedInterestIds((prev) => [...prev, id]);
+      track('category_enabled', { category_id: id, category_name: interest.name });
       return;
     }
 
-    setSelectedInterestIds((prev) => [...prev, id]);
-    setActiveInterestId(id);
-    track('category_enabled', { category_id: id, category_name: interest.name });
+    // Tap 3 (focused + selected): deselect it and its children
+    const branchIds = getInterestBranchIds(interest.name);
+    const leafIds = getInterestLeafIds(interest.name);
+    const nextInterestIds = selectedInterestIds.filter((item) => item !== id);
+    setSelectedInterestIds(nextInterestIds);
+    setSelectedBranchIds((prev) => prev.filter((item) => !branchIds.includes(item)));
+    setSelectedLeafIds((prev) => prev.filter((item) => !leafIds.includes(item)));
+    setActiveBranchId((prev) => {
+      if (!prev || !branchIds.includes(prev)) {
+        return prev;
+      }
+      return null;
+    });
+    track('category_disabled', { category_id: id, category_name: interest.name });
   };
 
   const handleBranchPress = (id: string) => {
@@ -229,27 +246,29 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
     }
 
     const alreadySelected = selectedBranchIds.includes(id);
-    if (!canSelectMore(alreadySelected)) {
+    const isFocused = activeBranchId === id;
+
+    // Tap 1: just focus (show leaves) — no selection change
+    if (!isFocused) {
+      setActiveBranchId(id);
       return;
     }
 
-    if (alreadySelected) {
-      // If selected but not active — just focus it (show its leaves)
-      if (activeBranchId !== id) {
-        setActiveBranchId(id);
+    // Tap 2 (focused + unselected): select it
+    if (!alreadySelected) {
+      if (!canSelectMore(false)) {
         return;
       }
-      // If selected AND active — deselect it
-      setSelectedBranchIds((prev) => prev.filter((item) => item !== id));
-      setSelectedLeafIds((prev) =>
-        prev.filter((item) => !branch.leaves.some((leaf) => leaf.id === item))
-      );
-      setActiveBranchId(null);
+      setSelectedBranchIds((prev) => [...prev, id]);
       return;
     }
 
-    setSelectedBranchIds((prev) => [...prev, id]);
-    setActiveBranchId(id);
+    // Tap 3 (focused + selected): deselect it and its leaves
+    setSelectedBranchIds((prev) => prev.filter((item) => item !== id));
+    setSelectedLeafIds((prev) =>
+      prev.filter((item) => !branch.leaves.some((leaf) => leaf.id === item))
+    );
+    setActiveBranchId(null);
   };
 
   const handleLeafPress = (id: string) => {
@@ -267,9 +286,16 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
       );
       const selectedAreaIds = selectedInterests.map((interest) => interest.name);
       const selectedSubcategoryIds = [...selectedBranchIds, ...selectedLeafIds];
-      const mappedCategoryIds = Array.from(
-        new Set(selectedInterests.flatMap((interest) => mapInterestToCategoryIds(interest.name)))
+
+      // Derive category IDs from both selected interests AND selected subcategories
+      const subcategoryParentNames = getInterestNamesFromSubcategoryIds(selectedBranchIds, selectedLeafIds);
+      const allActiveInterestNames = Array.from(
+        new Set([...selectedAreaIds, ...subcategoryParentNames])
       );
+      const mappedCategoryIds = Array.from(
+        new Set(allActiveInterestNames.flatMap((name) => mapInterestToCategoryIds(name)))
+      );
+
       const [currentNewsPreferences, currentQuoteFactPreferences] = await Promise.all([
         getNewsCategoryPreferences(),
         getQuoteFactPreferences(),
@@ -283,7 +309,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
         managedCategoryIds.includes(item.id)
           ? {
               ...item,
-              quantity: mappedCategoryIds.includes(item.id) ? Math.max(1, item.quantity) : 0,
+              quantity: mappedCategoryIds.includes(item.id) ? Math.max(3, item.quantity) : 0,
             }
           : item
       );
@@ -291,10 +317,10 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
       const nextQuoteCategories = new Set(currentQuoteFactPreferences.quoteCategories);
       const nextFactCategories = new Set(currentQuoteFactPreferences.factCategories);
 
-      if (selectedAreaIds.includes('Stoicism') || selectedAreaIds.includes('Philosophy')) {
+      if (allActiveInterestNames.includes('Stoicism') || allActiveInterestNames.includes('Philosophy')) {
         nextQuoteCategories.add('Stoicism');
       }
-      if (selectedAreaIds.includes('Science')) {
+      if (allActiveInterestNames.includes('Science')) {
         nextFactCategories.add('Science');
       }
 
@@ -445,7 +471,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
               ))}
             </ScrollView>
 
-            {selectedBranch && (
+            {activeBranch && (
               <View style={styles.localFocusSection}>
                 <View style={styles.refineTitleRow}>
                   <Ionicons name="funnel-outline" size={20} color={colors.primary} />
@@ -460,7 +486,7 @@ export const InterestsDiscoveryScreen: React.FC<InterestsDiscoveryScreenProps> =
                   contentContainerStyle={styles.circleRow}
                   style={styles.circleScroll}
                 >
-                  {selectedBranch.leaves.map((leaf) => (
+                  {activeBranch.leaves.map((leaf) => (
                     <CircleSelect
                       key={leaf.id}
                       label={translateUiLabel(t, leaf.name)}

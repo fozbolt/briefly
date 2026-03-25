@@ -73,18 +73,23 @@ export const FeedPreferencesScreen: React.FC<FeedPreferencesScreenProps> = ({
       if (!mounted) {
         return;
       }
-      setCategories(
-        saved.map((item) => ({
-          id: item.id,
-          name: item.name,
-          subtitle: item.subtitle,
-          icon: item.icon,
-          value: item.quantity,
-          max: item.max,
-          image: item.image,
-          sourceSubreddits: item.sourceSubreddits,
-        }))
-      );
+      const mapped = saved.map((item) => ({
+        id: item.id,
+        name: item.name,
+        subtitle: item.subtitle,
+        icon: item.icon,
+        value: item.quantity,
+        max: item.max,
+        image: item.image,
+        sourceSubreddits: item.sourceSubreddits,
+      }));
+      // Sort: selected categories (quantity > 0) first, then unselected
+      mapped.sort((a, b) => {
+        const aSelected = a.value > 0 ? 0 : 1;
+        const bSelected = b.value > 0 ? 0 : 1;
+        return aSelected - bSelected;
+      });
+      setCategories(mapped);
       setQuotesPerDay(quoteFact.quotesPerDay);
       setFactsPerDay(quoteFact.factsPerDay);
       setHasQuoteCategories(quoteFact.quoteCategories.length > 0);

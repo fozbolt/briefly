@@ -1,5 +1,4 @@
 import type { Task } from '../types';
-import { getDeviceLocales } from './deviceLocaleService';
 import { getLanguage } from './preferencesService';
 import { getCommuteRoute } from './preferencesService';
 import { fetchPhoneCalendarTasks } from './phoneIntegrationService';
@@ -165,22 +164,39 @@ function buildCalendarSummary(
     };
   }
 
-  const todaysNext = todaysTasks[0];
-  const todaysNextTime = todaysNext.time ? ` ${copy.atWord} ${todaysNext.time}` : '';
-  const todaySummary =
-    normalizeLanguageCode(language) === 'hr'
-      ? `${copy.todayWord}: ${todaysNext.title}${todaysNextTime}.`
-      : `${copy.todayWord}: ${todaysNext.title}${todaysNextTime}.`;
+  const todayDetails = todaysTasks
+    .map((task) => {
+      const taskTime = task.time ? ` ${copy.atWord} ${task.time}` : '';
+      return `${task.title}${taskTime}`;
+    })
+    .join(', ');
+  const todaySummary = `${copy.todayWord}: ${todayDetails}.`;
+
+  const futureTask = sortedTasks.find(
+    (task) => task.dueAt && !isSameCalendarDay(new Date(task.dueAt), now)
+  );
+  const futurePart = futureTask
+    ? (() => {
+        const futureTime = futureTask.time ? ` ${copy.atWord} ${futureTask.time}` : '';
+        const futureDate = formatBriefingDate(
+          futureTask.dueAt ? new Date(futureTask.dueAt) : new Date(),
+          language
+        );
+        return normalizeLanguageCode(language) === 'hr'
+          ? ` ${copy.nextWord}: ${futureTask.title} (${futureDate}${futureTime}).`
+          : ` ${copy.nextWord}: ${futureTask.title} on ${futureDate}${futureTime}.`;
+      })()
+    : '';
 
   return {
     heading: copy.readyForDay,
     sentence:
       normalizeLanguageCode(language) === 'hr'
-        ? `Imate ${formatCountLabel(todaysTasks.length, language)}. ${todaySummary} ${copy.nextWord}: ${next.title} (${nextDate}${nextTime}).`
-        : `You have ${formatCountLabel(todaysTasks.length, language)}. ${todaySummary} ${copy.nextWord}: ${next.title} on ${nextDate}${nextTime}.`,
+        ? `Imate ${formatCountLabel(todaysTasks.length, language)}. ${todaySummary}${futurePart}`
+        : `You have ${formatCountLabel(todaysTasks.length, language)}. ${todaySummary}${futurePart}`,
     chip:
-      todaysTasks.length === 1 && todaysNext.time
-        ? `${todaysNext.time} • ${copy.todayWord}`
+      todaysTasks.length === 1 && todaysTasks[0].time
+        ? `${todaysTasks[0].time} • ${copy.todayWord}`
         : formatCountLabel(todaysTasks.length, language),
   };
 }
@@ -212,7 +228,7 @@ function localizeTrafficSummary(summary: string, language: string, routeLabel: s
 
 export async function fetchMorningBriefingData(): Promise<MorningBriefingData> {
   const preferredLanguage = normalizeLanguageCode(
-    (await getLanguage().catch(() => null)) ?? getDeviceLocales()[0]?.languageCode ?? 'en'
+    (await getLanguage().catch(() => null)) ?? 'en'
   );
   const copy = getBriefingCopy(preferredLanguage);
   const [calendarTasks, commuteRoute] = await Promise.all([

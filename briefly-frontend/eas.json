@@ -16,13 +16,15 @@
       "distribution": "internal",
       "channel": "staging",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend.onrender.com/api"
+        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend-55s5.onrender.com/api",
+        "EXPO_PUBLIC_LINKEDIN_REDIRECT_URI": "https://briefly-backend-55s5.onrender.com/api/auth/linkedin/callback"
       }
     },
     "production": {
       "channel": "production",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend.onrender.com/api"
+        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend-55s5.onrender.com/api",
+        "EXPO_PUBLIC_LINKEDIN_REDIRECT_URI": "https://briefly-backend-55s5.onrender.com/api/auth/linkedin/callback"
       }
     }
   },

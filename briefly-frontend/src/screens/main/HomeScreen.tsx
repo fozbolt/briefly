@@ -360,7 +360,10 @@ async function localizeHomeDigestContent(
   const translations: Record<string, string> = await translateContentValues(
     normalizedLanguage,
     contentValues
-  ).catch(() => ({} as Record<string, string>));
+  ).catch((error) => {
+    console.warn('Content translation failed:', error instanceof Error ? error.message : error);
+    return {} as Record<string, string>;
+  });
   const translateValue = (value?: string): string => {
     if (!value) {
       return value ?? '';

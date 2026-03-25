@@ -60,7 +60,6 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
-      "expo-updates",
       "expo-localization",
       [
         "expo-image-picker",
@@ -71,9 +70,6 @@
       ],
       "./plugins/strip-entitlements"
     ],
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
     "extra": {
       "eas": {
         "projectId": "2be43030-f0fd-4b43-a8ca-d741c711f3f4"

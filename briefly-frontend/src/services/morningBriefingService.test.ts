@@ -84,8 +84,7 @@ describe('morningBriefingService', () => {
 
     expect(data.heading).toBe('Ready for your day?');
     expect(data.body).toContain('You have 2 calendar items today.');
-    expect(data.body).toContain('Today: Client standup');
-    expect(data.body).toContain('Next: Client standup on');
+    expect(data.body).toContain('Today: Client standup at 9:00 AM, Design review at 11:00 AM.');
     expect(data.body).toContain('Light traffic on your commute (24 min).');
     expect(data.primaryChipLabel).toBe('2 calendar items today');
     expect(data.secondaryChipLabel).toBe('24m • Light');
@@ -175,6 +174,7 @@ describe('morningBriefingService', () => {
     expect(data.heading).toBe('Spremni za dan?');
     expect(data.body).toContain('Imate 1 stavku u kalendaru danas.');
     expect(data.body).toContain('Danas: Jutarnji sync u 08:30.');
+    expect(data.body).not.toContain('Sljedeće:');
     expect(data.body).toContain('Procijenjeno vrijeme vožnje na vašoj ruti (31 min).');
     expect(data.primaryChipLabel).toBe('08:30 • Danas');
   });

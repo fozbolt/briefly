@@ -16,6 +16,18 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       type: 'sourceFile',
     };
   }
+  // Redirect PushNotificationIOS to a safe shim.
+  // The native module is not linked and the real JS file creates
+  // `new NativeEventEmitter(null)` which crashes the app.
+  if (
+    moduleName === './Libraries/PushNotificationIOS/PushNotificationIOS' ||
+    moduleName.endsWith('/PushNotificationIOS/PushNotificationIOS')
+  ) {
+    return {
+      filePath: path.resolve(shimsDir, 'PushNotificationIOS.js'),
+      type: 'sourceFile',
+    };
+  }
   // Fall back to the default resolver
   return context.resolveRequest(context, moduleName, platform);
 };

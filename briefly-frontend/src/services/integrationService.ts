@@ -1401,7 +1401,12 @@ async function connectLinkedIn(): Promise<IntegrationConnection> {
     }
   }
 
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'briefly', path: 'oauth' });
+  // LinkedIn requires HTTPS redirect URIs — use the backend callback endpoint.
+  // Local dev: ngrok tunnel → local backend; staging/prod: Render backend.
+  // Backend receives the code from LinkedIn and redirects to briefly://oauth?code=...
+  const redirectUri = getEnv('EXPO_PUBLIC_LINKEDIN_REDIRECT_URI')
+    || `${getEnv('EXPO_PUBLIC_API_BASE_URL') || 'https://briefly-backend-55s5.onrender.com/api'}/auth/linkedin/callback`;
+  console.log('[LinkedIn OAuth] redirectUri =', redirectUri);
   const discovery = {
     authorizationEndpoint: 'https://www.linkedin.com/oauth/v2/authorization',
     tokenEndpoint: 'https://www.linkedin.com/oauth/v2/accessToken',

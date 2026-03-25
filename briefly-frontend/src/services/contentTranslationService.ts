@@ -169,7 +169,59 @@ export async function clearStoredContentTranslationPack(): Promise<void> {
   await storageRemoveItem(CONTENT_TRANSLATION_STORAGE_KEY);
 }
 
-async function translateChunk(
+// --- Google Translate (free endpoint, primary) ---
+
+async function googleTranslateSingle(
+  text: string,
+  targetLanguage: string
+): Promise<string> {
+  const url =
+    `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(targetLanguage)}` +
+    `&dt=t&q=${encodeURIComponent(text)}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Google Translate failed (${response.status})`);
+  }
+  const json = (await response.json()) as unknown;
+  if (!Array.isArray(json) || !Array.isArray(json[0])) {
+    throw new Error('Unexpected Google Translate response format');
+  }
+  // Response format: [[["translated text","source text",...],...],...]
+  const segments = json[0] as Array<unknown[]>;
+  return segments
+    .map((segment) => (typeof segment[0] === 'string' ? segment[0] : ''))
+    .join('');
+}
+
+async function translateChunkViaGoogle(
+  language: string,
+  entries: Array<[string, string]>
+): Promise<Record<string, string>> {
+  const results = await Promise.allSettled(
+    entries.map(async ([key, value]) => {
+      const translated = await googleTranslateSingle(value, language);
+      return [key, translated] as [string, string];
+    })
+  );
+
+  const translated: Record<string, string> = {};
+  const failed: Array<[string, string]> = [];
+
+  entries.forEach(([key, fallback], index) => {
+    const result = results[index];
+    if (result.status === 'fulfilled') {
+      translated[key] = sanitizeTranslatedValue(result.value[1], fallback);
+    } else {
+      failed.push([key, fallback]);
+    }
+  });
+
+  return { translated, failed } as unknown as Record<string, string>;
+}
+
+// --- LLM translation (fallback) ---
+
+async function translateChunkViaLLM(
   language: string,
   entries: Array<[string, string]>
 ): Promise<Record<string, string>> {
@@ -183,17 +235,28 @@ async function translateChunk(
     JSON.stringify(payload),
   ].join('\n');
 
-  const response = await fetch(
-    `${FREE_LLM_BASE}/${encodeURIComponent(prompt)}?model=${encodeURIComponent(FREE_LLM_MODEL)}`
-  );
-  if (!response.ok) {
-    throw new Error(`Content translation request failed (${response.status})`);
+  const postResponse = await fetch(`${FREE_LLM_BASE}/openai/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: prompt }],
+      model: FREE_LLM_MODEL,
+    }),
+  });
+  if (!postResponse.ok) {
+    throw new Error(`LLM translation failed (${postResponse.status})`);
+  }
+  const json = (await postResponse.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = json.choices?.[0]?.message?.content ?? '';
+  if (!text) {
+    throw new Error('Empty LLM response');
   }
 
-  const text = await response.text();
   const parsed = parseJsonObject(text);
   if (!parsed) {
-    throw new Error('Content translation response was not valid JSON');
+    throw new Error('LLM response was not valid JSON');
   }
 
   return Object.fromEntries(
@@ -202,6 +265,54 @@ async function translateChunk(
       sanitizeTranslatedValue(parsed[`k${index}`], fallback),
     ])
   );
+}
+
+// --- Combined: Google first, LLM fallback for failures ---
+
+async function translateChunk(
+  language: string,
+  entries: Array<[string, string]>
+): Promise<Record<string, string>> {
+  // Try Google Translate for each entry individually
+  const googleResults = await Promise.allSettled(
+    entries.map(async ([key, value]) => {
+      const translated = await googleTranslateSingle(value, language);
+      return [key, translated] as [string, string];
+    })
+  );
+
+  const translated: Record<string, string> = {};
+  const failed: Array<[string, string]> = [];
+
+  entries.forEach(([key, fallback], index) => {
+    const result = googleResults[index];
+    if (result.status === 'fulfilled') {
+      translated[key] = sanitizeTranslatedValue(result.value[1], fallback);
+    } else {
+      failed.push([key, fallback]);
+    }
+  });
+
+  // Fallback to LLM for any Google Translate failures
+  if (failed.length > 0) {
+    if (__DEV__) {
+      console.debug(`[ContentTranslation] ${failed.length} item(s) failed Google Translate, falling back to LLM`);
+    }
+    try {
+      const llmResult = await translateChunkViaLLM(language, failed);
+      Object.assign(translated, llmResult);
+    } catch (llmError) {
+      if (__DEV__) {
+        console.warn('[ContentTranslation] LLM fallback also failed', llmError);
+      }
+      // Use original English as last resort
+      for (const [key, fallback] of failed) {
+        translated[key] = fallback;
+      }
+    }
+  }
+
+  return translated;
 }
 
 async function translateChunkWithRetry(
