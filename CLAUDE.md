@@ -25,11 +25,18 @@
 - Typed navigation props (no `any`)
 - ErrorBoundary at root
 
+## Security
+
+- NEVER put passwords, API keys, tokens, secrets, or any sensitive data in CLAUDE.md, SPECFLOW.md, or context.md.
+- These files are committed to a public repo — treat them as public-facing.
+- Secrets go in `.env` files only (which are gitignored).
+
 ## Git Operations
 
 - Freely commit, push, pull, branch, merge on `dev` and feature branches — no confirmation needed.
 - NEVER push to `prod` or `stage` branches without explicit user confirmation.
 - NEVER force-push to any shared branch without explicit user confirmation.
+- Default working branch: `dev`.
 
 ## Project Structure
 
