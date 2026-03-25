@@ -1,0 +1,32 @@
+# Briefly — Claude Code Instructions
+
+## Session Startup
+
+- Always read `/Users/filipozbolt/Projects/briefly/SPECFLOW.md` at the start of every new session to get full project context.
+
+## Communication
+
+- Communicate in Croatian unless the user switches to English.
+- Be concise — no unnecessary explanations or summaries.
+
+## Tech Stack
+
+- Frontend: React Native (Expo), TypeScript — in `briefly-frontend/`
+- Backend: Node.js (NestJS), TypeScript — in `briefly-backend/`
+- Database: SQLite (mobile cache + production server)
+- TypeScript strict mode enabled
+- Environments: local, stage and production
+
+## Code Conventions
+
+- Business logic out of UI components — screens orchestrate, components render, hooks/services contain logic
+- Small focused files
+- React.memo on widget components
+- Typed navigation props (no `any`)
+- ErrorBoundary at root
+
+## Project Structure
+
+- `SPECFLOW.md` — source of truth for roadmap, decisions, and work log - update after each big decision or done task
+- `context.md` — full product specification
+- Update SPECFLOW.md incrementally as decisions are made and work is completed
