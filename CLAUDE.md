@@ -25,6 +25,12 @@
 - Typed navigation props (no `any`)
 - ErrorBoundary at root
 
+## Git Operations
+
+- Freely commit, push, pull, branch, merge on `dev` and feature branches — no confirmation needed.
+- NEVER push to `prod` or `stage` branches without explicit user confirmation.
+- NEVER force-push to any shared branch without explicit user confirmation.
+
 ## Project Structure
 
 - `SPECFLOW.md` — source of truth for roadmap, decisions, and work log - update after each big decision or done task
