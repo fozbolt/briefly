@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Briefly – Interest Screen Header: Login/Register Link</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1a2e;
+    color: #fff;
+    padding: 40px 20px 60px;
+  }
+  h1 { text-align: center; font-size: 26px; margin-bottom: 6px; }
+  .page-sub { text-align: center; color: #999; font-size: 13px; margin-bottom: 44px; line-height: 1.5; }
+
+  .designs-grid {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 36px;
+    max-width: 1400px; margin: 0 auto;
+  }
+  .design-card { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .design-label { font-size: 17px; font-weight: 700; }
+  .design-desc { font-size: 12px; color: #aaa; max-width: 240px; text-align: center; line-height: 1.5; }
+
+  /* iPhone */
+  .iphone {
+    width: 270px; height: 580px;
+    border-radius: 36px; border: 3px solid #333;
+    overflow: hidden; position: relative;
+    background: #fff;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  .notch {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 120px; height: 28px; background: #000;
+    border-radius: 0 0 18px 18px; z-index: 20;
+  }
+  .screen {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    background: #F8F8FA;
+    overflow: hidden;
+  }
+
+  /* Shared header base */
+  .hdr {
+    display: flex; align-items: center;
+    padding: 0 16px;
+    min-height: 48px;
+    background: #fff;
+    border-bottom: 1px solid #E8E8EC;
+    position: relative;
+    z-index: 10;
+    padding-top: 32px; /* notch offset */
+  }
+  .hdr-title {
+    font-size: 16px; font-weight: 700; color: #111;
+    flex: 1; text-align: center;
+  }
+  .hdr-side { min-width: 80px; display: flex; align-items: center; }
+  .hdr-side.right { justify-content: flex-end; }
+
+  /* Progress bar */
+  .progress-bar { padding: 12px 16px 4px; }
+  .progress-track { height: 4px; background: #E8E8EC; border-radius: 2px; overflow: hidden; }
+  .progress-fill { width: 16.6%; height: 100%; background: #2563EB; border-radius: 2px; }
+  .progress-label { font-size: 11px; color: #999; margin-top: 4px; }
+
+  /* Content area */
+  .content-body { padding: 14px 16px; flex: 1; overflow: hidden; }
+  .heading { font-size: 20px; font-weight: 800; color: #111; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #666; line-height: 1.4; margin-bottom: 16px; }
+  .section-label { font-size: 10px; font-weight: 600; color: #999; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+
+  /* Circle interests */
+  .circles-row { display: flex; gap: 10px; overflow: hidden; margin-bottom: 12px; }
+  .circle-item { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+  .circle-img {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: #ddd; border: 2px solid transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .circle-img.sel { border-color: #2563EB; }
+  .circle-label { font-size: 9px; color: #555; text-align: center; max-width: 56px; }
+
+  /* Bottom CTA */
+  .bottom-bar {
+    padding: 12px 16px 16px; background: #fff;
+    border-top: 1px solid #E8E8EC;
+  }
+  .btn-continue {
+    width: 100%; height: 44px; border-radius: 22px;
+    background: #2563EB; color: #fff;
+    font-size: 14px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    border: none;
+  }
+
+  /* ===== VARIANT STYLES ===== */
+
+  /* A: Text link */
+  .link-text { font-size: 13px; color: #2563EB; font-weight: 600; cursor: pointer; white-space: nowrap; }
+
+  /* B: Pill / chip */
+  .pill-btn {
+    display: flex; align-items: center; gap: 4px;
+    padding: 6px 14px; border-radius: 16px;
+    background: #2563EB; color: #fff;
+    font-size: 12px; font-weight: 600;
+    border: none; cursor: pointer; white-space: nowrap;
+  }
+
+  /* C: Ghost / outline */
+  .ghost-btn {
+    display: flex; align-items: center; gap: 4px;
+    padding: 6px 12px; border-radius: 8px;
+    background: transparent; color: #2563EB;
+    font-size: 12px; font-weight: 600;
+    border: 1.5px solid #2563EB; cursor: pointer; white-space: nowrap;
+  }
+
+  /* D: Icon + subtle text */
+  .icon-link {
+    display: flex; align-items: center; gap: 3px;
+    font-size: 12px; color: #888; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+  }
+  .icon-link .icon-circle {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #F0F0F5; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #2563EB;
+  }
+
+  /* E: Banner strip below header */
+  .banner-strip {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 16px;
+    background: linear-gradient(135deg, #EEF2FF, #F0E8FF);
+    border-bottom: 1px solid #E0D8F0;
+  }
+  .banner-text { font-size: 12px; color: #555; }
+  .banner-link { font-size: 12px; color: #2563EB; font-weight: 700; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<h1>InterestsDiscovery — Login/Register Link</h1>
+<p class="page-sub">5 ways to add a "Sign in" / "Log in" entry point to the onboarding landing page.<br>Each design shows the header area — pick the one that feels right.</p>
+
+<div class="designs-grid">
+
+  <!-- ===== A: Simple text link, top-right ===== -->
+  <div class="design-card">
+    <div class="design-label">A · Text Link</div>
+    <div class="design-desc">Minimal "Sign in" text link in the header's right corner. Unobtrusive, familiar pattern (like Spotify, Netflix).</div>
+    <div class="iphone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="hdr">
+          <div class="hdr-side"></div>
+          <div class="hdr-title">Discover</div>
+          <div class="hdr-side right">
+            <span class="link-text">Sign in</span>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-label">Step 1 of 6</div>
+        </div>
+        <div class="content-body">
+          <div class="heading">What interests you?</div>
+          <div class="subtitle">Choose topics for your daily digest. You can always change these later.</div>
+          <div class="section-label">Top-Level Interests</div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img sel">🌍</div><div class="circle-label">World News</div></div>
+            <div class="circle-item"><div class="circle-img">🏛</div><div class="circle-label">Stoicism</div></div>
+            <div class="circle-item"><div class="circle-img sel">🔬</div><div class="circle-label">Science</div></div>
+            <div class="circle-item"><div class="circle-img">💻</div><div class="circle-label">Technology</div></div>
+          </div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img">💰</div><div class="circle-label">Finance</div></div>
+            <div class="circle-item"><div class="circle-img sel">🧠</div><div class="circle-label">AI & ML</div></div>
+            <div class="circle-item"><div class="circle-img">🏥</div><div class="circle-label">Health</div></div>
+            <div class="circle-item"><div class="circle-img">₿</div><div class="circle-label">Crypto</div></div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <button class="btn-continue">Continue to Facts & Quotes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== B: Pill button, top-right ===== -->
+  <div class="design-card">
+    <div class="design-label">B · Pill Button</div>
+    <div class="design-desc">Small filled pill "Log in" in the header. More visible than text. Feels like a proper CTA without being pushy.</div>
+    <div class="iphone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="hdr">
+          <div class="hdr-side"></div>
+          <div class="hdr-title">Discover</div>
+          <div class="hdr-side right">
+            <button class="pill-btn">Log in</button>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-label">Step 1 of 6</div>
+        </div>
+        <div class="content-body">
+          <div class="heading">What interests you?</div>
+          <div class="subtitle">Choose topics for your daily digest. You can always change these later.</div>
+          <div class="section-label">Top-Level Interests</div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img sel">🌍</div><div class="circle-label">World News</div></div>
+            <div class="circle-item"><div class="circle-img">🏛</div><div class="circle-label">Stoicism</div></div>
+            <div class="circle-item"><div class="circle-img sel">🔬</div><div class="circle-label">Science</div></div>
+            <div class="circle-item"><div class="circle-img">💻</div><div class="circle-label">Technology</div></div>
+          </div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img">💰</div><div class="circle-label">Finance</div></div>
+            <div class="circle-item"><div class="circle-img sel">🧠</div><div class="circle-label">AI & ML</div></div>
+            <div class="circle-item"><div class="circle-img">🏥</div><div class="circle-label">Health</div></div>
+            <div class="circle-item"><div class="circle-img">₿</div><div class="circle-label">Crypto</div></div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <button class="btn-continue">Continue to Facts & Quotes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== C: Ghost / Outline button ===== -->
+  <div class="design-card">
+    <div class="design-label">C · Outlined Button</div>
+    <div class="design-desc">Blue-bordered outline button. More prominent than text, lighter than filled pill. Professional feel.</div>
+    <div class="iphone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="hdr">
+          <div class="hdr-side"></div>
+          <div class="hdr-title">Discover</div>
+          <div class="hdr-side right">
+            <button class="ghost-btn">Sign in</button>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-label">Step 1 of 6</div>
+        </div>
+        <div class="content-body">
+          <div class="heading">What interests you?</div>
+          <div class="subtitle">Choose topics for your daily digest. You can always change these later.</div>
+          <div class="section-label">Top-Level Interests</div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img sel">🌍</div><div class="circle-label">World News</div></div>
+            <div class="circle-item"><div class="circle-img">🏛</div><div class="circle-label">Stoicism</div></div>
+            <div class="circle-item"><div class="circle-img sel">🔬</div><div class="circle-label">Science</div></div>
+            <div class="circle-item"><div class="circle-img">💻</div><div class="circle-label">Technology</div></div>
+          </div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img">💰</div><div class="circle-label">Finance</div></div>
+            <div class="circle-item"><div class="circle-img sel">🧠</div><div class="circle-label">AI & ML</div></div>
+            <div class="circle-item"><div class="circle-img">🏥</div><div class="circle-label">Health</div></div>
+            <div class="circle-item"><div class="circle-img">₿</div><div class="circle-label">Crypto</div></div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <button class="btn-continue">Continue to Facts & Quotes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== D: Avatar icon + text ===== -->
+  <div class="design-card">
+    <div class="design-label">D · Icon + Label</div>
+    <div class="design-desc">Small person icon in a circle with "Log in" next to it. Subtle, doesn't compete with page content. Good discoverability.</div>
+    <div class="iphone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="hdr">
+          <div class="hdr-side"></div>
+          <div class="hdr-title">Discover</div>
+          <div class="hdr-side right">
+            <div class="icon-link">
+              <div class="icon-circle">👤</div>
+              <span>Log in</span>
+            </div>
+          </div>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-label">Step 1 of 6</div>
+        </div>
+        <div class="content-body">
+          <div class="heading">What interests you?</div>
+          <div class="subtitle">Choose topics for your daily digest. You can always change these later.</div>
+          <div class="section-label">Top-Level Interests</div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img sel">🌍</div><div class="circle-label">World News</div></div>
+            <div class="circle-item"><div class="circle-img">🏛</div><div class="circle-label">Stoicism</div></div>
+            <div class="circle-item"><div class="circle-img sel">🔬</div><div class="circle-label">Science</div></div>
+            <div class="circle-item"><div class="circle-img">💻</div><div class="circle-label">Technology</div></div>
+          </div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img">💰</div><div class="circle-label">Finance</div></div>
+            <div class="circle-item"><div class="circle-img sel">🧠</div><div class="circle-label">AI & ML</div></div>
+            <div class="circle-item"><div class="circle-img">🏥</div><div class="circle-label">Health</div></div>
+            <div class="circle-item"><div class="circle-img">₿</div><div class="circle-label">Crypto</div></div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <button class="btn-continue">Continue to Facts & Quotes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== E: Banner strip below header ===== -->
+  <div class="design-card">
+    <div class="design-label">E · Banner Strip</div>
+    <div class="design-desc">A soft gradient banner below the header. "Already have an account? Sign in". Highly visible but dismissable. Common SaaS pattern.</div>
+    <div class="iphone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="hdr">
+          <div class="hdr-side"></div>
+          <div class="hdr-title">Discover</div>
+          <div class="hdr-side right"></div>
+        </div>
+        <div class="banner-strip">
+          <span class="banner-text">Already have an account?</span>
+          <span class="banner-link">Sign in</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="progress-label">Step 1 of 6</div>
+        </div>
+        <div class="content-body">
+          <div class="heading">What interests you?</div>
+          <div class="subtitle">Choose topics for your daily digest. You can always change these later.</div>
+          <div class="section-label">Top-Level Interests</div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img sel">🌍</div><div class="circle-label">World News</div></div>
+            <div class="circle-item"><div class="circle-img">🏛</div><div class="circle-label">Stoicism</div></div>
+            <div class="circle-item"><div class="circle-img sel">🔬</div><div class="circle-label">Science</div></div>
+            <div class="circle-item"><div class="circle-img">💻</div><div class="circle-label">Technology</div></div>
+          </div>
+          <div class="circles-row">
+            <div class="circle-item"><div class="circle-img">💰</div><div class="circle-label">Finance</div></div>
+            <div class="circle-item"><div class="circle-img sel">🧠</div><div class="circle-label">AI & ML</div></div>
+            <div class="circle-item"><div class="circle-img">🏥</div><div class="circle-label">Health</div></div>
+            <div class="circle-item"><div class="circle-img">₿</div><div class="circle-label">Crypto</div></div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <button class="btn-continue">Continue to Facts & Quotes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

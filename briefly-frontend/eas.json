@@ -1,0 +1,34 @@
+{
+  "cli": {
+    "version": ">= 15.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "http://localhost:3001/api"
+      }
+    },
+    "staging": {
+      "distribution": "internal",
+      "channel": "staging",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend-55s5.onrender.com/api",
+        "EXPO_PUBLIC_LINKEDIN_REDIRECT_URI": "https://briefly-backend-55s5.onrender.com/api/auth/linkedin/callback"
+      }
+    },
+    "production": {
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://briefly-backend-55s5.onrender.com/api",
+        "EXPO_PUBLIC_LINKEDIN_REDIRECT_URI": "https://briefly-backend-55s5.onrender.com/api/auth/linkedin/callback"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

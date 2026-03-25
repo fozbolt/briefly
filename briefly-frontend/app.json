@@ -1,0 +1,85 @@
+{
+  "expo": {
+    "name": "briefly-frontend",
+    "slug": "briefly-frontend",
+    "scheme": "briefly",
+    "version": "1.0.0",
+    "owner": "fozbolt",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.filipozbolt.briefly.dev",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.googleusercontent.apps.698637591104-h1crqmk5u6pd9vmp95vdks0gdqoj952n",
+              "briefly"
+            ]
+          }
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.filipozbolt.briefly.dev",
+      "scheme": "briefly"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Briefly uses your calendar events to build upcoming schedule summaries.",
+          "remindersPermission": "Briefly uses your reminders to show your todo priorities in Daily Digest."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Briefly to use your microphone for Bri voice messages.",
+          "speechRecognitionPermission": "Allow Briefly to transcribe your voice for Bri chat."
+        }
+      ],
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Briefly to access your photos to share images in Bri chat.",
+          "cameraPermission": "Allow Briefly to use your camera to take photos for Bri chat."
+        }
+      ],
+      "./plugins/strip-entitlements"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "2be43030-f0fd-4b43-a8ca-d741c711f3f4"
+      }
+    },
+    "autolinking": {
+      "exclude": [
+        "expo-notifications",
+        "expo-apple-authentication"
+      ]
+    }
+  }
+}
